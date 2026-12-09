@@ -41,7 +41,7 @@ repetir fatos do projeto. Substitua todos os placeholders {{...}}. -->
 - **O que o produto faz:** Aplicativo Android e agente Windows para controle remoto de desktop na rede local usando mouse via touch e teclado virtual.
 - **Operações irreversíveis:** Durante uma sessão remota ativa, o input recebido executa ações reais no Windows do usuário (cliques, atalhos, fechamento de janelas ou exclusão de arquivos).
 - **Sistemas externos:** APIs nativas do Windows (captura de tela e SendInput), FFmpeg opcional no host para stream H.264, rede local (LAN/Wi-Fi) e dispositivo Android físico ou emulador.
-- **Dados do usuário:** Stream visual da tela do PC, eventos de mouse/teclado em trânsito na LAN e PIN/token local de pareamento (sem coleta externa nem telemetria).
+- **Dados do usuário:** Stream visual da tela do PC, eventos de mouse/teclado em trânsito na LAN e PIN local de pareamento (sem coleta externa nem telemetria).
 - **Ambientes que nunca podem ser tocados por teste:** Testes automatizados que injetam mouse/teclado real no Windows (SendInput) nunca devem rodar sem isolamento diretamente na sessão ativa de trabalho do usuário.
 
 ## Interface

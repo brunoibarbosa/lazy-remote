@@ -13,7 +13,7 @@ O **Lazy Remote** é um sistema cliente-servidor para controle remoto de um comp
 
 | Componente | Responsabilidade | Depende de |
 |---|---|---|
-| `host-windows/` (Go) | Captura de tela no Windows, codificação/envio do stream de vídeo, servidor de rede na LAN, autenticação por PIN/token e injeção de mouse/teclado via Win32 (`SendInput`) | APIs nativas do Windows (`user32.dll`, captura GDI/DXGI); `ffmpeg` opcional para H.264 |
+| `host-windows/` (Go) | Captura de tela no Windows, codificação/envio do stream de vídeo, servidor de rede na LAN, autenticação por PIN e injeção de mouse/teclado via Win32 (`SendInput`) | APIs nativas do Windows (`user32.dll`, captura GDI/DXGI); `ffmpeg` opcional para H.264 |
 | `android-app/` (Kotlin + Jetpack Compose) | Descoberta/conexão na LAN, decodificação e exibição do vídeo, tradução de gestos touch (trackpad/toque direto) e teclado virtual para eventos do protocolo | Android SDK (`MediaCodec` / `SurfaceView`), rede local |
 | Contrato de protocolo (`docs/specs/`) | Formato de mensagens de pareamento, stream de vídeo e eventos de mouse/teclado (a especificar) | Nenhum |
 
@@ -24,7 +24,7 @@ O **Lazy Remote** é um sistema cliente-servidor para controle remoto de um comp
 
 ## Fluxo de dados
 
-1. **Pareamento/conexão:** o host Windows expõe endereço na LAN e PIN/token local; o app Android autentica a sessão.
+1. **Pareamento/conexão:** o host Windows expõe endereço na LAN e PIN local; o app Android autentica a sessão.
 2. **Stream de vídeo:** o host captura a tela do Windows, codifica os quadros e envia ao cliente Android, que decodifica e renderiza na tela.
 3. **Controle remoto:** toques, gestos de trackpad e teclas do teclado virtual no Android são convertidos em eventos do protocolo, enviados ao host e traduzidos para `SendInput` no Windows.
 

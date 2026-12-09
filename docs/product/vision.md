@@ -21,7 +21,7 @@ requisitos. -->
 | O1 | Visualizar a tela do computador Windows em tempo real no aplicativo Android na rede local (LAN) |
 | O2 | Controlar o cursor e os cliques do mouse via gestos de toque (modo trackpad e modo toque direto) |
 | O3 | Enviar texto pelo teclado virtual do Android e acionar teclas/atalhos de PC (`Ctrl`, `Alt`, `Win`, `Esc`, `Tab`, setas) |
-| O4 | Conectar de forma simples e segura na rede local usando pareamento por PIN/token sem servidor externo |
+| O4 | Conectar de forma simples e segura na rede local usando pareamento por PIN sem servidor externo |
 
 ## Usuários
 
@@ -50,7 +50,7 @@ requisitos. -->
 
 | Objetivo | Métrica | Meta |
 |---|---|---|
-| O1 | Latência perceptível de vídeo na LAN | Pendente de definição na especificação de streaming |
-| O2 | Precisão e resposta dos gestos de mouse (clique, duplo clique, arrastar, scroll) | Pendente de critérios na especificação de input |
-| O3 | Entrega de caracteres e combinações de teclas especiais sem perda | Pendente de critérios na especificação de teclado |
+| O1 | Latência de vídeo na LAN (captura → exibição) | ≤ 100 ms, medido em rede LAN com host cabeado/WiFi 5GHz, resolução 1920×1080, mesma rede sem tráfego concorrente (conforme NFR-001) |
+| O2 | Precisão e resposta do controle de cursor (modo trackpad e toque direto) | Erro máximo 5 px entre ponto tocado e pixel clicado em resolução 1920×1080 a 100% de zoom (conforme FR-003) e latência de entrada ≤ 50 ms (conforme NFR-001) |
+| O3 | Entrega de caracteres e combinações de teclas especiais sem perda | 0% de perda de eventos de teclado em sessão estável ≥ 30s com taxa ≥ 5 eventos/s (conforme NFR-001) |
 | O4 | Tempo e passos para parear celular e PC na mesma rede | Conexão estabelecida em rede local após informar IP/QR Code e PIN |
