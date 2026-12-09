@@ -1,0 +1,56 @@
+# Visão do produto
+
+<!-- Documento vivo, sem cabeçalho YAML. Preenchido na configuração inicial pela skill project-setup e atualizado
+quando o entendimento do produto mudar. -->
+
+## Problema
+
+Controlar rapidamente um computador Windows à distância dentro de casa (para uso pessoal) sem depender de serviços em nuvem, contas externas ou fluxos pensados apenas para desktop — especialmente quando se quer usar o celular com mouse adaptado ao toque e teclado virtual com teclas de atalho de PC.
+
+## Visão
+
+O **Lazy Remote** permite visualizar e controlar um computador Windows pelo celular Android na rede local com baixa latência, oferecendo interação natural por toque (trackpad virtual e toque direto) e teclado virtual completo.
+
+## Objetivos
+
+<!-- Resultados que o produto busca. Cada objetivo recebe um identificador local (O1, O2...) para ser citado pelos
+requisitos. -->
+
+| ID | Objetivo |
+|---|---|
+| O1 | Visualizar a tela do computador Windows em tempo real no aplicativo Android na rede local (LAN) |
+| O2 | Controlar o cursor e os cliques do mouse via gestos de toque (modo trackpad e modo toque direto) |
+| O3 | Enviar texto pelo teclado virtual do Android e acionar teclas/atalhos de PC (`Ctrl`, `Alt`, `Win`, `Esc`, `Tab`, setas) |
+| O4 | Conectar de forma simples e segura na rede local usando pareamento por PIN/token sem servidor externo |
+
+## Usuários
+
+- **Usuário pessoal (mantenedor):** acessa o próprio computador Windows pelo celular Android conectado à mesma rede Wi-Fi/LAN.
+
+## Escopo
+
+- Agente/servidor no Windows (Go) para captura de tela, autenticação local e injeção de eventos de mouse e teclado.
+- Aplicativo Android (Kotlin + Jetpack Compose) para conexão na LAN, exibição do stream da tela, gestos de mouse e teclado virtual com barra de teclas especiais.
+
+## Fora do escopo
+
+- Acesso pela internet aberta / servidor de relay na nuvem (na etapa inicial; foco exclusivo em LAN).
+- Suporte a Linux ou macOS como host (na etapa inicial; foco exclusivo em Windows).
+- Recursos avançados ainda não decididos (áudio remoto, transferência de arquivos, múltiplos monitores simultâneos, sessão como Serviço do Windows para UAC) — pendentes de especificação futura.
+
+## Restrições
+
+- Host escrito em Go (`windows/amd64`) sem dependência obrigatória de CGO; codificação H.264 prevista via `ffmpeg` opcional com fallback JPEG em Go puro (a confirmar na especificação/ADR de protocolo de vídeo).
+- Cliente escrito em Kotlin nativo com Jetpack Compose; textos visíveis em Português (pt-BR).
+- Nenhuma operação automática destrutiva ou de injeção real de input (`SendInput`) em testes sem isolamento.
+
+## Métricas de sucesso
+
+<!-- Como saber se os objetivos foram atingidos. Cada métrica deve ser observável. -->
+
+| Objetivo | Métrica | Meta |
+|---|---|---|
+| O1 | Latência perceptível de vídeo na LAN | Pendente de definição na especificação de streaming |
+| O2 | Precisão e resposta dos gestos de mouse (clique, duplo clique, arrastar, scroll) | Pendente de critérios na especificação de input |
+| O3 | Entrega de caracteres e combinações de teclas especiais sem perda | Pendente de critérios na especificação de teclado |
+| O4 | Tempo e passos para parear celular e PC na mesma rede | Conexão estabelecida em rede local após informar IP/QR Code e PIN |
