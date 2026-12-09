@@ -1,7 +1,7 @@
 ---
 id: FR-005
 title: Encerramento de sessão remota
-status: Proposed
+status: Approved
 created: 2026-12-09
 updated: 2026-12-09
 related: [RULE-001]

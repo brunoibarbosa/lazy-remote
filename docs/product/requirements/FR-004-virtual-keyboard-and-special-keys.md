@@ -1,7 +1,7 @@
 ---
 id: FR-004
 title: Entrada de texto via teclado virtual e teclas especiais
-status: Proposed
+status: Approved
 created: 2026-12-09
 updated: 2026-12-09
 related: [NFR-001]

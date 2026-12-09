@@ -1,7 +1,7 @@
 ---
 id: RULE-001
 title: Autenticação local obrigatória e revogação imediata
-status: Proposed
+status: Approved
 created: 2026-12-09
 updated: 2026-12-09
 related: [FR-001, FR-005]

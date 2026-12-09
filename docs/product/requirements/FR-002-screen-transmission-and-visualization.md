@@ -1,7 +1,7 @@
 ---
 id: FR-002
 title: Transmissão e visualização de tela contínua
-status: Proposed
+status: Approved
 created: 2026-12-09
 updated: 2026-12-09
 related: [NFR-001]

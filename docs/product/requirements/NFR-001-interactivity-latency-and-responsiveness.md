@@ -1,7 +1,7 @@
 ---
 id: NFR-001
 title: Responsividade e latência interativa na rede local
-status: Proposed
+status: Approved
 created: 2026-12-09
 updated: 2026-12-09
 related: [FR-002, FR-003, FR-004]
