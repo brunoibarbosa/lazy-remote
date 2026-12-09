@@ -1,43 +1,99 @@
 # Visão da arquitetura
 
-<!-- Documento vivo, sem cabeçalho YAML. Preenchido na configuração inicial pela skill project-setup e atualizado
-quando uma decisão aceita mudar a estrutura. As decisões ficam nos ADRs em adr/. -->
+<!-- Documento vivo, sem cabeçalho YAML. Atualizado quando uma decisão muda a estrutura. As decisões ficam nos ADRs
+em adr/. -->
 
 ## Contexto
 
-O **Lazy Remote** é um sistema cliente-servidor para controle remoto de um computador Windows a partir de um dispositivo Android na mesma rede local (LAN), sem infraestrutura externa. O projeto está em estágio inicial (pré-implementação dos módulos `host-windows/` e `android-app/`).
+O **Lazy Remote** é um sistema cliente-servidor para controle remoto de um computador Windows a partir de um
+dispositivo Android na mesma rede local (LAN), sem infraestrutura externa. O projeto está em estágio inicial
+(pré-implementação dos módulos `host-windows/` e `android-app/`).
+
+As decisões estruturais do MVP estão propostas nos ADRs 0001 a 0006, ainda em `Proposed`. Esta visão descreve a
+arquitetura **como proposta**; ela passa a valer quando os ADRs forem aceitos pelo mantenedor.
 
 ## Componentes
 
-<!-- As partes do sistema e a responsabilidade de cada uma. -->
-
 | Componente | Responsabilidade | Depende de |
 |---|---|---|
-| `host-windows/` (Go) | Captura de tela no Windows, codificação/envio do stream de vídeo, servidor de rede na LAN, autenticação por PIN e injeção de mouse/teclado via Win32 (`SendInput`) | APIs nativas do Windows (`user32.dll`, captura GDI/DXGI); `ffmpeg` opcional para H.264 |
-| `android-app/` (Kotlin + Jetpack Compose) | Descoberta/conexão na LAN, decodificação e exibição do vídeo, tradução de gestos touch (trackpad/toque direto) e teclado virtual para eventos do protocolo | Android SDK (`MediaCodec` / `SurfaceView`), rede local |
-| Contrato de protocolo (`docs/specs/`) | Formato de mensagens de pareamento, stream de vídeo e eventos de mouse/teclado (a especificar) | Nenhum |
+| `host-windows/` (Go, um processo, sem CGO) | Servidor TCP/TLS na LAN, pareamento por PIN, sessão e revogação, captura e codificação da tela, injeção de mouse e teclado | APIs do Windows por `golang.org/x/sys/windows`/`syscall` (DXGI, GDI, `SendInput`); `ffmpeg` opcional, se instalado |
+| ↳ núcleo (`internal/protocol`, `pairing`, `session`, `input`, `video`, `clock`) | Regras e cálculos sem I/O; define as portas `Capturer`, `Encoder`, `Injector`, `Clock` | Nada fora do núcleo ([ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md)) |
+| ↳ adaptadores (`internal/server`, `adapters/*`) | Rede, captura DXGI/GDI, codificação JPEG/H.264, `SendInput`, interface no terminal | Núcleo e sistema operacional |
+| `android-app/` (Kotlin + Jetpack Compose) | Conexão e pareamento, decodificação e exibição do vídeo, gestos, teclado virtual, reconexão | Android SDK (`MediaCodec`, `SurfaceView`, câmera) |
+| ↳ `:protocol` e `:client-core` (Kotlin/JVM) | Mensagens do protocolo; sessão, reconexão, gestos e conversão de coordenadas | Nada do Android ([ADR-0006](adr/ADR-0006-android-client-architecture.md)) |
+| ↳ `:app` (Android) | Interface Compose e adaptadores Android (socket TLS, decodificador, câmera, armazenamento) | `:protocol`, `:client-core`, Android SDK |
+| Contrato de protocolo (`docs/specs/`, a escrever) | Formato exato dos quadros e mensagens de controle, vídeo, entrada e tempo | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0003](adr/ADR-0003-input-event-protocol.md) |
 
 ## Fronteiras e contratos
 
-- A comunicação entre `android-app/` e `host-windows/` ocorre exclusivamente na rede local (LAN), mediante protocolo de controle e streaming a ser formalizado em especificação e ADR próprios.
-- A captura de tela e a injeção de input no Windows ficam encapsuladas no componente host, atrás de interfaces que permitam testes unitários isolados sem acionar `SendInput` real na sessão do usuário.
+- **Rede:** uma conexão TCP por sessão, com TLS 1.3, `TCP_NODELAY` e quadros binários `tipo | flags | tamanho |
+  payload`; vídeo, entrada, controle e tempo multiplexados por tipo de mensagem. Somente origens de endereço privado
+  ou local são aceitas. ([ADR-0001](adr/ADR-0001-transport-and-session-protocol.md),
+  [ADR-0004](adr/ADR-0004-pairing-and-session-security.md))
+- **Pareamento:** PIN de 6 dígitos de uso único e validade de 10 min, bloqueio de 5 min por IP após 5 falhas, token
+  de sessão em memória para reconexão, certificado do host fixado no cliente após o primeiro pareamento, uma sessão
+  ativa por vez. ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md))
+- **Vídeo:** `Capturer` (DXGI Desktop Duplication, alternativa GDI) → `Encoder` (H.264 via `ffmpeg` quando
+  disponível, alternativa JPEG em Go puro), codec negociado no handshake. ([ADR-0002](adr/ADR-0002-video-pipeline.md))
+- **Entrada:** eventos de baixo nível com sequência e confirmação; gestos interpretados no cliente; `Injector` como
+  única saída para `SendInput`. ([ADR-0003](adr/ADR-0003-input-event-protocol.md))
+- **Isolamento de testes:** só o executável do host importa o adaptador real de `SendInput`; uma verificação em
+  `scripts/verify.sh` impede que testes dependam dele. ([ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md),
+  [RULE-002](../product/rules/RULE-002-test-input-isolation.md))
 
 ## Fluxo de dados
 
-1. **Pareamento/conexão:** o host Windows expõe endereço na LAN e PIN local; o app Android autentica a sessão.
-2. **Stream de vídeo:** o host captura a tela do Windows, codifica os quadros e envia ao cliente Android, que decodifica e renderiza na tela.
-3. **Controle remoto:** toques, gestos de trackpad e teclas do teclado virtual no Android são convertidos em eventos do protocolo, enviados ao host e traduzidos para `SendInput` no Windows.
+1. **Conexão e pareamento:** o host exibe `IP:porta` (texto e QR Code) e o PIN. O cliente abre TCP + TLS, troca
+   versão e capacidades, envia o PIN pelo canal cifrado e recebe o token de sessão.
+2. **Vídeo:** o host captura o monitor principal na resolução nativa (até 1920×1080; acima disso, reduzida com a
+   mesma proporção), descarta quadros antes de codificar quando o anterior ainda não foi enviado, codifica e envia com
+   carimbo de captura. O cliente decodifica com `MediaCodec` (ou decodifica o JPEG) e apresenta sempre o quadro mais
+   recente no `SurfaceView`; a posição do cursor chega em mensagem própria e é desenhada pelo cliente.
+3. **Entrada:** o cliente converte gestos e teclado em eventos de movimento, botão, rolagem, tecla e texto, com
+   número de sequência. O host valida, aplica em ordem por um único executor e confirma cumulativamente.
+4. **Queda e reconexão:** sem tráfego por 3 s, a conexão é considerada caída; o host solta teclas e botões presos; o
+   cliente desativa a entrada, descarta eventos não confirmados e tenta reconectar com o token, com tentativas
+   limitadas.
+5. **Encerramento e revogação:** o lado que encerra envia aviso e fecha a conexão sem esperar resposta; a revogação
+   no host invalida o token e interrompe a aplicação de entrada imediatamente.
 
 ## Decisões
 
-<!-- ADRs aceitos que condicionam a estrutura. -->
-
 | ADR | Decisão | Estado |
 |---|---|---|
-| — | Nenhum ADR criado ainda (pendente: definir formato exato do protocolo de transporte/vídeo entre Go e Kotlin) | Pendente |
+| [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md) | Uma conexão TCP por sessão, quadros binários próprios, prioridade de controle sobre vídeo, heartbeat e reconexão por token | Proposed |
+| [ADR-0002](adr/ADR-0002-video-pipeline.md) | Captura DXGI (alternativa GDI), H.264 via `ffmpeg` opcional e JPEG em Go puro, `MediaCodec` + `SurfaceView`, cursor em mensagem separada | Proposed |
+| [ADR-0003](adr/ADR-0003-input-event-protocol.md) | Eventos de baixo nível com sequência e confirmação, gestos no cliente, texto Unicode, sem reenvio após queda, soltura de teclas presas | Proposed |
+| [ADR-0004](adr/ADR-0004-pairing-and-session-security.md) | TLS 1.3 com certificado autoassinado fixado após o primeiro pareamento, PIN dentro do canal, bloqueio por IP, token em memória, uma sessão por vez | Proposed |
+| [ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md) | Host em um processo, núcleo portável com portas, adaptadores Windows isolados por build tag, injeção real só no executável | Proposed |
+| [ADR-0006](adr/ADR-0006-android-client-architecture.md) | Módulos `:protocol`, `:client-core` (JVM) e `:app` (Android), `SurfaceView`, máquina de estados da sessão e reconexão limitada | Proposed |
+
+## Pendências de confirmação
+
+Fatos apenas documentados, que precisam de pesquisa (`RES`) ou validação (`VAL`) antes de o produto depender deles.
+Os que envolvem entrada real ou execução no ambiente do mantenedor passam pelo gate de operação irreversível
+([safety](../governance/safety.md)).
+
+| Pendência | ADR |
+|---|---|
+| Desktop Duplication sem CGO na versão do Windows e GPU do mantenedor; recriação após perda | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
+| Desempenho de GDI e de `image/jpeg` em 1920×1080 (fps e latência) | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
+| Disponibilidade de `ffmpeg`, codificadores H.264 e parâmetros de baixa latência | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
+| `SendInput` absoluto sob DPI por monitor, `KEYEVENTF_UNICODE`, teclas estendidas, precisão de 5 px | [ADR-0003](adr/ADR-0003-input-event-protocol.md) |
+| Custo de TLS na latência; aceitação e fixação do certificado no `SSLSocket` do Android | [ADR-0004](adr/ADR-0004-pairing-and-session-security.md) |
+| Latência do `MediaCodec`, zoom e deslocamento do `SurfaceView`, captura de texto do IME no aparelho do mantenedor | [ADR-0006](adr/ADR-0006-android-client-architecture.md) |
+
+Decisões que precisam da confirmação explícita do mantenedor na aprovação: risco aceito de interposição ativa no
+primeiro pareamento e uma sessão ativa por vez ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md)); valores
+iniciais de heartbeat, timeout e janela de reconexão ([ADR-0001](adr/ADR-0001-transport-and-session-protocol.md)).
 
 ## Restrições
 
-- Manter o host Go compatível com build sem CGO (`CGO_ENABLED=0`) no Windows.
-- O protocolo detalhado de transporte (WebSocket/TCP/UDP, H.264 vs fallback JPEG) e o comportamento da UI ainda estão pendentes de especificação (`SPEC`) e decisão arquitetural (`ADR`) antes da implementação.
-- Os comandos finais de build/lint/teste para o módulo Android e a instalação do Android SDK permanecem pendentes até a criação de `android-app/`.
+- Host Go compatível com `CGO_ENABLED=0` no Windows.
+- Nenhum teste automatizado chama `SendInput` real, abre rede real ou captura a tela do usuário
+  ([RULE-002](../product/rules/RULE-002-test-input-isolation.md)).
+- `ffmpeg` nunca é obrigatório nem distribuído com o host.
+- O formato exato do protocolo será fixado em `SPEC` antes da implementação.
+- Os comandos finais de build, lint e teste do módulo Android, o `minSdk` e o build com `GOOS=windows` dos
+  adaptadores do host serão registrados no [perfil do projeto](../governance/project-profile.md) quando
+  `android-app/` e `host-windows/` forem criados.
