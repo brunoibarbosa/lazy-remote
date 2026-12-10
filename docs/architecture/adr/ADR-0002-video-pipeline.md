@@ -4,7 +4,7 @@ title: Pipeline de vídeo do host ao cliente
 status: Proposed
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-002, FR-003, NFR-001, ADR-0001, ADR-0005, ADR-0006]
+related: [FR-002, FR-003, NFR-001, ADR-0001, ADR-0003, ADR-0005, ADR-0006]
 superseded_by:
 ---
 
@@ -124,8 +124,10 @@ GOP longo com quadro-chave sob demanda, sem lookahead).
 5. **Ritmo e descarte:** meta de 30 fps, mínimo de 20 fps. O host captura no ritmo-alvo e **descarta antes de
    codificar** quando ainda há quadro codificado pendente de envio (fila de vídeo de um quadro, ADR-0001). Com H.264,
    um quadro nunca é descartado depois de codificado. O cliente pode pedir quadro-chave (após reconexão ou erro de
-   decodificação). Sem mudança de tela, o host pode repetir menos quadros, mantendo um quadro periódico de
-   atualização.
+   decodificação). O ritmo-alvo é mantido também com a tela sem mudanças (o último quadro capturado é repetido),
+   para que a taxa entregue não dependa do conteúdo. Reduzir quadros em tela estática para economizar banda só
+   poderá ser adotado depois que a SPEC fixar a condição de medição de ≥ 20 fps de NFR-001 (transmissão contínua
+   com mudanças de tela).
 6. **Cursor:** o host envia a posição do cursor como mensagem própria, frequente e pequena; o cliente desenha o
    cursor sobre o vídeo. No MVP o cliente desenha uma seta padrão; reproduzir a forma real do cursor fica para
    especificação futura.
@@ -162,7 +164,11 @@ GOP longo com quadro-chave sob demanda, sem lookahead).
     confirmado, o caminho `ffmpeg` não é usado pelo produto;
   - latência do `MediaCodec` e suporte a `KEY_LOW_LATENCY` no aparelho do mantenedor;
   - se o caminho JPEG atinge ≥ 20 fps em 1080p; se não atingir, a resolução enviada no caminho JPEG pode ser
-    reduzida (com impacto na precisão de FR-003, a avaliar) ou o caminho H.264 passa a ser obrigatório, por novo ADR.
+    reduzida (com impacto na precisão de FR-003, a avaliar) ou o caminho H.264 passa a ser obrigatório, por novo ADR;
+  - legibilidade de texto de 12 pt a 100% de zoom (FR-002) com H.264 e com JPEG, nos parâmetros de qualidade e
+    bitrate propostos.
+- Qualidade do JPEG, bitrate do H.264 e a condição de medição da taxa de quadros são fixados na SPEC, com base nas
+  pesquisas acima.
 - O host não distribui `ffmpeg`; a licença do `ffmpeg` instalado pelo usuário não afeta a do projeto, desde que ele
   não seja empacotado. Empacotar exigiria novo ADR e aviso de terceiros.
 - A área de trabalho segura (UAC, tela de bloqueio) não é capturada; o cliente precisa exibir esse estado de forma

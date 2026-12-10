@@ -81,7 +81,20 @@ Os que envolvem entrada real ou execução no ambiente do mantenedor passam pelo
 | Disponibilidade de `ffmpeg`, codificadores H.264 e parâmetros de baixa latência | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
 | `SendInput` absoluto sob DPI por monitor, `KEYEVENTF_UNICODE`, teclas estendidas, precisão de 5 px | [ADR-0003](adr/ADR-0003-input-event-protocol.md) |
 | Custo de TLS na latência; aceitação e fixação do certificado no `SSLSocket` do Android | [ADR-0004](adr/ADR-0004-pairing-and-session-security.md) |
+| Legibilidade de texto de 12 pt a 100% de zoom com H.264 e JPEG; qualidade e bitrate a fixar na SPEC | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
+| TLS 1.3 nativo no Android só a partir da API 29 (documentado); `minSdk` não fixado — elevar para 29 ou avaliar Conscrypt | [ADR-0004](adr/ADR-0004-pairing-and-session-security.md), [ADR-0006](adr/ADR-0006-android-client-architecture.md) |
 | Latência do `MediaCodec`, zoom e deslocamento do `SurfaceView`, captura de texto do IME no aparelho do mantenedor | [ADR-0006](adr/ADR-0006-android-client-architecture.md) |
+
+Pendências de especificação (`SPEC`):
+
+- condição de medição de ≥ 20 fps (transmissão contínua com mudanças de tela) e se o host pode reduzir quadros em
+  tela estática ([ADR-0002](adr/ADR-0002-video-pipeline.md));
+- token válido apresentado enquanto a conexão anterior ainda é considerada ativa (antes do timeout de 3 s): fechar
+  a antiga ou recusar até o timeout, garantindo uma única conexão por token
+  ([ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0004](adr/ADR-0004-pairing-and-session-security.md),
+  [ADR-0006](adr/ADR-0006-android-client-architecture.md));
+- ciclo de vida do PIN após expiração ou primeiro uso, e comportamento da fixação do certificado quando o IP do host
+  muda ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md)).
 
 Decisões que precisam da confirmação explícita do mantenedor na aprovação: risco aceito de interposição ativa no
 primeiro pareamento e uma sessão ativa por vez ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md)); valores

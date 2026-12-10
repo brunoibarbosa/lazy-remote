@@ -121,7 +121,9 @@ deslocamento, e tratar perda de conexão e reconexão?
   módulos como Kotlin/JVM.
 - O perfil do projeto precisa registrar, quando `android-app/` for criado, os comandos Gradle de formatação, lint e
   testes e o `minSdk`. Este ADR só exige APIs disponíveis em versões comuns de Android, com `KEY_LOW_LATENCY` usado
-  apenas quando existir (API 30 ou superior, documentado).
+  apenas quando existir (API 30 ou superior, documentado). O TLS 1.3 exigido pela ADR-0004 é documentado como nativo
+  a partir da API 29; a escolha do `minSdk` precisa considerar isso (elevar o mínimo para 29 ou avaliar um provedor
+  TLS de terceiros, como Conscrypt).
 - Toda tela e todo texto passam pelo gate de mudança visual: o design é aprovado antes do código, na seção Interface
   da SPEC.
 - **Pendente de confirmação** no aparelho do mantenedor (`RES`/`VAL`): latência de decodificação do `MediaCodec`;

@@ -4,7 +4,7 @@ title: Pareamento por PIN e segurança da sessão
 status: Proposed
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-001, FR-005, RULE-001, ADR-0001, ADR-0003]
+related: [FR-001, FR-005, NFR-001, RULE-001, ADR-0001, ADR-0003, ADR-0006]
 superseded_by:
 ---
 
@@ -105,6 +105,15 @@ Adotar a **alternativa B**, com as regras abaixo.
   conexões seguintes ao mesmo endereço contra troca de certificado, mas não substitui uma verificação fora de banda.
   Mitigações futuras, em novo ADR: impressão digital no QR Code (exige mudar FR-001), código curto de verificação
   exibido nos dois lados, ou PAKE.
+- A fixação é associada a `IP:porta`. Se o IP do host mudar (por exemplo, por DHCP), o cliente trata o endereço
+  como novo e volta ao primeiro pareamento, sem a proteção da fixação. Vincular a fixação a uma identidade do host
+  ou avisar o usuário fica para a SPEC ou para novo ADR.
+- **Pendente de SPEC:** reconexão com token válido enquanto a conexão anterior ainda é considerada ativa (ver
+  [ADR-0001](ADR-0001-transport-and-session-protocol.md)); ciclo de vida do PIN após expiração ou primeiro uso
+  (quando o host gera e exibe um novo PIN e como recusa o antigo).
+- **TLS 1.3 no Android:** documentado como nativo a partir do Android 10 (API 29). O `minSdk` ainda não foi fixado
+  ([ADR-0006](ADR-0006-android-client-architecture.md)); se for menor que 29, é preciso elevar o mínimo ou avaliar
+  um provedor TLS de terceiros (por exemplo, Conscrypt), conforme os padrões de código.
 - O bloqueio por IP pode ser contornado por quem trocar de IP na LAN; com 10⁶ PINs, 5 tentativas por IP a cada 5
   minutos e validade de 10 minutos, o risco é baixo, mas não nulo. Um limite global de tentativas seria um novo
   requisito.

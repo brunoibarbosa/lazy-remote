@@ -4,7 +4,7 @@ title: Transporte e protocolo de sessão entre host e cliente
 status: Proposed
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, RULE-001, ADR-0002, ADR-0003, ADR-0004]
+related: [FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, RULE-001, RULE-002, ADR-0002, ADR-0003, ADR-0004]
 superseded_by:
 ---
 
@@ -123,6 +123,9 @@ especificado em uma `SPEC` de protocolo antes da implementação.
   separar o vídeo em UDP sem mudar as mensagens de entrada e controle.
 - O formato binário próprio precisa de uma `SPEC` de protocolo e de uma bateria de testes de contrato aplicada às
   implementações Go e Kotlin, com dados de referência gravados (bytes de quadros) compartilhados entre as duas.
+- **Pendente de SPEC:** o que o host faz quando um cliente apresenta um token válido enquanto a conexão
+  anterior com o mesmo token ainda é considerada ativa (antes do timeout de 3 s): fechar a antiga e aceitar a nova,
+  ou recusar até o timeout. Em qualquer caso, só uma conexão por token fica ativa ([ADR-0004](ADR-0004-pairing-and-session-security.md)).
 - Valores numéricos deste ADR (heartbeat, timeout, janela de reconexão, tamanho máximo de quadro, porta padrão) são
   propostas iniciais a fixar na SPEC.
 - Na primeira execução, o Windows pode pedir ao usuário que libere a porta no firewall. O comportamento exato do
