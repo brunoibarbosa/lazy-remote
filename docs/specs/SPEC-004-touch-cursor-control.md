@@ -4,7 +4,7 @@ title: Controle de cursor e cliques via toque
 status: In Review
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, SPEC-001, SPEC-003]
+related: [FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, SPEC-001, SPEC-002, SPEC-003, SPEC-005]
 superseded_by:
 ---
 

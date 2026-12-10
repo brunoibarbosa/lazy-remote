@@ -4,7 +4,7 @@ title: Teclado virtual e teclas especiais
 status: In Review
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-004, NFR-001, RULE-002, ADR-0001, ADR-0003, ADR-0005, ADR-0006, SPEC-001]
+related: [FR-004, NFR-001, RULE-002, ADR-0001, ADR-0003, ADR-0005, ADR-0006, SPEC-001, SPEC-003]
 superseded_by:
 ---
 

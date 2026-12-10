@@ -9,8 +9,8 @@ O **Lazy Remote** é um sistema cliente-servidor para controle remoto de um comp
 dispositivo Android na mesma rede local (LAN), sem infraestrutura externa. O projeto está em estágio inicial
 (pré-implementação dos módulos `host-windows/` e `android-app/`).
 
-As decisões estruturais do MVP estão propostas nos ADRs 0001 a 0006, ainda em `Proposed`. Esta visão descreve a
-arquitetura **como proposta**; ela passa a valer quando os ADRs forem aceitos pelo mantenedor.
+As decisões estruturais do MVP estão aceitas nos ADRs 0001 a 0006 (aprovadas pelo mantenedor em 2026-12-09, commit
+`c0ce243`). Esta visão descreve a arquitetura em vigor para o MVP.
 
 ## Componentes
 
@@ -22,7 +22,7 @@ arquitetura **como proposta**; ela passa a valer quando os ADRs forem aceitos pe
 | `android-app/` (Kotlin + Jetpack Compose) | Conexão e pareamento, decodificação e exibição do vídeo, gestos, teclado virtual, reconexão | Android SDK (`MediaCodec`, `SurfaceView`, câmera) |
 | ↳ `:protocol` e `:client-core` (Kotlin/JVM) | Mensagens do protocolo; sessão, reconexão, gestos e conversão de coordenadas | Nada do Android ([ADR-0006](adr/ADR-0006-android-client-architecture.md)) |
 | ↳ `:app` (Android) | Interface Compose e adaptadores Android (socket TLS, decodificador, câmera, armazenamento) | `:protocol`, `:client-core`, Android SDK |
-| Contrato de protocolo (`docs/specs/`, a escrever) | Formato exato dos quadros e mensagens de controle, vídeo, entrada e tempo | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0003](adr/ADR-0003-input-event-protocol.md) |
+| Especificações e contrato de protocolo ([SPEC-001](../specs/SPEC-001-session-protocol.md) a [SPEC-006](../specs/SPEC-006-session-termination.md), em revisão) | Formato exato dos quadros e mensagens de controle, vídeo, entrada e tempo, e comportamento funcional do MVP | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0003](adr/ADR-0003-input-event-protocol.md) |
 
 ## Fronteiras e contratos
 
@@ -61,12 +61,12 @@ arquitetura **como proposta**; ela passa a valer quando os ADRs forem aceitos pe
 
 | ADR | Decisão | Estado |
 |---|---|---|
-| [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md) | Uma conexão TCP por sessão, quadros binários próprios, prioridade de controle sobre vídeo, heartbeat e reconexão por token | Proposed |
-| [ADR-0002](adr/ADR-0002-video-pipeline.md) | Captura DXGI (alternativa GDI), H.264 via `ffmpeg` opcional e JPEG em Go puro, `MediaCodec` + `SurfaceView`, cursor em mensagem separada | Proposed |
-| [ADR-0003](adr/ADR-0003-input-event-protocol.md) | Eventos de baixo nível com sequência e confirmação, gestos no cliente, texto Unicode, sem reenvio após queda, soltura de teclas presas | Proposed |
-| [ADR-0004](adr/ADR-0004-pairing-and-session-security.md) | TLS 1.3 com certificado autoassinado fixado após o primeiro pareamento, PIN dentro do canal, bloqueio por IP, token em memória, uma sessão por vez | Proposed |
-| [ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md) | Host em um processo, núcleo portável com portas, adaptadores Windows isolados por build tag, injeção real só no executável | Proposed |
-| [ADR-0006](adr/ADR-0006-android-client-architecture.md) | Módulos `:protocol`, `:client-core` (JVM) e `:app` (Android), `SurfaceView`, máquina de estados da sessão e reconexão limitada | Proposed |
+| [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md) | Uma conexão TCP por sessão, quadros binários próprios, prioridade de controle sobre vídeo, heartbeat e reconexão por token | Accepted |
+| [ADR-0002](adr/ADR-0002-video-pipeline.md) | Captura DXGI (alternativa GDI), H.264 via `ffmpeg` opcional e JPEG em Go puro, `MediaCodec` + `SurfaceView`, cursor em mensagem separada | Accepted |
+| [ADR-0003](adr/ADR-0003-input-event-protocol.md) | Eventos de baixo nível com sequência e confirmação, gestos no cliente, texto Unicode, sem reenvio após queda, soltura de teclas presas | Accepted |
+| [ADR-0004](adr/ADR-0004-pairing-and-session-security.md) | TLS 1.3 com certificado autoassinado fixado após o primeiro pareamento, PIN dentro do canal, bloqueio por IP, token em memória, uma sessão por vez | Accepted |
+| [ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md) | Host em um processo, núcleo portável com portas, adaptadores Windows isolados por build tag, injeção real só no executável | Accepted |
+| [ADR-0006](adr/ADR-0006-android-client-architecture.md) | Módulos `:protocol`, `:client-core` (JVM) e `:app` (Android), `SurfaceView`, máquina de estados da sessão e reconexão limitada | Accepted |
 
 ## Pendências de confirmação
 
@@ -96,9 +96,13 @@ Pendências de especificação (`SPEC`):
 - ciclo de vida do PIN após expiração ou primeiro uso, e comportamento da fixação do certificado quando o IP do host
   muda ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md)).
 
-Decisões que precisam da confirmação explícita do mantenedor na aprovação: risco aceito de interposição ativa no
-primeiro pareamento e uma sessão ativa por vez ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md)); valores
-iniciais de heartbeat, timeout e janela de reconexão ([ADR-0001](adr/ADR-0001-transport-and-session-protocol.md)).
+Decisões confirmadas pelo mantenedor na aprovação dos ADRs (2026-12-09, commit `c0ce243`): modelo TOFU (risco aceito
+de interposição ativa no primeiro pareamento) e restrição de uma sessão ativa por vez
+([ADR-0004](adr/ADR-0004-pairing-and-session-security.md)).
+
+Valores iniciais de heartbeat, timeout e janela de reconexão
+([ADR-0001](adr/ADR-0001-transport-and-session-protocol.md)) permanecem propostos em
+[SPEC-001](../specs/SPEC-001-session-protocol.md) para confirmação do mantenedor na aprovação da especificação.
 
 ## Restrições
 
@@ -106,7 +110,8 @@ iniciais de heartbeat, timeout e janela de reconexão ([ADR-0001](adr/ADR-0001-t
 - Nenhum teste automatizado chama `SendInput` real, abre rede real ou captura a tela do usuário
   ([RULE-002](../product/rules/RULE-002-test-input-isolation.md)).
 - `ffmpeg` nunca é obrigatório nem distribuído com o host.
-- O formato exato do protocolo será fixado em `SPEC` antes da implementação.
+- O formato exato do protocolo está especificado em [SPEC-001](../specs/SPEC-001-session-protocol.md) (aguardando
+  aprovação antes da implementação).
 - Os comandos finais de build, lint e teste do módulo Android, o `minSdk` e o build com `GOOS=windows` dos
   adaptadores do host serão registrados no [perfil do projeto](../governance/project-profile.md) quando
   `android-app/` e `host-windows/` forem criados.

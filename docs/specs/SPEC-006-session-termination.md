@@ -4,7 +4,7 @@ title: Encerramento e revogação de sessão
 status: In Review
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-005, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, SPEC-001, SPEC-002]
+related: [FR-005, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, SPEC-001, SPEC-002, SPEC-003]
 superseded_by:
 ---
 
@@ -86,10 +86,11 @@ confirmação adicional além da ação local do usuário no host**:
      fila de vídeo) e tenta escrever com prazo curto (**proposto: 200 ms**), sem aguardar resposta.
   5. Cancela o `context.Context` da sessão e fecha o socket da conexão da sessão.
   6. Encerra todas as goroutines da sessão e retorna a `Waiting`, gerando e exibindo um novo PIN.
-- **Clarificação sobre portas abertas (FR-005):** na revogação da sessão (`R`), a conexão da sessão (socket TCP/TLS
-  aceito) é fechada em ≤ 1 s e nenhum canal da sessão permanece aberto; a porta de escuta TCP do host permanece aberta
-  em `Waiting` para aceitar um futuro pareamento com o novo PIN. Ao encerrar o processo do host (`Ctrl+C`), a porta de
-  escuta também é fechada em ≤ 1 s. (Confirmação dessa distinção registrada em Pendências.)
+- **Portas e conexões após a revogação (FR-005):** na revogação da sessão (`R`), a conexão ativa da sessão (socket
+  TCP/TLS aceito) é fechada em ≤ 1 s e nenhum canal da sessão permanece aberto; conforme
+  [FR-005](../product/requirements/FR-005-session-termination.md), a porta de escuta TCP do host permanece aberta em
+  `Waiting` para aceitar novo pareamento com o novo PIN sem reiniciar o processo. Ao encerrar o processo do host
+  (`Ctrl+C`), a porta de escuta também é fechada em ≤ 1 s.
 
 ### Finalização do processo do host Windows (`Ctrl+C` / sinal de parada)
 
@@ -191,8 +192,9 @@ Pendência referenciada em [SPEC-003](SPEC-003-screen-streaming.md). **Proposta 
   encerrada, o executor de entrada descarta qualquer evento ainda na fila sem chamar `Injector`.
 - **Pressionar `R` no terminal do host quando está em `Waiting` (sem sessão):** ignorado sem efeito e sem trocar o PIN
   atual.
-- **Encerrar pelo cliente durante `Connecting` ou `Pairing`:** cancela a conexão imediatamente e volta para `Idle`
-  (sem tela `Ended` desnecessária).
+- **Cancelar pelo cliente durante `Pairing` ou `Connecting`:** em `Pairing`, volta a `Idle`; em `Connecting`, cancela
+  a tentativa de conexão imediatamente e retorna a `Pairing` mantendo o endereço (sem entrar em `Ended`), conforme
+  [SPEC-002](SPEC-002-connection-pairing-and-session.md).
 - **Encerrar pelo cliente durante `Reconnecting`:** interrompe imediatamente o laço de tentativas de reconexão, limpa o
   token e vai para `Ended` sem pedir confirmação.
 - **Perda do quadro `Close(ended_by_host)` por queda simultânea da rede:** o cliente percebe a queda e, ao tentar
@@ -252,8 +254,8 @@ Consistente com [SPEC-002](SPEC-002-connection-pairing-and-session.md):
 | `version_incompatible` | `"Versões incompatíveis"` | `"O Lazy Remote do computador e o do celular são de versões diferentes. Atualize os dois."` | `"Voltar ao início"` |
 | `no_common_codec` | `"Formato de vídeo incompatível"` | `"O computador e o celular não encontraram um formato de vídeo em comum."` | `"Voltar ao início"` |
 
-- Para divergência de impressão digital, exibe o aviso `"Computador diferente do esperado"` de
-  [SPEC-002](SPEC-002-connection-pairing-and-session.md).
+- Para divergência de impressão digital, o cliente interrompe a conexão, volta a `Idle` e exibe o aviso `"Computador
+  diferente do esperado"` de [SPEC-002](SPEC-002-connection-pairing-and-session.md) (não entra em `Ended`).
 - `"Conectar de novo"` volta à tela `"Conectar"` com o endereço pré-preenchido (novo pareamento por PIN); `"Voltar ao
   início"` volta à tela `"Conectar"`.
 - **Acessibilidade:** foco inicial no título do diálogo/tela; áreas de toque ≥ 48 dp; ícones com texto alternativo;
@@ -264,6 +266,5 @@ Consistente com [SPEC-002](SPEC-002-connection-pairing-and-session.md):
 | Pendência | Origem | Encaminhamento |
 |---|---|---|
 | Confirmação antes de encerrar no cliente Android (`Active`): proposta segue `ui-standards.md`, mas encerramento em 1 toque é alternativa | [FR-005](../product/requirements/FR-005-session-termination.md), [ui-standards](../governance/ui-standards.md) | Decisão do mantenedor na aprovação do design |
-| Clarificação de FR-005 ("nenhuma conexão ou porta permanece aberta"): na revogação (`R`), apenas a conexão da sessão fecha e a porta de escuta fica em `Waiting`; em `Ctrl+C`, a porta de escuta também fecha | FR-005, [RULE-001](../product/rules/RULE-001-local-authentication-and-revocation.md) | Confirmação do mantenedor na aprovação |
 | Comportamento da sessão quando o app Android vai para segundo plano (`onStop`): proposta de `VideoPause` + liberação do decodificador mantendo canal de controle enquanto o sistema permitir | [SPEC-003](SPEC-003-screen-streaming.md), [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md) | Decisão do mantenedor na aprovação |
 | Prazo curto de escrita de `Close` (200 ms) para garantir o teto total de 1 s | FR-005, [ADR-0001](../architecture/adr/ADR-0001-transport-and-session-protocol.md) | Confirmação do mantenedor na aprovação |

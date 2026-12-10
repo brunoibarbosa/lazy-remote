@@ -4,7 +4,7 @@ title: Protocolo de comunicação entre host e cliente
 status: In Review
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006]
+related: [FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006]
 superseded_by:
 ---
 

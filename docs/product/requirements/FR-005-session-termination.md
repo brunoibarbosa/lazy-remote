@@ -24,7 +24,7 @@ Atende ao objetivo O4 da visão e à regra de segurança RULE-001, garantindo o 
 - O encerramento pela interface do usuário é processado em até 1 segundo.
 - Após o encerramento, a transmissão de tela é interrompida.
 - A entrada de teclado e controle do cursor são desativados após encerramento.
-- Recursos de rede são liberados: nenhuma conexão ou porta permanece aberta após 1 segundo no host e no cliente.
+- Recursos de rede da sessão são liberados: nenhuma conexão ativa permanece aberta após 1 segundo no host e no cliente; no host, a porta de escuta permanece aberta em modo de espera (`Waiting`) após encerramento ou revogação da sessão para permitir novo pareamento sem reiniciar o processo, e é fechada em até 1 segundo quando o processo do host é encerrado.
 
 ## Observações
 

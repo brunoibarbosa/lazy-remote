@@ -4,7 +4,7 @@ title: Conexão, pareamento por PIN e ciclo de vida da sessão
 status: In Review
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-001, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0004, ADR-0005, ADR-0006, SPEC-001]
+related: [FR-001, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, SPEC-001, SPEC-006]
 superseded_by:
 ---
 
@@ -128,12 +128,16 @@ regeneração ficam aqui. **Proposta, aguardando aprovação:**
 - Após `SessionAccepted`, o cliente guarda o token **só em memória**; ele nunca é gravado em disco nem em log.
 - Ao detectar queda ([SPEC-001](SPEC-001-session-protocol.md)), o cliente entra em `Reconnecting`, desativa a entrada,
   descarta eventos não confirmados e tenta reconectar ao mesmo `IP:porta` com o token.
-- **Política proposta:** até 5 tentativas, com espera de 0,5 s, 1 s, 2 s, 4 s e 8 s antes de cada uma e prazo de 3 s
-  por tentativa de conexão, todas dentro da janela de 30 s.
+- **Política proposta:** até 5 tentativas, com espera de 0,5 s, 1 s, 2 s, 4 s e 7 s antes de cada uma (14,5 s ao todo)
+  e prazo de 3 s por tentativa de conexão (15 s ao todo; soma máxima de 29,5 s), sujeitas ao **teto global de 30 s**
+  contado da detecção da queda no cliente: ao atingir 30 s, qualquer tentativa em andamento ou agendada é interrompida
+  imediatamente.
 - Reconectado: volta a `Active`, pede quadro-chave (`KeyframeRequest`) e reativa a entrada.
-- Tentativas esgotadas ou `AuthRejected(token_invalid)`: vai para `Ended` com motivo "conexão perdida"; o usuário
-  precisa de um novo PIN.
-- A conferência de impressão digital também vale na reconexão; divergência leva a `Ended` com o aviso correspondente.
+- Tentativas esgotadas, teto de 30 s atingido ou `AuthRejected(token_invalid)`: vai para `Ended` com motivo "conexão
+  perdida"; o usuário precisa de um novo PIN.
+- A conferência de impressão digital também vale na reconexão; divergência interrompe a reconexão, descarta o token,
+  volta o cliente para `Idle` e exibe o aviso de computador diferente (diálogo com `"Cancelar"` e `"Esquecer e parear
+  de novo"`).
 
 ### Estados
 
@@ -141,15 +145,19 @@ Cliente ([ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md)
 
 | Estado | Entra quando | Entrada do usuário |
 |---|---|---|
-| `Idle` | App aberto sem sessão | — |
-| `Connecting` | Usuário confirma o endereço | Desativada |
-| `Pairing` | TLS e `Hello` concluídos; aguardando PIN ou resposta | Desativada |
+| `Idle` | App aberto sem sessão, cancelamento em `Pairing`, falha de rede/`session_busy` ou divergência de impressão digital | — |
+| `Pairing` | Usuário confirma endereço válido (manual ou QR Code); tela de PIN antes da rede, e retorno em `pin_invalid`, `pin_expired`, `locked_out` ou cancelamento em `Connecting` | Desativada |
+| `Connecting` | Usuário confirma o PIN de 6 dígitos; executa TCP, TLS 1.3, conferência de impressão digital, `Hello` e `PairRequest` dentro do prazo de handshake de 10 s | Desativada |
 | `Active` | `SessionAccepted` recebido | Ativa |
-| `Reconnecting` | Queda detectada | Desativada |
-| `Ended` | Encerramento, revogação, falha de pareamento, bloqueio, impressão digital diferente, versão incompatível, queda sem reconexão | Desativada |
+| `Reconnecting` | Queda detectada em `Active` | Desativada |
+| `Ended` | Encerramento pelo usuário ou pelo host, revogação, queda sem reconexão, erro de protocolo, versão incompatível ou nenhum codec em comum | Desativada |
 
-Na tela de PIN, a sequência de rede (TCP, TLS, `Hello`) é feita ao confirmar o PIN, para que o `PairRequest` siga em
-seguida dentro do prazo de handshake de 10 s.
+A sequência de rede (`Connecting`: TCP, TLS, conferência de impressão digital, `Hello` e `PairRequest`) só começa ao
+confirmar o PIN na tela de `Pairing`, para que todo o handshake ocorra dentro do prazo de 10 s sem manter socket
+aberto enquanto o usuário digita. Em `Connecting`, falhas recuperáveis de autenticação (`pin_invalid`, `pin_expired`,
+`locked_out`) voltam o cliente para `Pairing`; falha de rede ou `session_busy` voltam para `Idle` (com o endereço
+preenchido); divergência de impressão digital fecha o socket antes de `Hello`/PIN, volta para `Idle` e exibe o diálogo
+de computador diferente; incompatibilidade de versão ou de codec leva a `Ended`.
 
 Host:
 
@@ -221,11 +229,13 @@ Host:
 | AC-8 | O host recusa conexões de origem fora das faixas privadas ou locais antes do TLS. | FR-001, ADR-0004 | Teste de unidade do filtro (ver [SPEC-001](SPEC-001-session-protocol.md) AC-14) |
 | AC-9 | O cliente com impressão digital guardada diferente fecha a conexão sem enviar nenhum quadro do protocolo. | ADR-0004, ADR-0006 | Teste de `:client-core` com conexão simulada que registra os bytes enviados |
 | AC-10 | A impressão digital só é guardada depois de `SessionAccepted`; falha de pareamento não guarda nada. | ADR-0004, ADR-0006 | Teste de `:client-core` com armazenamento simulado |
-| AC-11 | Na queda, o cliente desativa a entrada, descarta eventos não confirmados e faz no máximo 5 tentativas com as esperas de 0,5, 1, 2, 4 e 8 s; ao reconectar, envia `KeyframeRequest`. | ADR-0001, ADR-0003, ADR-0006 | Teste de `:client-core` com relógio e conexão simulados |
+| AC-11 | Na queda, o cliente desativa a entrada, descarta eventos não confirmados e faz no máximo 5 tentativas com esperas de 0,5, 1, 2, 4 e 7 s, prazo de 3 s por tentativa e teto global de 30 s desde a detecção da queda (interrompendo qualquer tentativa ao atingir 30 s); ao reconectar, envia `KeyframeRequest`. | ADR-0001, ADR-0003, ADR-0006 | Teste de `:client-core` com relógio e conexão simulados |
 | AC-12 | O token e o PIN nunca aparecem em log, nem em disco no cliente. | RULE-001, ADR-0004 | Teste que captura o log durante pareamento e reconexão simulados; revisão de código |
 | AC-13 | O certificado do host é criado sem sobrescrever arquivo existente; arquivos existentes válidos são reutilizados; arquivo inválido impede o início com mensagem que cita o caminho. | ADR-0004 | Teste de unidade com pasta temporária |
 | AC-14 | Pareamento completo entre o host e o aparelho do mantenedor, por endereço manual e por QR Code, sem acesso à internet. | FR-001, RULE-001 | Validação manual registrada (`VAL`) |
 | AC-15 | Aceitação do certificado no primeiro pareamento e recusa de certificado diferente funcionam com o `SSLSocket` no aparelho do mantenedor. | ADR-0004, ADR-0006 | Pesquisa (`RES`) e validação (`VAL`) |
+| AC-16 | A máquina de estados do cliente executa as transições especificadas: `Idle` → `Pairing` → `Connecting` → `Active`; `Connecting` → `Pairing` em `pin_invalid`/`pin_expired`/`locked_out`/cancelamento; `Connecting` → `Idle` em falha de rede/`session_busy`/divergência de impressão digital; `Connecting` → `Ended` em `version_incompatible`/`no_common_codec`; e `Active` → `Reconnecting` → `Active` ou `Ended` (ou `Idle` em divergência de impressão digital). | FR-001, RULE-001, ADR-0006 | Teste de unidade da máquina de estados em `:client-core` |
+| AC-17 | Nenhum teste automatizado desta especificação abre socket de rede real, grava fora de pasta temporária ou chama o `Injector` real. | RULE-002, ADR-0005 | Verificação automática de dependências de teste em `scripts/verify.sh` e revisão |
 
 ## Casos-limite
 
@@ -247,11 +257,11 @@ Host:
 |---|---|---|
 | Endereço em formato inválido | Mensagem no campo de endereço | Cliente em `Idle`; nada enviado |
 | Conexão não completa em 5 s ou recusada | "Não foi possível conectar a 192.168.0.10:47321. Confira se o Lazy Remote está aberto no computador e se o celular está na mesma rede Wi-Fi." | Cliente em `Idle` com o endereço preenchido |
-| `pin_invalid` | "PIN incorreto. Confira o PIN mostrado no computador." | Cliente na tela de PIN; host conta falha |
-| `pin_expired` | "Não há PIN válido agora. Use o PIN novo mostrado no computador." | Cliente na tela de PIN |
-| `locked_out` | "Muitas tentativas erradas. Tente de novo em 4 min 12 s." (contagem regressiva) | Botão "Conectar" desativado até o fim do bloqueio |
-| `session_busy` | "Este computador já está em uma sessão com outro aparelho." | Cliente em `Idle` |
-| Impressão digital diferente | Aviso de computador diferente (ver Interface) | Cliente em `Ended`; nada enviado ao host |
+| `pin_invalid` | "PIN incorreto. Confira o PIN mostrado no computador." | Cliente volta a `Pairing` (tela de PIN); host conta falha |
+| `pin_expired` | "Não há PIN válido agora. Use o PIN novo mostrado no computador." | Cliente volta a `Pairing` (tela de PIN) |
+| `locked_out` | "Muitas tentativas erradas. Tente de novo em 4 min 12 s." (contagem regressiva) | Cliente volta a `Pairing`; botão "Conectar" desativado até o fim do bloqueio |
+| `session_busy` | "Este computador já está em uma sessão com outro aparelho." | Cliente volta a `Idle` com o endereço preenchido |
+| Impressão digital diferente | Aviso de computador diferente (ver Interface) | Cliente volta a `Idle` (e descarta eventual token); nada enviado ao host |
 | Versão incompatível | "O Lazy Remote do computador e o do celular são de versões diferentes. Atualize os dois." | Cliente em `Ended` |
 | Reconexão esgotada ou token recusado | "A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo." | Cliente em `Ended`; host em `Waiting` com PIN novo após a janela |
 | Certificado do host ilegível | Terminal: "Não foi possível ler o certificado em <caminho>. Apague host-cert.pem e host-key.pem para criar um novo; celulares já pareados vão precisar parear de novo." | Host não inicia |
@@ -318,17 +328,27 @@ O PIN aparece agrupado em 3 + 3 dígitos para leitura; o valor é o mesmo de 6 d
 - Título "Digite o PIN", texto "Use o PIN de 6 dígitos mostrado no computador 192.168.0.10:47321."
 - Quando for o primeiro pareamento com o endereço: linha com ícone de informação e "Primeira conexão com este
   endereço."
-- Seis caixas de dígito com teclado numérico; ação primária "Conectar", ativa com 6 dígitos.
-- Estados: normal, enviando (indicador no botão, campos desativados), erro (mensagem abaixo das caixas, caixas
-  limpas), bloqueado (contagem regressiva, botão desativado).
+- Seis caixas de dígito com teclado numérico; ação primária "Conectar", ativa com 6 dígitos; botão voltar retorna a
+  `Idle`.
+- Estados: normal, vazio (botão "Conectar" desativado), erro (mensagem abaixo das caixas, caixas limpas), bloqueado
+  (contagem regressiva, botão "Conectar" desativado).
+
+**Tela "Conectando"** (`Connecting`):
+
+- Exibida ao acionar "Conectar" na tela "PIN", enquanto TCP, TLS, conferência de certificado, `Hello` e `PairRequest`
+  estão em andamento.
+- Indicador de progresso, título "Conectando ao computador…", subtítulo com o endereço (`192.168.0.10:47321`) e ação
+  secundária "Cancelar" (interrompe a tentativa de conexão e retorna para `Pairing`, mantendo o endereço).
+- Campos de PIN e botão "Conectar" ficam indisponíveis durante este estado.
 
 **Reconectando** (sobre a tela de sessão): faixa no topo "Conexão perdida. Reconectando… (tentativa 2 de 5)", vídeo
 esmaecido com o último quadro, controles de entrada desativados, ação "Encerrar sessão" disponível.
 
-**Aviso de computador diferente:** diálogo com ícone de aviso, título "Computador diferente do esperado", texto "O
-computador em 192.168.0.10:47321 não é o mesmo do último pareamento. Pode ser outro computador nesse endereço ou alguém
-tentando interceptar a conexão. Nada foi enviado." Ações "Cancelar" (primária) e "Esquecer e parear de novo"
-(destrutiva, com a confirmação de "Esquecer").
+**Aviso de computador diferente** (exibido sobre `Idle`): diálogo com ícone de aviso, título "Computador diferente do
+esperado", texto "O computador em 192.168.0.10:47321 não é o mesmo do último pareamento. Pode ser outro computador
+nesse endereço ou alguém tentando interceptar a conexão. Nada foi enviado." Ações "Cancelar" (primária, permanece em
+`Idle`) e "Esquecer e parear de novo" (destrutiva; após a confirmação de "Esquecer", apaga a impressão digital e abre
+`Pairing`).
 
 **Sessão encerrada** (`Ended`): ver [SPEC-006](SPEC-006-session-termination.md).
 
@@ -342,7 +362,7 @@ de toque de no mínimo 48 dp.
 | Ciclo de vida do PIN (tabela proposta) | [ADR-0004](../architecture/adr/ADR-0004-pairing-and-session-security.md) | Decisão do mantenedor na aprovação |
 | Fixação quando o IP do host muda: proposta de tratar como novo e avisar "Primeira conexão com este endereço" | ADR-0004 | Decisão do mantenedor; identidade do host exige novo ADR |
 | Caminho, algoritmo e regeneração do certificado (proposta acima) | ADR-0004 | Decisão do mantenedor |
-| Política de reconexão do cliente (5 tentativas, esperas, prazo de 3 s) | [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md) | Decisão do mantenedor |
+| Política de reconexão do cliente (5 tentativas, esperas de 0,5 a 7 s, prazo de 3 s por tentativa, teto global de 30 s) | [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md) | Decisão do mantenedor |
 | TLS 1.3 nativo só a partir da API 29: `minSdk = 29` ou provedor de terceiros (Conscrypt) | ADR-0004, ADR-0006 | Escalada ao mantenedor; recomendação desta SPEC: `minSdk = 29`, sem dependência nova. Registrar no perfil do projeto quando `android-app/` for criado |
 | Biblioteca de QR Code no terminal do host e de leitura no Android | [ADR-0005](../architecture/adr/ADR-0005-host-boundaries-and-packages.md), ADR-0006 | Escolha e avaliação no plano, conforme os padrões de código |
 | Quais falhas contam para o bloqueio (proposta: só PIN errado) | FR-001 | Confirmação do mantenedor |

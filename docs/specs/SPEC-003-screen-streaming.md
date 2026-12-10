@@ -4,7 +4,7 @@ title: Transmissão e visualização da tela
 status: In Review
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-002, FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0005, ADR-0006, SPEC-001]
+related: [FR-002, FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, SPEC-001, SPEC-004, SPEC-005, SPEC-006]
 superseded_by:
 ---
 
@@ -197,6 +197,7 @@ proposta, aguardando aprovação do mantenedor:**
 | AC-13 | Em 1920×1080 a 60 Hz com conteúdo em movimento, na rede de NFR-001: ≥ 20 fps exibidos e latência de vídeo ≤ 100 ms (percentil 95), para cada codec disponível. | FR-002, NFR-001 | Validação registrada (`VAL`) |
 | AC-14 | Texto de 12 pt é legível no cliente com o Windows em escala de 100% e o cliente sem zoom local (ver pendência de interpretação), para cada codec disponível. | FR-002 | Validação registrada (`VAL`) |
 | AC-15 | Captura DXGI, alternativa GDI e recuperação após perda funcionam no Windows e na GPU do mantenedor. | FR-002, ADR-0002 | Pesquisa (`RES`) e validação (`VAL`), pelo gate |
+| AC-16 | Nenhum teste automatizado desta especificação captura a tela real do usuário, abre rede real, executa `ffmpeg` externo real ou chama o `Injector` real. | RULE-002, ADR-0005 | Verificação automática de dependências de teste em `scripts/verify.sh` e revisão |
 
 ## Casos-limite
 

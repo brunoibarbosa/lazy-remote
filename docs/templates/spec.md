@@ -37,9 +37,9 @@ formato das mensagens, sequência e o que é confirmado ou apenas observado. -->
 
 <!-- Cada critério é verificável por teste ou por validação registrada. Testes de aceite citam "SPEC-000 AC-n". -->
 
-| ID | Critério | Verificação |
-|---|---|---|
-| AC-1 | | teste / validação |
+| ID | Critério | Requisitos | Verificação |
+|---|---|---|---|
+| AC-1 | | FR-000, ADR-0000 | teste / validação |
 
 ## Casos-limite
 
@@ -57,6 +57,15 @@ formato das mensagens, sequência e o que é confirmado ou apenas observado. -->
 
 <!-- Apenas quando houver mudança visual: referência ao design aprovado e à data da aprovação. -->
 
+## Pendências
+
+<!-- Opcional: decisões pendentes de aprovação do mantenedor e itens aguardando pesquisa (RES) ou validação (VAL).
+Omitir quando não houver pendências. -->
+
+| Pendência | Origem | Encaminhamento |
+|---|---|---|
+| | | |
+
 ## Histórico
 
-<!-- Apenas mudanças de comportamento, com data e motivo. -->
+<!-- Opcional: incluir apenas quando houver mudança de comportamento, com data e motivo. Omitir quando vazio. -->
