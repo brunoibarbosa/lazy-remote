@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Lazy Remote</string>
+    <string name="connect_title">Conectar</string>
+    <string name="connect_address_hint">Endereço do computador (IP:porta)</string>
+    <string name="connect_action">Conectar</string>
+    <string name="connect_scan_qr">Ler QR Code</string>
+    <string name="pin_title">Digite o PIN</string>
+    <string name="pin_hint">PIN de 6 dígitos exibido no computador</string>
+    <string name="pin_action">Parear</string>
+    <string name="pin_invalid">PIN inválido. Confira os 6 dígitos no computador.</string>
+    <string name="pin_expired">O PIN expirou. Peça um novo PIN no computador.</string>
+    <string name="pin_locked_out">Muitas tentativas. Aguarde %1$d s para tentar de novo.</string>
+    <string name="session_busy">O computador já está em outra sessão.</string>
+    <string name="host_changed_title">Computador diferente do esperado</string>
+    <string name="host_changed_body">O certificado deste computador mudou. Pode ser um computador novo ou alguém tentando interceptar a conexão.</string>
+    <string name="host_changed_cancel">Cancelar</string>
+    <string name="host_changed_forget">Esquecer e parear de novo</string>
+    <string name="reconnecting">Reconectando…</string>
+    <string name="session_title">Sessão</string>
+    <string name="session_end">Encerrar sessão</string>
+    <string name="session_end_confirm_title">Encerrar a sessão?</string>
+    <string name="session_end_confirm_body">A conexão com o computador será encerrada.</string>
+    <string name="session_ended">Sessão encerrada</string>
+    <string name="mode_trackpad">Trackpad</string>
+    <string name="mode_direct">Toque direto</string>
+    <string name="zoom_reset">100%</string>
+</resources>
