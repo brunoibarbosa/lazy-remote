@@ -1,7 +1,7 @@
 ---
 id: ADR-0007
 title: Estados da sessão e tratamento de falhas de pareamento no cliente Android
-status: Proposed
+status: Accepted
 created: 2026-12-09
 updated: 2026-12-09
 related: [FR-001, FR-005, RULE-001, ADR-0001, ADR-0004, ADR-0006, SPEC-001, SPEC-002, SPEC-006]

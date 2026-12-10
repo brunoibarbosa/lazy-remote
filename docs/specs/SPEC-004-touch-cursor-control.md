@@ -1,7 +1,7 @@
 ---
 id: SPEC-004
 title: Controle de cursor e cliques via toque
-status: In Review
+status: Approved
 created: 2026-12-09
 updated: 2026-12-09
 related: [FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, SPEC-001, SPEC-002, SPEC-003, SPEC-005]
@@ -268,8 +268,7 @@ aguardando aprovação do mantenedor:**
 
 ## Interface
 
-> **Proposta aguardando aprovação do mantenedor.** Este design não vale até a aprovação ser registrada aqui, com data,
-> pelo mantenedor ([ui-standards](../governance/ui-standards.md#aprovação)).
+> **Design aprovado pelo mantenedor em 2026-12-09** ([ui-standards](../governance/ui-standards.md#aprovação)).
 
 Controles integrados à barra de ferramentas da tela de sessão ([SPEC-003](SPEC-003-screen-streaming.md)):
 

@@ -1,7 +1,7 @@
 ---
 id: SPEC-002
 title: Conexão, pareamento por PIN e ciclo de vida da sessão
-status: In Review
+status: Approved
 created: 2026-12-09
 updated: 2026-12-09
 related: [FR-001, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, SPEC-001, SPEC-006]
@@ -273,8 +273,7 @@ Host:
 
 ## Interface
 
-> **Proposta aguardando aprovação do mantenedor.** Este design não vale até a aprovação ser registrada aqui, com data,
-> pelo mantenedor ([ui-standards](../governance/ui-standards.md#aprovação)).
+> **Design aprovado pelo mantenedor em 2026-12-09** ([ui-standards](../governance/ui-standards.md#aprovação)).
 
 ### Host (terminal)
 
