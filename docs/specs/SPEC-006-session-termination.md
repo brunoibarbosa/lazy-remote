@@ -1,0 +1,269 @@
+---
+id: SPEC-006
+title: Encerramento e revogação de sessão
+status: In Review
+created: 2026-12-09
+updated: 2026-12-09
+related: [FR-005, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, SPEC-001, SPEC-002]
+superseded_by:
+---
+
+# SPEC-006 — Encerramento e revogação de sessão
+
+## Resumo
+
+Descreve como uma sessão remota é encerrada explicitamente pelo cliente Android ou revogada imediatamente pelo
+usuário no host Windows, bem como o desligamento do processo do host, garantindo processamento em até 1 segundo
+([FR-005](../product/requirements/FR-005-session-termination.md)), revogação imediata sem confirmação adicional no host
+([RULE-001](../product/rules/RULE-001-local-authentication-and-revocation.md)), soltura de teclas/botões presos,
+invalidação do token, fechamento dos canais de rede e liberação de recursos nos dois lados. Os códigos de `Close` estão
+em [SPEC-001](SPEC-001-session-protocol.md).
+
+## Escopo
+
+**Dentro:**
+
+- Encerramento explícito iniciado pelo cliente Android (em `Active` ou `Reconnecting`).
+- Revogação local imediata da sessão no host Windows (host permanece rodando e volta para `Waiting` com novo PIN).
+- Finalização do processo do host Windows (`Ctrl+C` / sinal de encerramento), encerrando eventual sessão ativa e
+  fechando também a porta de escuta.
+- Reação de cada lado ao receber `Close` ou detectar queda durante a revogação.
+- Prazo máximo de 1 segundo e liberação de recursos (socket, goroutines, `Capturer`, `Encoder`, `MediaCodec`,
+  `Surface`, token em memória).
+- Tela `Ended` no cliente Android para todos os motivos de encerramento.
+- Comportamento quando o aplicativo Android vai para segundo plano ou é fechado pelo sistema.
+
+**Fora:**
+
+- Queda involuntária seguida de reconexão bem-sucedida ([SPEC-001](SPEC-001-session-protocol.md) e
+  [SPEC-002](SPEC-002-connection-pairing-and-session.md)).
+- Bloqueio por IP e expiração de PIN ([SPEC-002](SPEC-002-connection-pairing-and-session.md)).
+
+## Comportamento
+
+### Encerramento pelo cliente Android
+
+1. O usuário aciona `"Encerrar sessão"` na barra de ferramentas (`Active`) ou na faixa de reconexão (`Reconnecting`).
+2. Em `Active`, a interface pede confirmação (conforme [padrões de interface](../governance/ui-standards.md#ações),
+   **proposta aguardando aprovação do mantenedor**); em `Reconnecting`, encerra imediatamente ao tocar.
+3. A partir da confirmação (em `Active`) ou do toque (em `Reconnecting`), o cliente conclui em **≤ 1 segundo**:
+   - desativa imediatamente controle de cursor, gestos e teclado virtual, e recolhe o teclado do sistema;
+   - cancela qualquer tentativa de reconexão agendada;
+   - envia `Close(ended_by_client)` pela fila de controle se o socket ainda estiver aberto, com prazo curto de escrita
+     (**proposto: 200 ms**) e sem esperar resposta do host;
+   - fecha o socket TCP/TLS, interrompe o decodificador (`MediaCodec` ou decodificador JPEG), libera a `Surface` e
+     remove o token da memória;
+   - transiciona a sessão para `Ended` com motivo `"Sessão encerrada por você."`.
+
+### Reação do host ao `Close(ended_by_client)`
+
+Ao receber `Close(ended_by_client)`, o host conclui em **≤ 1 segundo**:
+
+1. Marca a sessão como encerrada e invalida o token em memória (impedindo qualquer reconexão).
+2. Interrompe imediatamente a aplicação de eventos de entrada no executor e executa `ReleaseAll` interno para soltar
+   todas as teclas e botões pressionados pela sessão ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)).
+3. Para o pipeline de vídeo (`Capturer` e `Encoder`).
+4. Cancela o `context.Context` da sessão e fecha o socket da conexão da sessão (sem aguardar drenagem da fila de
+   vídeo).
+5. Aguarda o término das goroutines da sessão (leitura, escrita, vídeo, executor de entrada) dentro do prazo de 1 s e
+   retorna ao estado `Waiting`, gerando e exibindo um novo PIN ([SPEC-002](SPEC-002-connection-pairing-and-session.md)).
+
+### Revogação imediata no host Windows (sessão encerrada, host continua ativo)
+
+Conforme [RULE-001](../product/rules/RULE-001-local-authentication-and-revocation.md), a revogação é **imediata, sem
+confirmação adicional além da ação local do usuário no host**:
+
+- Ação local no terminal do host: tecla `R` (maiúscula ou minúscula, **proposta** alinhada a
+  [SPEC-002](SPEC-002-connection-pairing-and-session.md)).
+- Funciona tanto em `Active` quanto em `AwaitingReconnect` (neste caso, invalida imediatamente o token pendente sem
+  esperar o fim da janela de 30 s).
+- A partir do acionamento, o host conclui em **≤ 1 segundo**:
+  1. Marca a sessão como encerrada e invalida o token em memória.
+  2. Interrompe imediatamente a aceitação e a aplicação de novos eventos de entrada no executor, e executa `ReleaseAll`
+     interno para soltar quaisquer teclas ou botões pressionados pela sessão.
+  3. Para o pipeline de vídeo (`Capturer` e `Encoder`).
+  4. Se a conexão da sessão ainda estiver aberta, enfileira `Close(ended_by_host)` na fila de controle (sem drenar a
+     fila de vídeo) e tenta escrever com prazo curto (**proposto: 200 ms**), sem aguardar resposta.
+  5. Cancela o `context.Context` da sessão e fecha o socket da conexão da sessão.
+  6. Encerra todas as goroutines da sessão e retorna a `Waiting`, gerando e exibindo um novo PIN.
+- **Clarificação sobre portas abertas (FR-005):** na revogação da sessão (`R`), a conexão da sessão (socket TCP/TLS
+  aceito) é fechada em ≤ 1 s e nenhum canal da sessão permanece aberto; a porta de escuta TCP do host permanece aberta
+  em `Waiting` para aceitar um futuro pareamento com o novo PIN. Ao encerrar o processo do host (`Ctrl+C`), a porta de
+  escuta também é fechada em ≤ 1 s. (Confirmação dessa distinção registrada em Pendências.)
+
+### Finalização do processo do host Windows (`Ctrl+C` / sinal de parada)
+
+- Ao receber `Ctrl+C` (`SIGINT` ou `SIGTERM`):
+  - se houver sessão em `Active` ou `AwaitingReconnect`, executa a mesma sequência da revogação usando
+    `Close(host_shutdown)` em vez de `Close(ended_by_host)`;
+  - fecha também o listener TCP (porta de escuta), libera `Capturer` e `Encoder` (incluindo encerrar eventual processo
+    `ffmpeg` quando o caminho H.264 estiver habilitado) e finaliza o processo sem gerar novo PIN, tudo em **≤ 1
+    segundo**.
+
+### Reação do cliente ao encerramento ou revogação pelo host
+
+- Ao receber `Close(ended_by_host)` ou `Close(host_shutdown)`:
+  - desativa imediatamente cursor, gestos e teclado virtual;
+  - fecha o socket, para o decodificador, libera a `Surface` e limpa o token da memória;
+  - **não tenta reconectar** (encerramento explícito invalida a sessão);
+  - transiciona para `Ended` exibindo o motivo correspondente.
+- **Quando o aviso `Close` se perde na rede durante a revogação:** o cliente detecta a queda (EOF/erro de socket ou
+  timeout de 3 s) e entra em `Reconnecting`; na primeira tentativa de `ResumeRequest`, o host responde
+  `AuthRejected(token_invalid)` (se continuou rodando em `Waiting`) ou recusa a conexão (se foi finalizado), levando o
+  cliente a `Ended` sem novas tentativas com aquele token ([SPEC-002](SPEC-002-connection-pairing-and-session.md)).
+
+### Aplicativo Android em segundo plano ou fechado pelo sistema
+
+Pendência referenciada em [SPEC-003](SPEC-003-screen-streaming.md). **Proposta aguardando decisão do mantenedor:**
+
+- **App vai para segundo plano (`onStop`):** o cliente solta eventual arrastar/modificadores ativos (`ReleaseAll`),
+  envia `VideoPause`, libera `MediaCodec` e `Surface`, e mantém o canal de controle enquanto o Android permitir. Ao
+  voltar ao primeiro plano com a sessão ainda ativa, recria `MediaCodec`/`Surface` e envia `VideoResume` +
+  `KeyframeRequest`. Se o sistema suspender a rede em segundo plano, o timeout de 3 s dispara o fluxo normal de
+  queda/reconexão.
+- **App encerrado pelo usuário na lista de recentes (`onDestroy`):** envia `Close(ended_by_client)` em melhor esforço e
+  fecha o socket imediatamente.
+
+## Cenários
+
+### Cenário 1 — Encerramento pelo cliente Android
+
+- **Dado** uma sessão `Active` com transmissão de vídeo e controle ativos
+- **Quando** o usuário toca em `"Encerrar sessão"` e confirma no diálogo
+- **Então** em até 1 segundo o cliente desativa a entrada, envia `Close(ended_by_client)`, fecha o socket, libera o
+  decodificador e a `Surface`, descarta o token e mostra a tela `"Sessão encerrada"`; o host solta teclas/botões
+  presos, para o vídeo, invalida o token, fecha o socket da sessão e volta a `Waiting` com novo PIN
+
+### Cenário 2 — Revogação imediata no host Windows com tecla presa
+
+- **Dado** uma sessão `Active` com a tecla `Ctrl` pressionada e um `VideoFrame` pendente na fila de vídeo do host
+- **Quando** o usuário pressiona `R` no terminal do host
+- **Então** sem pedir confirmação, em até 1 segundo o host invalida o token, impede a aplicação de qualquer evento
+  recebido depois, solta `Ctrl`, para o vídeo, envia `Close(ended_by_host)` antes da fila de vídeo, fecha o socket da
+  sessão e volta a `Waiting` com novo PIN; o cliente exibe `"Sessão encerrada pelo computador"` e não tenta reconectar
+
+### Cenário 3 — Revogação no host durante `AwaitingReconnect`
+
+- **Dado** o host em `AwaitingReconnect` (faltando 20 s na janela de reconexão)
+- **Quando** o usuário pressiona `R` no terminal do host
+- **Então** o host invalida imediatamente o token e volta a `Waiting` com novo PIN; uma tentativa subsequente de
+  `ResumeRequest` com o token antigo recebe `AuthRejected(token_invalid)`
+
+### Cenário 4 — Finalização do host com `Ctrl+C`
+
+- **Dado** uma sessão `Active` no host
+- **Quando** o usuário pressiona `Ctrl+C` no terminal do host
+- **Então** em até 1 segundo o host solta teclas/botões presos, envia `Close(host_shutdown)`, fecha a conexão da sessão
+  e a porta de escuta TCP, libera os adaptadores e encerra o processo; o cliente exibe `"Computador desconectado"`
+
+### Cenário 5 — Encerramento simultâneo nos dois lados
+
+- **Dado** uma sessão `Active`
+- **Quando** o cliente confirma `"Encerrar sessão"` e o usuário no host pressiona `R` no mesmo instante
+- **Então** ambos os lados encerram em até 1 segundo sem erro adicional, liberam seus recursos, invalidam o token e o
+  host volta a `Waiting` com novo PIN
+
+### Cenário 6 — Revogação com escrita bloqueada na rede
+
+- **Dado** uma sessão `Active` cujo socket de rede do cliente parou de responder (escrita bloqueada)
+- **Quando** o usuário pressiona `R` no terminal do host
+- **Então** o host invalida o token, solta teclas presas e interrompe a entrada imediatamente, aguarda no máximo 200 ms
+  para enviar `Close(ended_by_host)`, fecha o socket à força e conclui o encerramento em menos de 1 segundo
+
+## Critérios de aceite
+
+| ID | Critério | Requisitos | Verificação |
+|---|---|---|---|
+| AC-1 | Ao encerrar no cliente, o envio de `Close(ended_by_client)`, fechamento do socket, desativação de entrada, liberação do decodificador/`Surface`, descarte do token e transição para `Ended` concluem em ≤ 1 s. | FR-005, ADR-0001, ADR-0006 | Teste de integração em `:client-core` com relógio e adaptadores simulados |
+| AC-2 | Ao acionar a revogação no host (`R`), sem confirmação adicional: o token é invalidado, nenhum evento de entrada posterior é aplicado no `Injector`, todas as teclas e botões pressionados são soltos, `Close(ended_by_host)` é enviado pela fila de controle antes da fila de vídeo, o socket da sessão fecha e todas as goroutines terminam em ≤ 1 s, retornando o host a `Waiting` com novo PIN. | FR-005, RULE-001, ADR-0001, ADR-0003, ADR-0004, ADR-0005 | Teste de integração no host com `net.Pipe`, relógio e `Injector` simulados |
+| AC-3 | Ao acionar `R` durante `AwaitingReconnect`, o token é invalidado imediatamente e `ResumeRequest` subsequente recebe `AuthRejected(token_invalid)`. | RULE-001, ADR-0004 | Teste de integração no host |
+| AC-4 | Ao receber `Close(ended_by_client)`, o host invalida o token, solta teclas/botões presos, para o vídeo, fecha o socket da sessão e retorna a `Waiting` com novo PIN em ≤ 1 s. | FR-005, ADR-0001, ADR-0003 | Teste de integração no host |
+| AC-5 | Ao finalizar o host (`Ctrl+C`), o host envia `Close(host_shutdown)`, fecha a conexão da sessão, fecha a porta de escuta TCP e libera todos os adaptadores em ≤ 1 s. | FR-005, ADR-0005 | Teste de integração do ciclo de vida do servidor em `host-windows` |
+| AC-6 | Ao receber `Close(ended_by_host)` ou `Close(host_shutdown)`, o cliente desativa entrada, fecha socket, libera recursos, limpa o token, não tenta reconectar e entra em `Ended` com o motivo correto. | FR-005, RULE-001, ADR-0006 | Teste de unidade/integração em `:client-core` |
+| AC-7 | Com escrita no socket travada (simulada bloqueando além de 200 ms), o encerramento/revogação ainda conclui, fecha o socket e libera os recursos em ≤ 1 s. | FR-005, ADR-0001 | Teste de integração com conexão simulada bloqueante e relógio simulado |
+| AC-8 | Dois `Close` cruzados encerram os dois lados em ≤ 1 s sem erro espúrio nem vazamento de goroutines/corrotinas. | FR-005, ADR-0001 | Teste de integração com `net.Pipe` |
+| AC-9 | Nenhum teste automatizado desta especificação usa rede real ou `SendInput` real. | RULE-002, ADR-0005 | Verificação automática em `scripts/verify.sh` e revisão |
+| AC-10 | Encerramento pelo cliente, revogação imediata no host (`R`) e finalização do host (`Ctrl+C`) funcionam em ≤ 1 s no ambiente real do mantenedor, sem deixar conexões ou portas indevidas abertas. | FR-005, RULE-001 | Validação manual registrada (`VAL`) |
+
+## Casos-limite
+
+- **Eventos de entrada já em trânsito no buffer TCP quando o host revoga:** assim que a revogação marca a sessão como
+  encerrada, o executor de entrada descarta qualquer evento ainda na fila sem chamar `Injector`.
+- **Pressionar `R` no terminal do host quando está em `Waiting` (sem sessão):** ignorado sem efeito e sem trocar o PIN
+  atual.
+- **Encerrar pelo cliente durante `Connecting` ou `Pairing`:** cancela a conexão imediatamente e volta para `Idle`
+  (sem tela `Ended` desnecessária).
+- **Encerrar pelo cliente durante `Reconnecting`:** interrompe imediatamente o laço de tentativas de reconexão, limpa o
+  token e vai para `Ended` sem pedir confirmação.
+- **Perda do quadro `Close(ended_by_host)` por queda simultânea da rede:** o cliente percebe a queda e, ao tentar
+  reconectar com o token já invalidado, recebe `token_invalid` e vai a `Ended`.
+- **Processo `ffmpeg` travado durante `Ctrl+C` (quando H.264 estiver habilitado):** o host fecha o `stdin` do processo e,
+  se ele não encerrar em curto prazo (ex.: 300 ms), envia término forçado para respeitar o limite total de 1 s.
+
+## Erros
+
+| Situação | O usuário vê | Estado |
+|---|---|---|
+| Falha ao enviar `Close` (socket já caído ou timeout de 200 ms) | Nenhum erro técnico; fluxo normal de encerramento | Socket fechado à força; token invalidado; recursos liberados em ≤ 1 s |
+| Erro ao liberar `MediaCodec` no Android | Nenhum erro técnico; registrado em log local sem dados pessoais | Cliente em `Ended`; socket fechado e token limpo |
+| Revogação no host com `Close` perdido na rede | Cliente tenta reconectar uma vez, recebe token inválido e mostra `"A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo."` | Cliente em `Ended`; host já em `Waiting` com novo PIN |
+| Erro de protocolo que força encerramento ([SPEC-001](SPEC-001-session-protocol.md)) | Cliente: `"A sessão foi encerrada por uma falha de comunicação. Tente conectar de novo."` | Ambos fecham socket, invalidam token e soltam teclas presas |
+
+## Interface
+
+> **Proposta aguardando aprovação do mantenedor.** Este design não vale até a aprovação ser registrada aqui, com data,
+> pelo mantenedor ([ui-standards](../governance/ui-standards.md#aprovação)).
+
+### Host (terminal)
+
+Consistente com [SPEC-002](SPEC-002-connection-pairing-and-session.md):
+
+- Em `Active`: exibe `R  encerrar a sessão agora` e `Ctrl+C  sair (encerra a sessão)`.
+- Em `AwaitingReconnect`: exibe `R encerra agora` e `Ctrl+C  sair (encerra a sessão)`.
+- Ao pressionar `R` (sem pergunta de confirmação, por `RULE-001`): exibe `"Sessão encerrada pelo computador."` e em
+  seguida passa à visualização `Waiting` com o novo PIN.
+- Ao receber encerramento do cliente: exibe `"Sessão encerrada pelo celular."` e passa à visualização `Waiting` com o
+  novo PIN.
+- Ao pressionar `Ctrl+C`: exibe `"Encerrando o Lazy Remote…"` e finaliza o processo.
+
+### Cliente (Android)
+
+**Diálogo de confirmação de encerramento** (acionado pelo botão `"Encerrar sessão"` em `Active`; segue
+[padrões de interface](../governance/ui-standards.md#ações)):
+
+- Título: `"Encerrar sessão?"`
+- Texto: `"A visualização da tela e o controle do computador serão interrompidos. Para voltar, será preciso usar um novo
+  PIN."`
+- Ação secundária: `"Cancelar"`
+- Ação primária/destrutiva: `"Encerrar sessão"`
+
+**Tela `"Sessão encerrada"` (`Ended`):**
+
+- Ícone neutro (quando encerrada pelo usuário) ou ícone de aviso (quando encerrada pelo host, erro ou queda).
+- Título e texto conforme o motivo:
+
+| Motivo | Título | Texto | Ação primária |
+|---|---|---|---|
+| `ended_by_client` | `"Sessão encerrada"` | `"Você encerrou a conexão com 192.168.0.10:47321."` | `"Conectar de novo"` |
+| `ended_by_host` | `"Sessão encerrada pelo computador"` | `"A sessão foi encerrada diretamente no computador 192.168.0.10:47321."` | `"Conectar de novo"` |
+| `host_shutdown` | `"Computador desconectado"` | `"O Lazy Remote foi fechado no computador 192.168.0.10:47321."` | `"Conectar de novo"` |
+| Queda sem reconexão / `token_invalid` | `"Conexão perdida"` | `"A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo."` | `"Conectar de novo"` |
+| `protocol_error` | `"Erro de comunicação"` | `"A sessão foi encerrada por uma falha de comunicação. Tente conectar de novo."` | `"Conectar de novo"` |
+| `version_incompatible` | `"Versões incompatíveis"` | `"O Lazy Remote do computador e o do celular são de versões diferentes. Atualize os dois."` | `"Voltar ao início"` |
+| `no_common_codec` | `"Formato de vídeo incompatível"` | `"O computador e o celular não encontraram um formato de vídeo em comum."` | `"Voltar ao início"` |
+
+- Para divergência de impressão digital, exibe o aviso `"Computador diferente do esperado"` de
+  [SPEC-002](SPEC-002-connection-pairing-and-session.md).
+- `"Conectar de novo"` volta à tela `"Conectar"` com o endereço pré-preenchido (novo pareamento por PIN); `"Voltar ao
+  início"` volta à tela `"Conectar"`.
+- **Acessibilidade:** foco inicial no título do diálogo/tela; áreas de toque ≥ 48 dp; ícones com texto alternativo;
+  nenhuma diferenciação de motivo depende só de cor.
+
+## Pendências
+
+| Pendência | Origem | Encaminhamento |
+|---|---|---|
+| Confirmação antes de encerrar no cliente Android (`Active`): proposta segue `ui-standards.md`, mas encerramento em 1 toque é alternativa | [FR-005](../product/requirements/FR-005-session-termination.md), [ui-standards](../governance/ui-standards.md) | Decisão do mantenedor na aprovação do design |
+| Clarificação de FR-005 ("nenhuma conexão ou porta permanece aberta"): na revogação (`R`), apenas a conexão da sessão fecha e a porta de escuta fica em `Waiting`; em `Ctrl+C`, a porta de escuta também fecha | FR-005, [RULE-001](../product/rules/RULE-001-local-authentication-and-revocation.md) | Confirmação do mantenedor na aprovação |
+| Comportamento da sessão quando o app Android vai para segundo plano (`onStop`): proposta de `VideoPause` + liberação do decodificador mantendo canal de controle enquanto o sistema permitir | [SPEC-003](SPEC-003-screen-streaming.md), [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md) | Decisão do mantenedor na aprovação |
+| Prazo curto de escrita de `Close` (200 ms) para garantir o teto total de 1 s | FR-005, [ADR-0001](../architecture/adr/ADR-0001-transport-and-session-protocol.md) | Confirmação do mantenedor na aprovação |

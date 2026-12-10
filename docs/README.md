@@ -21,7 +21,7 @@ planos e qualidade. Pessoas e agentes de IA leem os mesmos documentos.
 | [`governance/`](governance/) | Como o projeto funciona: princípios, processo, políticas e padrões |
 | [`product/`](product/) | O que o produto é e deve fazer: visão, requisitos e regras |
 | [`architecture/`](architecture/) | Estrutura técnica e decisões arquiteturais (ADRs) |
-| `docs/specs/` | Especificações de funcionalidades e integrações (SPEC) |
+| [`specs/`](specs/) | Especificações de funcionalidades e integrações (SPEC) |
 | `docs/plans/` | Planos de implementação (PLAN) |
 | `docs/knowledge/` | Pesquisas técnicas (RES) |
 | [`quality/`](quality/) | Estratégia de testes e validações |
