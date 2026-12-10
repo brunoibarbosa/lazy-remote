@@ -209,7 +209,7 @@ Pendência referenciada em [SPEC-003](SPEC-003-screen-streaming.md). **Proposta 
 | Falha ao enviar `Close` (socket já caído ou timeout de 200 ms) | Nenhum erro técnico; fluxo normal de encerramento | Socket fechado à força; token invalidado; recursos liberados em ≤ 1 s |
 | Erro ao liberar `MediaCodec` no Android | Nenhum erro técnico; registrado em log local sem dados pessoais | Cliente em `Ended`; socket fechado e token limpo |
 | Revogação no host com `Close` perdido na rede | Cliente tenta reconectar uma vez, recebe token inválido e mostra `"A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo."` | Cliente em `Ended`; host já em `Waiting` com novo PIN |
-| Erro de protocolo que força encerramento ([SPEC-001](SPEC-001-session-protocol.md)) | Cliente: `"A sessão foi encerrada por uma falha de comunicação. Tente conectar de novo."` | Ambos fecham socket, invalidam token e soltam teclas presas |
+| Erro de protocolo que força encerramento ([SPEC-001](SPEC-001-session-protocol.md)) | Cliente: `"A sessão foi encerrada por uma falha de comunicação. Tente conectar de novo."` | Cliente em `Ended`; ambos fecham socket, invalidam token e soltam teclas presas |
 
 ## Interface
 

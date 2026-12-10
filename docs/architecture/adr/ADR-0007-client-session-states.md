@@ -90,6 +90,7 @@ Adotar a **alternativa B**, substituindo exclusivamente a **decisão 4 ("Estados
    - `pin_invalid`, `pin_expired` e `locked_out` retornam de `Connecting` para `Pairing`, mantendo o usuário na tela
      de PIN (com mensagem de erro ou contagem regressiva de bloqueio);
    - cancelamento pelo usuário em `Connecting` interrompe a tentativa e retorna para `Pairing` mantendo o endereço;
+   - cancelamento ou volta a partir de `Pairing` retorna para `Idle` mantendo o endereço preenchido;
    - falha de conexão de rede ou `session_busy` retorna de `Connecting` para `Idle` com o endereço preenchido;
    - divergência de impressão digital (em `Connecting` ou `Reconnecting`) fecha a conexão antes de enviar `Hello` ou
      PIN (e descarta o token na reconexão), retorna para `Idle` e exibe o diálogo `"Computador diferente do esperado"`
