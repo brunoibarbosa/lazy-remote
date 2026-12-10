@@ -24,6 +24,7 @@ import (
 	"lazy-remote/host-windows/internal/security"
 	"lazy-remote/host-windows/internal/server"
 	"lazy-remote/host-windows/internal/session"
+	"lazy-remote/host-windows/internal/video"
 )
 
 func main() {
@@ -89,6 +90,8 @@ func run() int {
 		Injector:    sendinput.New(),
 		Clock:       realClock,
 		DesktopSize: desktopSize,
+		Capturer:    capturer,
+		Encoder:     video.NewJPEGEncoder(),
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Não foi possível iniciar o servidor: %v\n", err)

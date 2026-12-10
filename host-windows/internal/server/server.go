@@ -20,6 +20,7 @@ import (
 	"lazy-remote/host-windows/internal/pairing"
 	"lazy-remote/host-windows/internal/protocol"
 	"lazy-remote/host-windows/internal/session"
+	"lazy-remote/host-windows/internal/video"
 )
 
 // Config wires the server to its ports and policies.
@@ -47,6 +48,13 @@ type Config struct {
 
 	// DesktopSize reports the captured desktop dimensions for coordinate mapping.
 	DesktopSize func() (int, int, error)
+
+	// Capturer and Encoder enable the video pipeline when both are set.
+	Capturer video.Capturer
+	Encoder  video.Encoder
+
+	// TargetFPS is the video cadence; defaults to 30.
+	TargetFPS int
 
 	// AllowAddr filters connection origins before TLS. Defaults to LAN ranges.
 	AllowAddr func(netip.Addr) bool
@@ -103,6 +111,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.ReconnectWindow <= 0 {
 		cfg.ReconnectWindow = protocol.DefaultReconnectWindow
+	}
+	if (cfg.Capturer == nil) != (cfg.Encoder == nil) {
+		return nil, errors.New("server: capturer and encoder must be set together")
+	}
+	if cfg.TargetFPS <= 0 {
+		cfg.TargetFPS = 30
 	}
 	return &Server{cfg: cfg}, nil
 }
@@ -231,6 +245,11 @@ func (s *Server) runSession(conn net.Conn, w *connWriter, control <-chan protoco
 	go readLoop(conn, s.cfg.SessionTimeout, msgs, done)
 	go heartbeat(s.cfg.Clock, s.cfg.HeartbeatInterval, w, done)
 
+	vc := &videoController{}
+	if s.cfg.Capturer != nil {
+		go s.runVideo(w, vc, done)
+	}
+
 	finish := func(closeMsg *protocol.Close, end func()) {
 		if closeMsg != nil {
 			_ = w.Write(*closeMsg)
@@ -262,7 +281,7 @@ func (s *Server) runSession(conn net.Conn, w *connWriter, control <-chan protoco
 				finish(nil, s.cfg.Session.Drop)
 				return
 			}
-			if !s.handleMessage(st, w, r.msg) {
+			if !s.handleMessage(st, vc, w, r.msg) {
 				finish(&protocol.Close{Reason: protocol.CloseProtocolError}, s.cfg.Session.EndProtocolError)
 				return
 			}
@@ -283,7 +302,7 @@ func (s *Server) runSession(conn net.Conn, w *connWriter, control <-chan protoco
 
 // handleMessage processes one authenticated-session message. It returns false
 // when the message is a protocol violation that must end the session.
-func (s *Server) handleMessage(st *inputState, w *connWriter, msg protocol.Message) bool {
+func (s *Server) handleMessage(st *inputState, vc *videoController, w *connWriter, msg protocol.Message) bool {
 	switch m := msg.(type) {
 	case protocol.Ping:
 		return w.Write(protocol.Pong{EchoUS: m.SentUS, ResponderUS: s.cfg.Clock.MonotonicMicros()}) == nil
@@ -291,8 +310,14 @@ func (s *Server) handleMessage(st *inputState, w *connWriter, msg protocol.Messa
 		return true
 	case protocol.Close:
 		return true
-	case protocol.VideoPause, protocol.VideoResume, protocol.KeyframeRequest:
-		// Video pipeline is task T3; the control messages are accepted.
+	case protocol.VideoPause:
+		vc.Pause()
+		return true
+	case protocol.VideoResume:
+		vc.Resume()
+		return true
+	case protocol.KeyframeRequest:
+		vc.RequestKeyframe()
 		return true
 	case protocol.MouseMoveRelative, protocol.MouseMoveAbsolute, protocol.MouseButton,
 		protocol.MouseWheel, protocol.Key, protocol.Text, protocol.ReleaseAll:
