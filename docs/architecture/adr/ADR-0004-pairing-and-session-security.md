@@ -1,7 +1,7 @@
 ---
 id: ADR-0004
 title: Pareamento por PIN e segurança da sessão
-status: Proposed
+status: Accepted
 created: 2026-12-09
 updated: 2026-12-09
 related: [FR-001, FR-005, NFR-001, RULE-001, ADR-0001, ADR-0003, ADR-0006]

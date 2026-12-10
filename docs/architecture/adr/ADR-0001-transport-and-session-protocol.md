@@ -1,7 +1,7 @@
 ---
 id: ADR-0001
 title: Transporte e protocolo de sessão entre host e cliente
-status: Proposed
+status: Accepted
 created: 2026-12-09
 updated: 2026-12-09
 related: [FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, RULE-001, RULE-002, ADR-0002, ADR-0003, ADR-0004]

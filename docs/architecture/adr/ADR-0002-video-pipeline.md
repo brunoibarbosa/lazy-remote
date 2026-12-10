@@ -1,7 +1,7 @@
 ---
 id: ADR-0002
 title: Pipeline de vídeo do host ao cliente
-status: Proposed
+status: Accepted
 created: 2026-12-09
 updated: 2026-12-09
 related: [FR-002, FR-003, NFR-001, ADR-0001, ADR-0003, ADR-0005, ADR-0006]
