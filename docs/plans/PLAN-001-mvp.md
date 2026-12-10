@@ -61,4 +61,12 @@ Todas as tarefas concluídas, `scripts/verify.sh` passando no que é verificáve
 
 ## Execução
 
-Em andamento em modo automático, delegado pelo mantenedor em 2026-12-09.
+Em modo automático, delegado pelo mantenedor em 2026-12-09.
+
+- T1 a T3 concluídas no host Go (`host-windows/`), verificadas por `scripts/verify.sh`.
+- T4 concluída como código-fonte Android (`:protocol`, `:client-core`, `:app` mínimo), sem build por falta de SDK/Gradle.
+- T5 parcial: conexão TLS com fixação, decodificador de vídeo, ViewModel e telas Conectar/PIN/Sessão/Encerrada.
+  Faltam QR Code, barra de teclas especiais e modificadores, zoom/pan do modo Toque Direto e estados visuais de
+  reconexão/troca de host.
+- Subagentes indisponíveis durante a execução: limites de Claude, Antigravity, Codex e OpenCode, e runtime do Orca
+  indisponível. O trabalho restante do Android precisa de novo despacho quando houver agente e SDK.
