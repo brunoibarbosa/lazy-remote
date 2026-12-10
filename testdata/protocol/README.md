@@ -1,0 +1,41 @@
+# Vetores de referência do protocolo
+
+Dados de referência compartilhados entre o host Go (`host-windows/internal/protocol`) e o cliente Android Kotlin
+(`android-app/protocol`), derivados da [especificação do protocolo](../../docs/specs/SPEC-001-session-protocol.md).
+
+## Regras de uso
+
+- Estes arquivos são **fixos**: nunca devem ser regerados a partir do código que testam
+  ([estratégia de testes](../../docs/quality/test-strategy.md)).
+- Qualquer mudança no formato do protocolo exige atualização prévia da especificação e revisão manual destes vetores.
+- Não contêm dados pessoais nem credenciais reais.
+
+## Arquivos
+
+### `valid-frames.json`
+
+Lista de quadros válidos cobrindo todos os 24 tipos de mensagem da versão 1 do protocolo. Cada item tem:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `name` | string | Identificador único do caso de teste |
+| `type` | string | Nome da mensagem (`Hello`, `PairRequest`, `VideoFrame`, etc.) |
+| `hex` | string | Quadro completo em hexadecimal minúsculo (`tipo \| flags \| tamanho \| payload`) |
+| `fields` | object | Valores decodificados esperados; campos de bytes (`token`, `data`) usam hexadecimal minúsculo |
+
+As suítes de contrato em Go e Kotlin devem verificar nas duas direções:
+
+1. Decodificar `hex` resulta exatamente em `type` + `fields`.
+2. Codificar `type` + `fields` resulta exatamente nos bytes de `hex`.
+
+### `invalid-frames.json`
+
+Lista de quadros inválidos que devem ser rejeitados com erro de protocolo (`Close(protocol_error)`), sem aplicar
+efeitos. Cada item tem:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `name` | string | Identificador único do caso inválido |
+| `hex` | string | Sequência de bytes entregue ao leitor de quadros/mensagens |
+| `error` | string | Categoria de erro esperada (`payload_too_large`, `nonzero_flags`, `unknown_type`, `malformed_frame`, `invalid_utf8`, `invalid_field_value`) |
+| `note` | string | Motivo da rejeição segundo a especificação |

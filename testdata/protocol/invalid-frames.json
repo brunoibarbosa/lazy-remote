@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "name": "payload_too_large",
+      "hex": "310000400001",
+      "error": "payload_too_large",
+      "note": "Header declares payload length 4194305 (> 4 MiB); must fail before reading payload"
+    },
+    {
+      "name": "nonzero_flags",
+      "hex": "320100000000",
+      "error": "nonzero_flags",
+      "note": "Reserved flags byte must be 0 in protocol v1"
+    },
+    {
+      "name": "unknown_type",
+      "hex": "7f0000000000",
+      "error": "unknown_type",
+      "note": "Message type 0x7F is undefined in protocol v1"
+    },
+    {
+      "name": "truncated_header",
+      "hex": "20000000",
+      "error": "malformed_frame",
+      "note": "Only 4 header bytes instead of 6"
+    },
+    {
+      "name": "truncated_payload",
+      "hex": "20000000000800000001",
+      "error": "malformed_frame",
+      "note": "Ping declares 8 payload bytes but only 4 are available"
+    },
+    {
+      "name": "wrong_fixed_length_ping",
+      "hex": "20000000000400000001",
+      "error": "malformed_frame",
+      "note": "Ping requires exactly 8 bytes"
+    },
+    {
+      "name": "wrong_fixed_length_empty_message",
+      "hex": "32000000000100",
+      "error": "malformed_frame",
+      "note": "KeyframeRequest requires empty payload"
+    },
+    {
+      "name": "hello_codec_count_mismatch",
+      "hex": "010000000006000102030201",
+      "error": "malformed_frame",
+      "note": "Hello declares codec_count=3 but only 2 codec bytes follow"
+    },
+    {
+      "name": "hello_invalid_role",
+      "hex": "0100000000050001030102",
+      "error": "invalid_field_value",
+      "note": "Hello role=3 is outside {1, 2}"
+    },
+    {
+      "name": "pair_request_wrong_length",
+      "hex": "0200000000053132333435",
+      "error": "malformed_frame",
+      "note": "PairRequest requires exactly 6 PIN bytes"
+    },
+    {
+      "name": "pair_request_non_digit_pin",
+      "hex": "020000000006313261343536",
+      "error": "invalid_field_value",
+      "note": "PairRequest PIN must contain only ASCII digits 0-9"
+    },
+    {
+      "name": "text_invalid_utf8",
+      "hex": "450000000008000000010002fffe",
+      "error": "invalid_utf8",
+      "note": "Text str16 payload contains invalid UTF-8 sequence 0xFF 0xFE"
+    },
+    {
+      "name": "text_str16_length_overflow",
+      "hex": "4500000000080000000100056162",
+      "error": "malformed_frame",
+      "note": "Text str16 declares 5 bytes but only 2 remain in payload"
+    },
+    {
+      "name": "text_trailing_bytes",
+      "hex": "450000000009000000010002616200",
+      "error": "malformed_frame",
+      "note": "Text has 1 unexpected trailing byte after str16"
+    },
+    {
+      "name": "video_frame_too_short",
+      "hex": "31000000000c000000010000000000000001",
+      "error": "malformed_frame",
+      "note": "VideoFrame requires at least 13 header bytes"
+    },
+    {
+      "name": "stream_config_invalid_codec",
+      "hex": "30000000000e000000016307800438078004381e",
+      "error": "invalid_field_value",
+      "note": "StreamConfig codec=0x63 is undefined"
+    },
+    {
+      "name": "video_state_invalid_state",
+      "hex": "34000000000109",
+      "error": "invalid_field_value",
+      "note": "VideoState state=9 is outside {1, 2, 3}"
+    },
+    {
+      "name": "close_invalid_reason",
+      "hex": "06000000000100",
+      "error": "invalid_field_value",
+      "note": "Close reason=0 is outside {1..7}"
+    },
+    {
+      "name": "auth_rejected_invalid_reason",
+      "hex": "0500000000050000000000",
+      "error": "invalid_field_value",
+      "note": "AuthRejected reason=0 is outside {1..5}"
+    }
+  ]
+}

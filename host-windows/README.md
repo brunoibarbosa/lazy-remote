@@ -1,0 +1,40 @@
+# Host Windows (`host-windows`)
+
+Módulo Go (`CGO_ENABLED=0`) do agente Windows do **Lazy Remote**, estruturado conforme o
+[ADR-0005](../docs/architecture/adr/ADR-0005-host-boundaries-and-packages.md).
+
+## Estrutura
+
+```text
+host-windows/
+  cmd/lazyremote-host/        Ponto de entrada e composição do executável
+  internal/
+    protocol/                 Enquadramento binário, mensagens, filtro LAN e escritor prioritário
+    clock/                    Porta de relógio monotônico e temporizadores
+    video/                    Portas Capturer e Encoder e geometria de quadro
+    input/                    Porta Injector e tabela fechada de teclas do protocolo
+    fakes/                    Implementações simuladas das portas para testes
+    adapters/
+      gdi/                    Adaptador de captura GDI (//go:build windows)
+      sendinput/              Adaptador real SendInput (//go:build windows; nunca importado em testes)
+```
+
+Pacotes do núcleo (`internal/protocol`, `clock`, `video`, `input`) não usam build tags nem importam adaptadores ou
+APIs do Windows. Os vetores de contrato compartilhados com o cliente Android ficam em
+[`testdata/protocol/`](../testdata/protocol/README.md).
+
+## Comandos
+
+```sh
+# Formatação
+gofmt -w .
+
+# Lint
+go vet ./...
+
+# Testes (sem rede real nem entrada real)
+CGO_ENABLED=0 go test ./...
+
+# Build do executável Windows
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/lazyremote-host
+```
