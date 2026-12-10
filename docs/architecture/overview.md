@@ -10,7 +10,8 @@ dispositivo Android na mesma rede local (LAN), sem infraestrutura externa. O pro
 (pré-implementação dos módulos `host-windows/` e `android-app/`).
 
 As decisões estruturais do MVP estão aceitas nos ADRs 0001 a 0006 (aprovadas pelo mantenedor em 2026-12-09, commit
-`c0ce243`). Esta visão descreve a arquitetura em vigor para o MVP.
+`c0ce243`). O [ADR-0007](adr/ADR-0007-client-session-states.md) (`Proposed`) registra a revisão da decisão 4 de
+`ADR-0006` sobre os estados da sessão no cliente Android. Esta visão descreve a arquitetura em vigor para o MVP.
 
 ## Componentes
 
@@ -67,6 +68,7 @@ As decisões estruturais do MVP estão aceitas nos ADRs 0001 a 0006 (aprovadas p
 | [ADR-0004](adr/ADR-0004-pairing-and-session-security.md) | TLS 1.3 com certificado autoassinado fixado após o primeiro pareamento, PIN dentro do canal, bloqueio por IP, token em memória, uma sessão por vez | Accepted |
 | [ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md) | Host em um processo, núcleo portável com portas, adaptadores Windows isolados por build tag, injeção real só no executável | Accepted |
 | [ADR-0006](adr/ADR-0006-android-client-architecture.md) | Módulos `:protocol`, `:client-core` (JVM) e `:app` (Android), `SurfaceView`, máquina de estados da sessão e reconexão limitada | Accepted |
+| [ADR-0007](adr/ADR-0007-client-session-states.md) | Revisão dos estados da sessão no cliente Android (`Idle` → `Pairing` → `Connecting` → `Active`/`Ended`, substituindo a decisão 4 de `ADR-0006`) | Proposed |
 
 ## Pendências de confirmação
 

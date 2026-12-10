@@ -4,7 +4,7 @@ title: Conexão, pareamento por PIN e ciclo de vida da sessão
 status: In Review
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-001, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, SPEC-001, SPEC-006]
+related: [FR-001, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, SPEC-001, SPEC-006]
 superseded_by:
 ---
 
@@ -141,7 +141,8 @@ regeneração ficam aqui. **Proposta, aguardando aprovação:**
 
 ### Estados
 
-Cliente ([ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md)):
+Cliente ([ADR-0007](../architecture/adr/ADR-0007-client-session-states.md), que substitui a decisão 4 de
+[ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md)):
 
 | Estado | Entra quando | Entrada do usuário |
 |---|---|---|
@@ -234,7 +235,7 @@ Host:
 | AC-13 | O certificado do host é criado sem sobrescrever arquivo existente; arquivos existentes válidos são reutilizados; arquivo inválido impede o início com mensagem que cita o caminho. | ADR-0004 | Teste de unidade com pasta temporária |
 | AC-14 | Pareamento completo entre o host e o aparelho do mantenedor, por endereço manual e por QR Code, sem acesso à internet. | FR-001, RULE-001 | Validação manual registrada (`VAL`) |
 | AC-15 | Aceitação do certificado no primeiro pareamento e recusa de certificado diferente funcionam com o `SSLSocket` no aparelho do mantenedor. | ADR-0004, ADR-0006 | Pesquisa (`RES`) e validação (`VAL`) |
-| AC-16 | A máquina de estados do cliente executa as transições especificadas: `Idle` → `Pairing` → `Connecting` → `Active`; `Connecting` → `Pairing` em `pin_invalid`/`pin_expired`/`locked_out`/cancelamento; `Connecting` → `Idle` em falha de rede/`session_busy`/divergência de impressão digital; `Connecting` → `Ended` em `version_incompatible`/`no_common_codec`; e `Active` → `Reconnecting` → `Active` ou `Ended` (ou `Idle` em divergência de impressão digital). | FR-001, RULE-001, ADR-0006 | Teste de unidade da máquina de estados em `:client-core` |
+| AC-16 | A máquina de estados do cliente executa as transições especificadas: `Idle` → `Pairing` → `Connecting` → `Active`; `Connecting` → `Pairing` em `pin_invalid`/`pin_expired`/`locked_out`/cancelamento; `Connecting` → `Idle` em falha de rede/`session_busy`/divergência de impressão digital; `Connecting` → `Ended` em `version_incompatible`/`no_common_codec`; e `Active` → `Reconnecting` → `Active` ou `Ended` (ou `Idle` em divergência de impressão digital). | FR-001, RULE-001, ADR-0006, ADR-0007 | Teste de unidade da máquina de estados em `:client-core` |
 | AC-17 | Nenhum teste automatizado desta especificação abre socket de rede real, grava fora de pasta temporária ou chama o `Injector` real. | RULE-002, ADR-0005 | Verificação automática de dependências de teste em `scripts/verify.sh` e revisão |
 
 ## Casos-limite
@@ -262,8 +263,10 @@ Host:
 | `locked_out` | "Muitas tentativas erradas. Tente de novo em 4 min 12 s." (contagem regressiva) | Cliente volta a `Pairing`; botão "Conectar" desativado até o fim do bloqueio |
 | `session_busy` | "Este computador já está em uma sessão com outro aparelho." | Cliente volta a `Idle` com o endereço preenchido |
 | Impressão digital diferente | Aviso de computador diferente (ver Interface) | Cliente volta a `Idle` (e descarta eventual token); nada enviado ao host |
-| Versão incompatível | "O Lazy Remote do computador e o do celular são de versões diferentes. Atualize os dois." | Cliente em `Ended` |
-| Reconexão esgotada ou token recusado | "A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo." | Cliente em `Ended`; host em `Waiting` com PIN novo após a janela |
+| Versão incompatível | "O Lazy Remote do computador e o do celular são de versões diferentes. Atualize os dois." (ver tela `Ended` em [SPEC-006](SPEC-006-session-termination.md)) | Cliente em `Ended` |
+| Nenhum codec em comum (`no_common_codec`) | "O computador e o celular não encontraram um formato de vídeo em comum." (ver tela `Ended` em [SPEC-006](SPEC-006-session-termination.md)) | Cliente em `Ended` |
+| Erro de protocolo (`protocol_error`) | "A sessão foi encerrada por uma falha de comunicação. Tente conectar de novo." (ver tela `Ended` em [SPEC-006](SPEC-006-session-termination.md)) | Cliente em `Ended`; host solta teclas presas e invalida o token |
+| Reconexão esgotada ou token recusado | "A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo." (ver tela `Ended` em [SPEC-006](SPEC-006-session-termination.md)) | Cliente em `Ended`; host em `Waiting` com PIN novo após a janela |
 | Certificado do host ilegível | Terminal: "Não foi possível ler o certificado em <caminho>. Apague host-cert.pem e host-key.pem para criar um novo; celulares já pareados vão precisar parear de novo." | Host não inicia |
 | Câmera negada na leitura do QR Code | "Sem acesso à câmera. Permita o acesso ou digite o endereço." | Cliente em `Idle` |
 | QR Code com conteúdo que não é `IP:porta` | "Este QR Code não é de um computador com Lazy Remote." | Leitor continua aberto |

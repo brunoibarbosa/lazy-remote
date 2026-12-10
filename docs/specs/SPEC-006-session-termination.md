@@ -4,7 +4,7 @@ title: Encerramento e revogação de sessão
 status: In Review
 created: 2026-12-09
 updated: 2026-12-09
-related: [FR-005, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, SPEC-001, SPEC-002, SPEC-003]
+related: [FR-005, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, SPEC-001, SPEC-002, SPEC-003]
 superseded_by:
 ---
 
@@ -194,7 +194,7 @@ Pendência referenciada em [SPEC-003](SPEC-003-screen-streaming.md). **Proposta 
   atual.
 - **Cancelar pelo cliente durante `Pairing` ou `Connecting`:** em `Pairing`, volta a `Idle`; em `Connecting`, cancela
   a tentativa de conexão imediatamente e retorna a `Pairing` mantendo o endereço (sem entrar em `Ended`), conforme
-  [SPEC-002](SPEC-002-connection-pairing-and-session.md).
+  [ADR-0007](../architecture/adr/ADR-0007-client-session-states.md) e [SPEC-002](SPEC-002-connection-pairing-and-session.md).
 - **Encerrar pelo cliente durante `Reconnecting`:** interrompe imediatamente o laço de tentativas de reconexão, limpa o
   token e vai para `Ended` sem pedir confirmação.
 - **Perda do quadro `Close(ended_by_host)` por queda simultânea da rede:** o cliente percebe a queda e, ao tentar
@@ -255,7 +255,8 @@ Consistente com [SPEC-002](SPEC-002-connection-pairing-and-session.md):
 | `no_common_codec` | `"Formato de vídeo incompatível"` | `"O computador e o celular não encontraram um formato de vídeo em comum."` | `"Voltar ao início"` |
 
 - Para divergência de impressão digital, o cliente interrompe a conexão, volta a `Idle` e exibe o aviso `"Computador
-  diferente do esperado"` de [SPEC-002](SPEC-002-connection-pairing-and-session.md) (não entra em `Ended`).
+  diferente do esperado"` de [SPEC-002](SPEC-002-connection-pairing-and-session.md) (não entra em `Ended`, conforme
+  [ADR-0007](../architecture/adr/ADR-0007-client-session-states.md)).
 - `"Conectar de novo"` volta à tela `"Conectar"` com o endereço pré-preenchido (novo pareamento por PIN); `"Voltar ao
   início"` volta à tela `"Conectar"`.
 - **Acessibilidade:** foco inicial no título do diálogo/tela; áreas de toque ≥ 48 dp; ícones com texto alternativo;
