@@ -1,0 +1,220 @@
+package session
+
+import (
+	"net/netip"
+	"sync"
+	"testing"
+	"time"
+
+	"lazy-remote/host-windows/internal/fakes"
+	"lazy-remote/host-windows/internal/pairing"
+	"lazy-remote/host-windows/internal/protocol"
+)
+
+type repeatingReader struct{ b byte }
+
+func (r *repeatingReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = r.b
+	}
+	return len(p), nil
+}
+
+type recorder struct {
+	mu      sync.Mutex
+	states  []Snapshot
+	notices []Notice
+}
+
+func (r *recorder) OnStateChange(s Snapshot) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.states = append(r.states, s)
+}
+
+func (r *recorder) OnNotice(n Notice) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.notices = append(r.notices, n)
+}
+
+func (r *recorder) last() Snapshot {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.states) == 0 {
+		return Snapshot{}
+	}
+	return r.states[len(r.states)-1]
+}
+
+func setup(t *testing.T) (*Manager, *pairing.Manager, *fakes.FakeClock, *recorder) {
+	t.Helper()
+	c := fakes.NewFakeClock(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
+	p, err := pairing.New(c, &repeatingReader{b: 0x33})
+	if err != nil {
+		t.Fatalf("pairing.New: %v", err)
+	}
+	rec := &recorder{}
+	m, err := New(c, p, 30*time.Second, rec)
+	if err != nil {
+		t.Fatalf("session.New: %v", err)
+	}
+	return m, p, c, rec
+}
+
+func currentPIN(t *testing.T, p *pairing.Manager) [protocol.PINLength]byte {
+	t.Helper()
+	info, ok := p.PIN()
+	if !ok {
+		t.Fatal("PIN unavailable")
+	}
+	var pin [protocol.PINLength]byte
+	copy(pin[:], info.Digits)
+	return pin
+}
+
+func TestPairActivatesSession(t *testing.T) {
+	m, p, _, rec := setup(t)
+	ip := netip.MustParseAddr("192.168.0.20")
+	res, control := m.Pair(currentPIN(t, p), ip)
+	if !res.Accepted {
+		t.Fatalf("Pair rejected: %+v", res)
+	}
+	if res.Token == ([protocol.TokenLength]byte{}) {
+		t.Fatal("accepted pairing must issue a token")
+	}
+	if control == nil {
+		t.Fatal("accepted pairing must return a control channel")
+	}
+	if got := m.State(); got != Active {
+		t.Fatalf("state = %s, want Active", got)
+	}
+	if rec.last().State != Active {
+		t.Fatalf("observer last state = %s", rec.last().State)
+	}
+}
+
+func TestPairWhileActiveIsBusy(t *testing.T) {
+	m, p, _, _ := setup(t)
+	ip := netip.MustParseAddr("192.168.0.21")
+	if res, _ := m.Pair(currentPIN(t, p), ip); !res.Accepted {
+		t.Fatalf("first Pair rejected: %+v", res)
+	}
+	res, _ := m.Pair([protocol.PINLength]byte{'1', '2', '3', '4', '5', '6'}, ip)
+	if res.Reason != protocol.AuthRejectSessionBusy {
+		t.Fatalf("second Pair reason = %d, want session_busy", res.Reason)
+	}
+}
+
+func TestDropAndResume(t *testing.T) {
+	m, p, _, _ := setup(t)
+	ip := netip.MustParseAddr("192.168.0.22")
+	res, _ := m.Pair(currentPIN(t, p), ip)
+	if !res.Accepted {
+		t.Fatalf("Pair rejected: %+v", res)
+	}
+	m.Drop()
+	if got := m.State(); got != AwaitingReconnect {
+		t.Fatalf("state after drop = %s", got)
+	}
+	rr, _ := m.Resume(res.Token, ip)
+	if !rr.Accepted {
+		t.Fatalf("Resume rejected: %+v", rr)
+	}
+	if got := m.State(); got != Active {
+		t.Fatalf("state after resume = %s", got)
+	}
+}
+
+func TestReconnectWindowExpires(t *testing.T) {
+	m, p, c, _ := setup(t)
+	ip := netip.MustParseAddr("192.168.0.23")
+	res, _ := m.Pair(currentPIN(t, p), ip)
+	if !res.Accepted {
+		t.Fatalf("Pair rejected: %+v", res)
+	}
+	m.Drop()
+	// Let the reconnect-window watcher register its timer before advancing the fake clock.
+	time.Sleep(20 * time.Millisecond)
+	c.Advance(30 * time.Second)
+	waitForState(t, m, Waiting)
+	rr, _ := m.Resume(res.Token, ip)
+	if rr.Reason != protocol.AuthRejectTokenInvalid {
+		t.Fatalf("Resume after window reason = %d, want token_invalid", rr.Reason)
+	}
+}
+
+func TestRevokeSignalsCloseAndEnds(t *testing.T) {
+	m, p, _, rec := setup(t)
+	ip := netip.MustParseAddr("192.168.0.24")
+	res, control := m.Pair(currentPIN(t, p), ip)
+	if !res.Accepted {
+		t.Fatalf("Pair rejected: %+v", res)
+	}
+	if !m.Revoke() {
+		t.Fatal("Revoke should act on an active session")
+	}
+	select {
+	case reason := <-control:
+		if reason != protocol.CloseEndedByHost {
+			t.Fatalf("control reason = %d, want ended_by_host", reason)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no control signal after Revoke")
+	}
+	m.EndByHost()
+	if got := m.State(); got != Waiting {
+		t.Fatalf("state after EndByHost = %s", got)
+	}
+	if rec.last().State != Waiting || !rec.last().HasPIN {
+		t.Fatalf("observer snapshot after end = %+v", rec.last())
+	}
+}
+
+func TestEndByClient(t *testing.T) {
+	m, p, _, _ := setup(t)
+	ip := netip.MustParseAddr("192.168.0.25")
+	if res, _ := m.Pair(currentPIN(t, p), ip); !res.Accepted {
+		t.Fatalf("Pair rejected: %+v", res)
+	}
+	m.EndByClient()
+	if got := m.State(); got != Waiting {
+		t.Fatalf("state = %s, want Waiting", got)
+	}
+}
+
+func TestShutdownFromActive(t *testing.T) {
+	m, p, _, _ := setup(t)
+	ip := netip.MustParseAddr("192.168.0.26")
+	res, control := m.Pair(currentPIN(t, p), ip)
+	if !res.Accepted {
+		t.Fatalf("Pair rejected: %+v", res)
+	}
+	if !m.Shutdown() {
+		t.Fatal("Shutdown should act on an active session")
+	}
+	select {
+	case reason := <-control:
+		if reason != protocol.CloseHostShutdown {
+			t.Fatalf("control reason = %d, want host_shutdown", reason)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no control signal after Shutdown")
+	}
+	m.EndShutdown()
+	if got := m.State(); got != Waiting {
+		t.Fatalf("state after shutdown = %s", got)
+	}
+}
+
+func waitForState(t *testing.T, m *Manager, want State) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if m.State() == want {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("state = %s, want %s", m.State(), want)
+}
