@@ -38,7 +38,7 @@ SDK/Gradle), então ele é entregue como código-fonte e os testes JVM ficam pro
 ## Tarefas
 
 - [x] **T1** — Host: esqueleto Go (`go.mod`, estrutura por ADR-0005), pacote de protocolo (quadros, mensagens de pareamento, vídeo, entrada, heartbeat, encerramento) e vetores de teste compartilhados. Conclusão: `go test ./...` passa e os vetores cobrem SPEC-001.
-- [ ] **T2** — Host: servidor de sessão com TLS, PIN, token, bloqueio por IP, uma sessão por vez, estados e encerramento (SPEC-002/006). Conclusão: testes de integração em loopback passam.
+- [x] **T2** — Host: servidor de sessão com TLS, PIN, token, bloqueio por IP, uma sessão por vez, estados e encerramento (SPEC-002/006). Conclusão: testes de integração em loopback passam.
 - [ ] **T3** — Host: captura GDI atrás de porta, codificação JPEG, fila de vídeo, injeção de entrada atrás de porta, adaptador `SendInput` por build tag e CLI do terminal. Conclusão: testes com capturador/injetor simulados passam; `go vet ./...` limpo.
 - [ ] **T4** — Android: módulos `:protocol` e `:client-core` (estados, reconexão, gestos, coordenadas, fila de eventos) com testes JVM. Conclusão: código-fonte completo e testes escritos; execução pendente do SDK.
 - [ ] **T5** — Android: `:app` Compose (telas da Interface aprovada, `MediaCodec`/`SurfaceView`, QR Code, teclado). Conclusão: código-fonte completo e coerente com a SPEC.
