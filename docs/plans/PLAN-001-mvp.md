@@ -41,8 +41,8 @@ SDK/Gradle), então ele é entregue como código-fonte e os testes JVM ficam pro
 - [x] **T2** — Host: servidor de sessão com TLS, PIN, token, bloqueio por IP, uma sessão por vez, estados e encerramento (SPEC-002/006). Conclusão: testes de integração em loopback passam.
 - [x] **T3** — Host: captura GDI atrás de porta, codificação JPEG, fila de vídeo, injeção de entrada atrás de porta, adaptador `SendInput` por build tag e CLI do terminal. Conclusão: testes com capturador/injetor simulados passam; `go vet ./...` limpo.
 - [x] **T4** — Android: módulos `:protocol` e `:client-core` (estados, reconexão, gestos, coordenadas, fila de eventos) com testes JVM. Conclusão: código-fonte completo e testes escritos; execução pendente do SDK.
-- [ ] **T5** — Android: `:app` Compose (telas da Interface aprovada, `MediaCodec`/`SurfaceView`, QR Code, teclado). Conclusão: código-fonte completo e coerente com a SPEC.
-- [ ] **T6** — Integração e documentação: `scripts/verify.sh`, `project-profile.md`, README de cada módulo, conferência final de rastreabilidade. Conclusão: `scripts/verify.sh` passa para o host e `check-docs.sh` código 0.
+- [x] **T5** — Android: `:app` Compose (telas da Interface aprovada, `MediaCodec`/`SurfaceView`, QR Code, teclado). Conclusão: código-fonte completo e coerente com a SPEC.
+- [x] **T6** — Integração e documentação: `scripts/verify.sh`, `project-profile.md`, README de cada módulo, conferência final de rastreabilidade. Conclusão: `scripts/verify.sh` passa para o host e `check-docs.sh` código 0.
 - [ ] **T7** — Revisão final por contribuidor diferente do autor e correção dos achados. Conclusão: revisão aprovada.
 
 ## Riscos

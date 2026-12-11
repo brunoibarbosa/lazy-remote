@@ -19,12 +19,12 @@ repetir fatos do projeto. Substitua todos os placeholders {{...}}. -->
 
 | Uso | Comando |
 |---|---|
-| Build | `Pendente: criar host-windows/ (go.mod) e android-app/ (Gradle)` |
-| Execução local | `Pendente: criar host-windows/ (go.mod) e android-app/ (Gradle)` |
+| Build | `cd host-windows && go build ./...` (Android: pendente de SDK/Gradle) |
+| Execução local | `cd host-windows && go run ./cmd/lazyremote-host` (Android: pendente de SDK) |
 | Formatação | `test -z "$(gofmt -l host-windows)"` (Android Gradle pendente) |
 | Lint | `cd host-windows && go vet ./...` (Android Lint pendente) |
 | Testes | `cd host-windows && go test ./...` (Android Gradle pendente) |
-| Teste focado | `cd host-windows && go test` (Android Gradle pendente) |
+| Teste focado | `cd host-windows && go test ./internal/protocol` (Android Gradle pendente) |
 | Verificação completa | `scripts/verify.sh` |
 
 ## Branches
@@ -47,7 +47,7 @@ repetir fatos do projeto. Substitua todos os placeholders {{...}}. -->
 ## Interface
 
 - **Tem interface?** Sim
-- **Tecnologia:** Kotlin com Jetpack Compose no Android; CLI no terminal para o host Windows (inicialmente)
+- **Tecnologia:** Kotlin com Jetpack Compose no Android; CLI no terminal para o host Windows
 - **Design aprovado em:** seção **Interface** da especificação correspondente.
 
 ## Adaptadores
