@@ -83,6 +83,26 @@ class SessionMachineTest {
         val m = active()
         m.on(SessionEvent.Ended(CloseReason.ENDED_BY_HOST))
         assertEquals(SessionState.ENDED, m.state)
+        assertNull(m.token)
+    }
+
+    @Test
+    fun `computador diferente volta para Idle sem token`() {
+        val connecting = SessionMachine()
+        connecting.on(SessionEvent.AddressConfirmed("10.0.0.2:1"))
+        connecting.on(SessionEvent.PinConfirmed("123456"))
+        connecting.on(SessionEvent.FingerprintMismatch)
+        assertEquals(SessionState.IDLE, connecting.state)
+
+        val reconnecting = active()
+        reconnecting.on(SessionEvent.ConnectionLost)
+        reconnecting.on(SessionEvent.FingerprintMismatch)
+        assertEquals(SessionState.IDLE, reconnecting.state)
+        assertNull(reconnecting.token)
+
+        val active = active()
+        active.on(SessionEvent.FingerprintMismatch)
+        assertEquals(SessionState.ACTIVE, active.state)
     }
 
     @Test

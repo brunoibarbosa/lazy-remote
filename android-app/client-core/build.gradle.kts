@@ -1,5 +1,6 @@
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    `java-library`
 }
 
 java {
@@ -9,8 +10,10 @@ java {
 }
 
 dependencies {
-    implementation(project(":protocol"))
+    api(project(":protocol"))
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     testImplementation(kotlin("test"))
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
 }
 

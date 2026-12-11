@@ -1,10 +1,13 @@
 package dev.lazyremote.app.net
 
+import dev.lazyremote.client.Connection
 import dev.lazyremote.protocol.FrameReader
 import dev.lazyremote.protocol.FrameWriter
 import dev.lazyremote.protocol.Message
+import java.io.Closeable
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.Socket
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
@@ -24,16 +27,17 @@ class HostChangedException(message: String, cause: Throwable? = null) : Exceptio
  * chamador somente após `SessionAccepted`.
  */
 class HostConnection private constructor(
+    private val transport: Socket,
     private val socket: SSLSocket,
     private val writer: FrameWriter,
     val reader: FrameReader,
     /** Impressão SHA-256 do certificado apresentado nesta conexão. */
     val fingerprint: ByteArray,
-) {
+) : Connection {
     private val writeLock = Any()
 
     /** Escreve um quadro completo; protegido porque heartbeat e entrada compartilham o socket. */
-    fun send(message: Message) {
+    override fun send(message: Message) {
         synchronized(writeLock) { writer.write(message) }
     }
 
@@ -42,8 +46,9 @@ class HostConnection private constructor(
         socket.soTimeout = ms
     }
 
-    fun close() {
-        runCatching { socket.close() }
+    /** Fecha o TCP por baixo do TLS: não bloqueia e destrava leituras e escritas. */
+    override fun close() {
+        runCatching { transport.close() }
     }
 
     companion object {
@@ -88,35 +93,43 @@ class HostConnection private constructor(
          * Abre TCP e TLS 1.3, conferindo a impressão digital fixada quando existir.
          * Lança [HostChangedException] quando o certificado difere do esperado.
          */
-        fun connect(address: String, expectedFingerprint: ByteArray?, timeoutMs: Int = 10_000): HostConnection {
+        fun connect(
+            address: String,
+            expectedFingerprint: ByteArray?,
+            connectTimeoutMs: Int,
+            readTimeoutMs: Int,
+            onSocket: (Closeable) -> Unit,
+        ): HostConnection {
             val (host, port) = parseAddress(address)
             val trust = PinningTrustManager(expectedFingerprint)
             val context = SSLContext.getInstance("TLSv1.3")
             context.init(null, arrayOf(trust), null)
-            val socket = context.socketFactory.createSocket() as SSLSocket
-            socket.connect(InetSocketAddress(host, port), timeoutMs)
-            socket.soTimeout = timeoutMs
-            socket.useClientMode = true
+            val transport = Socket()
+            onSocket(transport)
             try {
+                transport.tcpNoDelay = true
+                transport.connect(InetSocketAddress(host, port), connectTimeoutMs)
+                transport.soTimeout = readTimeoutMs
+                val socket = context.socketFactory.createSocket(transport, host, port, true) as SSLSocket
+                socket.enabledProtocols = arrayOf("TLSv1.3")
+                socket.useClientMode = true
                 socket.startHandshake()
-            } catch (e: IOException) {
-                runCatching { socket.close() }
+                val presented = trust.presented
+                    ?: throw CertificateException("host não apresentou certificado")
+                return HostConnection(
+                    transport = transport,
+                    socket = socket,
+                    writer = FrameWriter(socket.outputStream),
+                    reader = FrameReader(socket.inputStream),
+                    fingerprint = presented,
+                )
+            } catch (e: Exception) {
+                runCatching { transport.close() }
                 if (e.hasCause(FingerprintMismatchException::class.java)) {
                     throw HostChangedException("certificado do host diferente do esperado", e)
                 }
                 throw e
             }
-            val presented = trust.presented
-                ?: run {
-                    runCatching { socket.close() }
-                    throw CertificateException("host não apresentou certificado")
-                }
-            return HostConnection(
-                socket = socket,
-                writer = FrameWriter(socket.outputStream),
-                reader = FrameReader(socket.inputStream),
-                fingerprint = presented,
-            )
         }
 
         /** Impressão digital SHA-256 do certificado apresentado, em bytes. */

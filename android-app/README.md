@@ -44,7 +44,12 @@ conferidas ao sincronizar com o SDK.
   tela final por motivo com as ações de `SPEC-006`.
 - Escritas no socket saem de uma thread própria (`lazy-remote-send`): eventos de entrada
   nascem na thread da interface e não podem bloquear nem violar a política de rede do Android.
-  A fila única preserva a ordem dos `seq`; `Close` de encerramento é escrito antes de fechar.
+  A fila única preserva a ordem dos `seq`. A tela muda para `Ended` antes de o `Close` ser
+  enfileirado; ele tem 200 ms para sair antes de o socket ser fechado à força.
+- O estado da sessão fica na thread principal. Reconexão (`Reconnector`), cancelamento de
+  I/O bloqueante e despedida com prazo ficam em `:client-core`.
+- `Close(replaced)` não tem texto especificado: o cliente o trata como queda.
+- `:protocol` testa os vetores de `testdata/protocol/`, os mesmos do host Go.
 - `android-app/app/src/main/res/values/strings.xml` concentra os textos visíveis em pt-BR.
 - O host Windows está em `host-windows/` e é verificado por `scripts/verify.sh`.
 
@@ -58,15 +63,16 @@ conferidas ao sincronizar com o SDK.
   esse caminho (`MediaCodec`, `csd`/Annex B) nunca foi exercitado.
 - O protocolo atual não sinaliza "sem captura": a tela mostra carregamento/recuperação, e o
   estado "Não foi possível capturar a tela do computador" de `SPEC-003` fica pendente de um
-  sinal do host.
+  sinal definido na `SPEC-001`; o cliente não o deduz por tempo.
 - Os limiares de gesto (350 ms, 8/10/24 dp), a direção da rolagem e o pan com dois dedos são
   propostas de `SPEC-004` ainda em aprovação; a sensibilidade do trackpad é uma constante
   local (`1.6`).
 - O alternador de modo usa só o rótulo: o ícone distinto do design aprovado depende de um
   pacote de ícones que não foi adicionado.
-- Liberar botões e modificadores ao mandar o app para segundo plano ainda não está ligado ao
-  ciclo de vida da Activity.
-- Se o sistema encerrar o app (`onDestroy`/`onCleared`), o socket é fechado sem o `Close`
-  em melhor esforço proposto por `SPEC-006`; o host detecta a queda pelo timeout.
+- Em segundo plano (`onStop`) o app solta botões e modificadores, mas ainda não pausa o
+  vídeo (`VideoPause`) como propõe `SPEC-006`.
+- Um stream cortado no meio de um quadro é tratado como queda, não como `protocol_error`.
+- A lógica do `SessionViewModel` não tem testes: só o que está em `:client-core` e
+  `:protocol` é testável sem Android.
 - Precisão de 5 px, zoom no aparelho, IME real, `MediaCodec` e TLS contra o host exigem
   validação manual (`VAL`), conforme as especificações.

@@ -14,6 +14,8 @@ sealed interface SessionEvent {
     data class Rejected(val reason: AuthRejectReason) : SessionEvent
     data object Cancelled : SessionEvent
     data object ConnectionLost : SessionEvent
+    /** O certificado do host difere do fixado (SPEC-002). */
+    data object FingerprintMismatch : SessionEvent
     data object Resumed : SessionEvent
     data class Ended(val reason: CloseReason? = null) : SessionEvent
 }
@@ -21,6 +23,8 @@ sealed interface SessionEvent {
 /**
  * Máquina de estados do cliente conforme ADR-0007:
  * Idle → Pairing → Connecting → Active → Reconnecting → Active/Ended.
+ *
+ * Não é thread-safe: o dono a usa em um único dispatcher.
  */
 class SessionMachine {
     var state: SessionState = SessionState.IDLE
@@ -77,8 +81,18 @@ class SessionMachine {
                 SessionState.CONNECTING -> SessionState.IDLE
                 else -> state
             }
+            SessionEvent.FingerprintMismatch -> when (state) {
+                SessionState.CONNECTING, SessionState.RECONNECTING -> {
+                    token = null
+                    SessionState.IDLE
+                }
+                else -> state
+            }
             SessionEvent.Resumed -> if (state == SessionState.RECONNECTING) SessionState.ACTIVE else state
-            is SessionEvent.Ended -> SessionState.ENDED
+            is SessionEvent.Ended -> {
+                token = null
+                SessionState.ENDED
+            }
         }
         return state
     }

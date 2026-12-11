@@ -20,7 +20,10 @@ const val MAX_PAYLOAD_SIZE: Int = 4 * 1024 * 1024
 const val MAX_TEXT_BYTES: Int = 1024
 
 /** Erro de protocolo: quadro malformado, campo inválido ou mensagem inesperada. */
-class ProtocolException(message: String) : Exception(message)
+open class ProtocolException(message: String) : Exception(message)
+
+/** O stream acabou no meio de um cabeçalho: pode ser queda do enlace. */
+class TruncatedFrameException(message: String) : ProtocolException(message)
 
 enum class Role(val code: Int) {
     HOST(1),
@@ -421,18 +424,15 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
             val role = Role.fromCode(r.u8())
             val count = r.u8()
             val codecs = List(count) { Codec.fromCode(r.u8()) }
-            r.expectEnd()
             Hello(version, role, codecs)
         }
         MsgType.PAIR_REQUEST -> {
             val pin = String(r.bytes(PIN_LENGTH), StandardCharsets.US_ASCII)
-            r.expectEnd()
             if (!pin.all { it in '0'..'9' }) throw ProtocolException("PIN contém byte não decimal")
             PairRequest(pin)
         }
         MsgType.RESUME_REQUEST -> {
             val token = r.bytes(TOKEN_LENGTH)
-            r.expectEnd()
             ResumeRequest(token)
         }
         MsgType.SESSION_ACCEPTED -> {
@@ -440,13 +440,11 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
             val heartbeat = r.u16()
             val timeout = r.u16()
             val window = r.u32()
-            r.expectEnd()
             SessionAccepted(token, heartbeat, timeout, window)
         }
         MsgType.AUTH_REJECTED -> {
             val reason = AuthRejectReason.fromCode(r.u8())
             val retry = r.u32()
-            r.expectEnd()
             AuthRejected(reason, retry)
         }
         MsgType.CLOSE -> Close(CloseReason.fromCode(r.u8()))
@@ -471,31 +469,23 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
             }
             VideoFrame(configId, captureUs, keyframe, r.rest())
         }
-        MsgType.KEYFRAME_REQUEST -> {
-            r.expectEnd()
-            KeyframeRequest
-        }
+        MsgType.KEYFRAME_REQUEST -> KeyframeRequest
         MsgType.CURSOR_POSITION -> {
             val configId = r.u32()
             val x = r.i32()
             val y = r.i32()
             val visible = r.bool()
-            r.expectEnd()
             CursorPosition(configId, x, y, visible)
         }
         MsgType.VIDEO_STATE -> {
             val state = r.u8()
-            r.expectEnd()
+            if (state !in VideoState.STREAMING..VideoState.PROTECTED_SCREEN) {
+                throw ProtocolException("estado de vídeo inválido: $state")
+            }
             VideoState(state)
         }
-        MsgType.VIDEO_PAUSE -> {
-            r.expectEnd()
-            VideoPause
-        }
-        MsgType.VIDEO_RESUME -> {
-            r.expectEnd()
-            VideoResume
-        }
+        MsgType.VIDEO_PAUSE -> VideoPause
+        MsgType.VIDEO_RESUME -> VideoResume
         MsgType.MOUSE_MOVE_RELATIVE -> {
             val seq = r.u32()
             MouseMoveRelative(seq, r.i16(), r.i16())
@@ -524,7 +514,6 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
         MsgType.INPUT_ACK -> {
             val lastSeq = r.u32()
             val applied = r.u64()
-            r.expectEnd()
             InputAck(lastSeq, applied)
         }
         MsgType.INPUT_REJECTED -> {
@@ -533,6 +522,7 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
         }
         else -> throw ProtocolException("tipo de mensagem desconhecido: 0x%02x".format(type))
     }
+    r.expectEnd()
     return msg
 }
 
@@ -546,7 +536,7 @@ class FrameReader(private val input: InputStream) {
             val n = input.read(header, read, HEADER_SIZE - read)
             if (n < 0) {
                 if (read == 0) return null
-                throw ProtocolException("cabeçalho truncado")
+                throw TruncatedFrameException("cabeçalho truncado")
             }
             read += n
         }
