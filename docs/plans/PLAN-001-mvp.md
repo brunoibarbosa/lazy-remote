@@ -68,5 +68,7 @@ Em modo automático, delegado pelo mantenedor em 2026-12-09.
 - T5 parcial: conexão TLS com fixação, decodificador de vídeo, ViewModel e telas Conectar/PIN/Sessão/Encerrada.
   Faltam QR Code, barra de teclas especiais e modificadores, zoom/pan do modo Toque Direto e estados visuais de
   reconexão/troca de host.
+- T7 bloqueada em 2026-12-10: a cota gratuita do OpenCode se esgotou (retorno em 11/12/2026 20:59) e os demais
+  agentes também estão limitados. A revisão final independente do código novo continua pendente.
 - Subagentes indisponíveis durante a execução: limites de Claude, Antigravity, Codex e OpenCode, e runtime do Orca
   indisponível. O trabalho restante do Android precisa de novo despacho quando houver agente e SDK.
