@@ -3,6 +3,7 @@ package dev.lazyremote.app.net
 import dev.lazyremote.protocol.FrameReader
 import dev.lazyremote.protocol.FrameWriter
 import dev.lazyremote.protocol.Message
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.security.MessageDigest
 import java.security.cert.CertificateException
@@ -12,67 +13,146 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 
 /**
+ * O host apresentou um certificado com impressão digital diferente da fixada (SPEC-002).
+ * A conexão é fechada antes de qualquer `Hello` ou PIN.
+ */
+class HostChangedException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/**
  * Conexão TLS 1.3 com o host, com fixação da impressão digital do certificado
- * (ADR-0004). No primeiro pareamento a impressão é aprendida (TOFU) e guardada
- * pelo chamador após a autenticação bem-sucedida.
+ * (ADR-0004). No primeiro pareamento a impressão é aprendida (TOFU) e guardada pelo
+ * chamador somente após `SessionAccepted`.
  */
 class HostConnection private constructor(
     private val socket: SSLSocket,
     private val writer: FrameWriter,
     val reader: FrameReader,
+    /** Impressão SHA-256 do certificado apresentado nesta conexão. */
+    val fingerprint: ByteArray,
 ) {
-    fun send(message: Message) = writer.write(message)
+    private val writeLock = Any()
+
+    /** Escreve um quadro completo; protegido porque heartbeat e entrada compartilham o socket. */
+    fun send(message: Message) {
+        synchronized(writeLock) { writer.write(message) }
+    }
+
+    /** Ajusta o prazo de leitura usado para detectar queda por silêncio (SPEC-001). */
+    fun setReadTimeout(ms: Int) {
+        socket.soTimeout = ms
+    }
 
     fun close() {
         runCatching { socket.close() }
     }
 
     companion object {
+        /** Valida `IP:porta` (ou `[IPv6]:porta`), o único conteúdo aceito de um QR Code. */
         fun parseAddress(address: String): Pair<String, Int> {
             val trimmed = address.trim()
             val separator = trimmed.lastIndexOf(':')
             require(separator > 0) { "endereço deve ser IP:porta" }
             val host = trimmed.substring(0, separator).trim('[', ']')
+            require(host.isNotEmpty()) { "endereço deve ser IP:porta" }
+            require(isIpLiteral(host)) { "endereço deve ser um IP" }
             val port = trimmed.substring(separator + 1).toIntOrNull()
                 ?: throw IllegalArgumentException("porta inválida")
             require(port in 1..65535) { "porta inválida" }
             return host to port
         }
 
+        /** IPv4 com quatro octetos 0–255 ou IPv6 hexadecimal (FR-001 não aceita nomes). */
+        private fun isIpLiteral(host: String): Boolean {
+            val octets = host.split('.')
+            if (octets.size == 4 && octets.all { part ->
+                    part.isNotEmpty() &&
+                        part.length <= 3 &&
+                        part.all { it in '0'..'9' } &&
+                        part.toInt() in 0..255
+                }
+            ) {
+                return true
+            }
+            if (!host.contains(':')) return false
+            return host.all { char ->
+                char in '0'..'9' || char in 'a'..'f' || char in 'A'..'F' ||
+                    char == ':' || char == '.'
+            }
+        }
+
+        /** Endereço verdadeiro somente quando o texto é exatamente `IP:porta`. */
+        fun isValidAddress(address: String): Boolean =
+            runCatching { parseAddress(address) }.isSuccess
+
+        /**
+         * Abre TCP e TLS 1.3, conferindo a impressão digital fixada quando existir.
+         * Lança [HostChangedException] quando o certificado difere do esperado.
+         */
         fun connect(address: String, expectedFingerprint: ByteArray?, timeoutMs: Int = 10_000): HostConnection {
             val (host, port) = parseAddress(address)
+            val trust = PinningTrustManager(expectedFingerprint)
             val context = SSLContext.getInstance("TLSv1.3")
-            context.init(null, arrayOf(PinningTrustManager(expectedFingerprint)), null)
+            context.init(null, arrayOf(trust), null)
             val socket = context.socketFactory.createSocket() as SSLSocket
             socket.connect(InetSocketAddress(host, port), timeoutMs)
             socket.soTimeout = timeoutMs
             socket.useClientMode = true
-            socket.startHandshake()
+            try {
+                socket.startHandshake()
+            } catch (e: IOException) {
+                runCatching { socket.close() }
+                if (e.hasCause(FingerprintMismatchException::class.java)) {
+                    throw HostChangedException("certificado do host diferente do esperado", e)
+                }
+                throw e
+            }
+            val presented = trust.presented
+                ?: run {
+                    runCatching { socket.close() }
+                    throw CertificateException("host não apresentou certificado")
+                }
             return HostConnection(
                 socket = socket,
                 writer = FrameWriter(socket.outputStream),
                 reader = FrameReader(socket.inputStream),
+                fingerprint = presented,
             )
         }
 
-        /** Impressão digital SHA-256 do certificado apresentado, em hex. */
+        /** Impressão digital SHA-256 do certificado apresentado, em bytes. */
         fun fingerprintOf(certificate: X509Certificate): ByteArray =
             MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
     }
 }
 
+private fun Throwable.hasCause(type: Class<out Throwable>): Boolean {
+    var current: Throwable? = this
+    while (current != null) {
+        if (type.isInstance(current)) return true
+        current = current.cause
+    }
+    return false
+}
+
+private class FingerprintMismatchException(message: String) : CertificateException(message)
+
 /** Aceita qualquer certificado no primeiro pareamento; depois exige a impressão fixada. */
 class PinningTrustManager(private val expected: ByteArray?) : X509TrustManager {
+    @Volatile
+    var presented: ByteArray? = null
+        private set
+
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         throw CertificateException("o host não autentica clientes")
     }
 
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         val certificate = chain?.firstOrNull() ?: throw CertificateException("host sem certificado")
-        if (expected == null) return // TOFU: primeiro pareamento
         val actual = HostConnection.fingerprintOf(certificate)
+        presented = actual
+        if (expected == null) return // TOFU: primeiro pareamento
         if (!actual.contentEquals(expected)) {
-            throw CertificateException("impressão digital do host diferente da esperada")
+            throw FingerprintMismatchException("impressão digital do host diferente da esperada")
         }
     }
 

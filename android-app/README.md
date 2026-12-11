@@ -1,14 +1,18 @@
 # Lazy Remote — aplicativo Android
 
-Cliente Android do Lazy Remote (Kotlin + Jetpack Compose).
+Cliente Android do Lazy Remote (Kotlin + Jetpack Compose). Consome o host Windows de
+`host-windows/` pelo protocolo da [SPEC-001](../docs/specs/SPEC-001-session-protocol.md).
 
 ## Módulos
 
 | Módulo | Tipo | Conteúdo |
 |---|---|---|
 | `:protocol` | Kotlin/JVM | Contrato binário da `SPEC-001` (quadros e mensagens). |
-| `:client-core` | Kotlin/JVM | Máquina de estados (`ADR-0007`), política de reconexão, coordenadas e fila de entrada. |
-| `:app` | Android | Interface Compose e adaptadores Android. |
+| `:client-core` | Kotlin/JVM | Máquina de estados (`ADR-0007`), política de reconexão, coordenadas e modo direto, teclas e modificadores (`SPEC-005`), captura do IME, fila de entrada. |
+| `:app` | Android | Telas Compose, câmera/QR, decodificação de vídeo e adaptadores Android. |
+
+Toda a lógica testável sem aparelho fica em `:client-core`, que não depende do Android SDK.
+Os testes são JVM e nunca abrem rede real nem enviam entrada real (RULE-002).
 
 ## Como abrir
 
@@ -16,10 +20,53 @@ Cliente Android do Lazy Remote (Kotlin + Jetpack Compose).
 2. Abra a pasta `android-app/` no Android Studio e sincronize o Gradle.
 3. Rode os testes JVM com `./gradlew :protocol:test :client-core:test`.
 
+O repositório não inclui o Gradle Wrapper. Gere-o com `gradle wrapper` em `android-app/`
+antes do primeiro uso; as versões de dependência estão no `build.gradle.kts` e precisam ser
+conferidas ao sincronizar com o SDK.
+
 ## Estado atual
 
-- `:protocol` e `:client-core` com testes JVM escritos (dependentes do SDK/Gradle para executar).
-- `:app` com a Activity mínima; as telas aprovadas em `docs/specs/` ainda serão implementadas.
+- `:protocol`: contrato e testes JVM escritos.
+- `:client-core`: máquina de estados, `ReconnectPolicy` (5 tentativas, esperas de
+  0,5/1/2/4/7 s, 3 s por tentativa, teto de 30 s), fila de entrada, tabela fechada de teclas,
+  estado dos modificadores, captura de texto do IME com blocos UTF-8 de até 1024 bytes,
+  geometria do modo Toque Direto (retângulo útil, zoom 1×–4×, pan limitado, cursor→tela) e
+  testes JVM.
+- `:app`: telas de Conectar, PIN, Conectando, Sessão e Sessão encerrada; leitura de QR Code
+  com CameraX + ML Kit aceitando somente `IP:porta`; conexão TLS 1.3 com fixação de
+  impressão digital por endereço e aviso de computador diferente; vídeo H.264/JPEG em thread
+  de decodificação com apenas o quadro mais recente; cursor desenhado sobre o vídeo; barra de
+  teclas especiais com `Ctrl`/`Alt`/`Shift`/`Win` (one-shot e travado), `Esc`, `Tab`, `Del`,
+  `Backspace`, `Enter`, setas, espaço e `F1`–`F12`, com o toque longo de 350 ms de `SPEC-005`
+  e aviso de `Ctrl+Alt+Del`; modos Trackpad e Toque Direto com toque→quadro, duplo toque que
+  reaproveita o ponto (SPEC-004), pinça 1×–4×, pan com dois dedos, botão `"100%"` e
+  deslocamento automático de borda; faixa de reconexão com contagem; diálogo de encerramento;
+  tela final por motivo com as ações de `SPEC-006`.
+- Escritas no socket saem de uma thread própria (`lazy-remote-send`): eventos de entrada
+  nascem na thread da interface e não podem bloquear nem violar a política de rede do Android.
+  A fila única preserva a ordem dos `seq`; `Close` de encerramento é escrito antes de fechar.
+- `android-app/app/src/main/res/values/strings.xml` concentra os textos visíveis em pt-BR.
 - O host Windows está em `host-windows/` e é verificado por `scripts/verify.sh`.
 
-Nenhuma versão de dependência foi validada neste ambiente: ajuste-as ao sincronizar com o SDK.
+## Limitações e pendências conhecidas
+
+- Nada deste módulo foi compilado ou executado neste ambiente (sem Android SDK, Gradle ou
+  `kotlinc`). `scripts/verify.sh` cobre apenas o host Go. As versões de CameraX, ML Kit,
+  Compose e lifecycle no `build.gradle.kts` não foram validadas.
+- O QR Code depende de câmera e do ML Kit; sem câmera o usuário digita o endereço.
+- O caminho H.264 existe no cliente, mas o host em `host-windows/` só implementa JPEG hoje;
+  esse caminho (`MediaCodec`, `csd`/Annex B) nunca foi exercitado.
+- O protocolo atual não sinaliza "sem captura": a tela mostra carregamento/recuperação, e o
+  estado "Não foi possível capturar a tela do computador" de `SPEC-003` fica pendente de um
+  sinal do host.
+- Os limiares de gesto (350 ms, 8/10/24 dp), a direção da rolagem e o pan com dois dedos são
+  propostas de `SPEC-004` ainda em aprovação; a sensibilidade do trackpad é uma constante
+  local (`1.6`).
+- O alternador de modo usa só o rótulo: o ícone distinto do design aprovado depende de um
+  pacote de ícones que não foi adicionado.
+- Liberar botões e modificadores ao mandar o app para segundo plano ainda não está ligado ao
+  ciclo de vida da Activity.
+- Se o sistema encerrar o app (`onDestroy`/`onCleared`), o socket é fechado sem o `Close`
+  em melhor esforço proposto por `SPEC-006`; o host detecta a queda pelo timeout.
+- Precisão de 5 px, zoom no aparelho, IME real, `MediaCodec` e TLS contra o host exigem
+  validação manual (`VAL`), conforme as especificações.

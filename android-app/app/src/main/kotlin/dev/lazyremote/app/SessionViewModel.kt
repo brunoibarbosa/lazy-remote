@@ -1,312 +1,1168 @@
 package dev.lazyremote.app
 
 import android.app.Application
+import android.os.SystemClock
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.lazyremote.app.net.HostChangedException
 import dev.lazyremote.app.net.HostConnection
+import dev.lazyremote.client.Camera
+import dev.lazyremote.client.ClientInput
+import dev.lazyremote.client.ImeCapture
 import dev.lazyremote.client.InputQueue
+import dev.lazyremote.client.KeyCodes
+import dev.lazyremote.client.KeyModifier
+import dev.lazyremote.client.KeyOutcome
+import dev.lazyremote.client.KeyboardController
+import dev.lazyremote.client.ModifierBar
+import dev.lazyremote.client.ModifierMode
+import dev.lazyremote.client.ReconnectPolicy
+import dev.lazyremote.client.SessionEvent
 import dev.lazyremote.client.SessionMachine
 import dev.lazyremote.client.SessionState
+import dev.lazyremote.client.WheelAccumulator
+import dev.lazyremote.client.followCursor
+import dev.lazyremote.client.panCamera
+import dev.lazyremote.client.zoomCamera
 import dev.lazyremote.protocol.AuthRejectReason
 import dev.lazyremote.protocol.AuthRejected
 import dev.lazyremote.protocol.Close
+import dev.lazyremote.protocol.CloseReason
 import dev.lazyremote.protocol.Codec
+import dev.lazyremote.protocol.CursorPosition
 import dev.lazyremote.protocol.Hello
 import dev.lazyremote.protocol.InputAck
 import dev.lazyremote.protocol.InputMessage
+import dev.lazyremote.protocol.KeyEvent
 import dev.lazyremote.protocol.KeyframeRequest
 import dev.lazyremote.protocol.Message
 import dev.lazyremote.protocol.MouseButton
 import dev.lazyremote.protocol.MouseButtonEvent
 import dev.lazyremote.protocol.MouseMoveAbsolute
 import dev.lazyremote.protocol.MouseMoveRelative
+import dev.lazyremote.protocol.MouseWheel
 import dev.lazyremote.protocol.PROTOCOL_VERSION
 import dev.lazyremote.protocol.PairRequest
+import dev.lazyremote.protocol.Ping
 import dev.lazyremote.protocol.Pong
 import dev.lazyremote.protocol.ProtocolException
 import dev.lazyremote.protocol.ResumeRequest
+import dev.lazyremote.protocol.Role
 import dev.lazyremote.protocol.SessionAccepted
 import dev.lazyremote.protocol.StreamConfig
 import dev.lazyremote.protocol.Text
 import dev.lazyremote.protocol.VideoFrame
 import dev.lazyremote.protocol.VideoPause
 import dev.lazyremote.protocol.VideoResume
+import dev.lazyremote.protocol.VideoState
+import dev.lazyremote.protocol.WheelAxis
+import java.io.IOException
 import java.util.Base64
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { CONNECT, PIN, SESSION, ENDED }
+/** Telas do cliente, uma para cada estado visual de SPEC-002 e SPEC-006. */
+enum class Screen { CONNECT, PIN, CONNECTING, SESSION, ENDED }
 
+/** Modo de controle da sessão (SPEC-004). */
+enum class ControlMode { TRACKPAD, DIRECT }
+
+/** Motivo exibido na tela `Ended`; os textos ficam nos recursos de string (SPEC-006). */
+enum class EndReason {
+    ENDED_BY_CLIENT,
+    ENDED_BY_HOST,
+    HOST_SHUTDOWN,
+    CONNECTION_LOST,
+    PROTOCOL_ERROR,
+    VERSION_INCOMPATIBLE,
+    NO_COMMON_CODEC,
+}
+
+/** Posição do cursor recebida do host, em pixels do quadro (SPEC-003). */
+data class CursorUi(val x: Float, val y: Float, val visible: Boolean)
+
+/** Estado imutável lido pela interface. */
 data class UiState(
     val screen: Screen = Screen.CONNECT,
     val address: String = "",
     val pin: String = "",
     val message: String? = null,
+    val notice: String? = null,
     val state: SessionState = SessionState.IDLE,
     val streamConfig: StreamConfig? = null,
     val lockoutSeconds: Int = 0,
-)
+    val firstConnection: Boolean = false,
+    val knownHosts: List<String> = emptyList(),
+    val hostChanged: Boolean = false,
+    val connectingAddress: String = "",
+    val reconnectAttempt: Int = 0,
+    val reconnectTotal: Int = 0,
+    val controlMode: ControlMode = ControlMode.TRACKPAD,
+    val paused: Boolean = false,
+    val protectedScreen: Boolean = false,
+    val recovering: Boolean = false,
+    val hasFrame: Boolean = false,
+    val endedReason: EndReason? = null,
+    val cursor: CursorUi? = null,
+    val camera: Camera = Camera(),
+    val dragging: Boolean = false,
+    val keyboardVisible: Boolean = false,
+    val modifierModes: Map<KeyModifier, ModifierMode> =
+        KeyModifier.entries.associateWith { ModifierMode.INACTIVE },
+) {
+    /** A sessão aceita entrada do usuário (SPEC-004 e SPEC-005). */
+    val inputEnabled: Boolean get() = state == SessionState.ACTIVE
+
+    /** Zoom diferente de 100%, que mostra o botão de redefinir (SPEC-004). */
+    val zoomed: Boolean get() = camera.zoom > 1f
+}
+
+private val CLIENT_CODECS = setOf(Codec.JPEG, Codec.H264)
+
+/** Sensibilidade do trackpad; cada pixel deslizado vale mais que um pixel do cursor. */
+private const val TRACKPAD_SENSITIVITY = 1.6f
+
+/** Limite de `dx`/`dy` de `MouseMoveRelative` (SPEC-001). */
+private const val MAX_RELATIVE = 2048
+
+/** Último `seq` válido de `u32` antes de encerrar a sessão (SPEC-001). */
+private const val MAX_SEQ = 0xFFFF_FFFFL
+
+/** Estado inicial da barra de modificadores, usado ao limpar a sessão. */
+private val INACTIVE_MODIFIERS: Map<KeyModifier, ModifierMode> =
+    KeyModifier.entries.associateWith { ModifierMode.INACTIVE }
 
 /**
- * Conduz a sessão do cliente: abre a conexão TLS, faz o handshake, autentica,
- * lê as mensagens do host e envia os eventos de entrada.
+ * Conduz a sessão do cliente: abre a conexão TLS, faz o handshake, autentica, lê as
+ * mensagens do host, envia os eventos de entrada e aplica a política de reconexão.
+ *
+ * Toda a rede roda em `Dispatchers.IO`; o estado exposto à interface é um `StateFlow`
+ * (ADR-0006). Nenhum token é gravado em disco (SPEC-002).
  */
 class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private val machine = SessionMachine()
     private val inputQueue = InputQueue()
+    private val modifiers = ModifierBar()
+    private val keyboard = KeyboardController(modifiers)
+    private val imeCapture = ImeCapture()
+    private val reconnectPolicy = ReconnectPolicy()
     private val prefs = app.getSharedPreferences("lazy-remote", 0)
 
-    private val _ui = MutableStateFlow(UiState())
+    /**
+     * Thread única de escrita no socket. Eventos de entrada nascem na thread da interface e
+     * não podem escrever na rede ali (`NetworkOnMainThreadException`); a fila única também
+     * preserva a ordem dos `seq` enviados.
+     */
+    private val sendExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "lazy-remote-send")
+    }
+    private val sendDispatcher = sendExecutor.asCoroutineDispatcher()
+
+    private val _ui = MutableStateFlow(UiState(knownHosts = loadKnownHosts()))
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
-    private val _frames = MutableSharedFlow<VideoFrame>(extraBufferCapacity = 1)
+    private val _frames = MutableSharedFlow<VideoFrame>(
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
     val frames: SharedFlow<VideoFrame> = _frames.asSharedFlow()
 
+    @Volatile
     private var connection: HostConnection? = null
     private var readJob: Job? = null
     private var heartbeatJob: Job? = null
+    private var connectJob: Job? = null
+    private var reconnectJob: Job? = null
+    private var lockoutJob: Job? = null
+    private var recoveryJob: Job? = null
+
+    /** Quadros-chave recebidos, para detectar se a recuperação de vídeo respondeu em 1 s. */
+    @Volatile
+    private var keyframeCount: Int = 0
+
+    /** Impede duas rotinas de reconexão simultâneas se a queda for detectada duas vezes. */
+    private val reconnecting = AtomicBoolean(false)
+
+    /** Impede que uma rotina de rede atrasada sobrescreva o motivo do encerramento já exibido. */
+    private val endedShown = AtomicBoolean(false)
+
+    @Volatile
     private var sessionToken: ByteArray? = null
-    private var cursorX = 960
-    private var cursorY = 540
+
+    private val scrollVertical = WheelAccumulator()
+    private val scrollHorizontal = WheelAccumulator()
+
+    // ---------------------------------------------------------------- endereço e pareamento
 
     fun onAddressChange(value: String) {
-        _ui.value = _ui.value.copy(address = value, message = null)
+        // O bloqueio do host é por IP; trocar o endereço reinicia a contagem local.
+        lockoutJob?.cancel()
+        lockoutJob = null
+        _ui.update { it.copy(address = value, message = null, notice = null, lockoutSeconds = 0) }
     }
 
     fun onPinChange(value: String) {
         if (value.length <= 6 && value.all { it in '0'..'9' }) {
-            _ui.value = _ui.value.copy(pin = value, message = null)
+            _ui.update { it.copy(pin = value, message = null) }
         }
     }
 
-    fun backToConnect() {
-        closeConnection()
-        machine.on(dev.lazyremote.client.SessionEvent.Cancelled)
-        _ui.value = _ui.value.copy(screen = Screen.CONNECT, pin = "", state = machine.state)
+    /** Conteúdo lido do QR Code: só aceita `IP:porta` (FR-001). */
+    fun onQrResult(content: String): Boolean {
+        val trimmed = content.trim()
+        if (!HostConnection.isValidAddress(trimmed)) {
+            _ui.update { it.copy(message = getApplication<Application>().getString(R.string.qr_invalid)) }
+            return false
+        }
+        _ui.update { it.copy(address = trimmed, message = null, notice = null) }
+        return true
     }
 
-    fun connect() {
-        val address = _ui.value.address
-        runCatching { HostConnection.parseAddress(address) }
-            .onFailure { _ui.value = _ui.value.copy(message = it.message); return }
-        machine.on(dev.lazyremote.client.SessionEvent.AddressConfirmed(address))
-        _ui.value = _ui.value.copy(screen = Screen.PIN, state = machine.state, message = null)
+    /** Câmera negada pelo usuário (SPEC-002). */
+    fun onCameraDenied() {
+        _ui.update { it.copy(message = getApplication<Application>().getString(R.string.qr_camera_denied)) }
     }
 
-    fun pair() {
-        val pin = _ui.value.pin
-        if (pin.length != 6) {
-            _ui.value = _ui.value.copy(message = "Informe os 6 dígitos do PIN.")
+    /** Confirma o endereço e abre a tela de PIN, ainda sem rede (ADR-0007). */
+    fun continueToPin() {
+        val address = _ui.value.address.trim()
+        if (!HostConnection.isValidAddress(address)) {
+            _ui.update { it.copy(message = getApplication<Application>().getString(R.string.connect_invalid_address)) }
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val conn = openConnection()
-                connection = conn
-                send(Hello(PROTOCOL_VERSION, dev.lazyremote.protocol.Role.CLIENT, listOf(Codec.JPEG, Codec.H264)))
-                val hostHello = conn.reader.read() as? Hello ?: error("host não enviou Hello")
-                if (hostHello.version != PROTOCOL_VERSION) {
-                    error("versão incompatível com o host")
-                }
-                machine.on(dev.lazyremote.client.SessionEvent.PinConfirmed(pin))
-                _ui.value = _ui.value.copy(state = machine.state)
-                send(PairRequest(pin))
-                handleAuthResult(conn.reader.read())
-            } catch (e: Exception) {
-                failWith(e.message ?: "falha ao conectar")
+        if (machine.state == SessionState.IDLE) {
+            machine.on(SessionEvent.AddressConfirmed(address))
+        }
+        _ui.update {
+            it.copy(
+                screen = Screen.PIN,
+                address = address,
+                pin = "",
+                message = null,
+                notice = null,
+                firstConnection = expectedFingerprint(address) == null,
+                state = machine.state,
+            )
+        }
+    }
+
+    /** Volta da tela de PIN para a de endereço. */
+    fun backToConnectFromPin() {
+        machine.on(SessionEvent.Cancelled)
+        _ui.update { it.copy(screen = Screen.CONNECT, state = machine.state, pin = "", message = null) }
+    }
+
+    /** Esquece um computador conhecido (SPEC-002). */
+    fun forgetHost(address: String) {
+        prefs.edit().remove(fingerprintKey(address)).apply()
+        _ui.update { it.copy(knownHosts = loadKnownHosts()) }
+    }
+
+    /** Ação "Esquecer e parear de novo" do aviso de computador diferente. */
+    fun forgetAndPair() {
+        val address = _ui.value.address
+        prefs.edit().remove(fingerprintKey(address)).apply()
+        sessionToken = null
+        machine.reset()
+        if (address.isNotEmpty()) {
+            machine.on(SessionEvent.AddressConfirmed(address))
+            _ui.update {
+                it.copy(
+                    screen = Screen.PIN,
+                    state = machine.state,
+                    hostChanged = false,
+                    pin = "",
+                    message = null,
+                    firstConnection = true,
+                    knownHosts = loadKnownHosts(),
+                )
+            }
+        } else {
+            _ui.update {
+                it.copy(
+                    screen = Screen.CONNECT,
+                    state = machine.state,
+                    hostChanged = false,
+                    knownHosts = loadKnownHosts(),
+                )
             }
         }
     }
 
-    fun resumeSession() {
-        val token = prefs.getString("token", null)?.let { Base64.getDecoder().decode(it) } ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val conn = openConnection()
-                connection = conn
-                send(Hello(PROTOCOL_VERSION, dev.lazyremote.protocol.Role.CLIENT, listOf(Codec.JPEG, Codec.H264)))
-                conn.reader.read()
-                send(ResumeRequest(token))
-                handleAuthResult(conn.reader.read())
-            } catch (e: Exception) {
-                failWith(e.message ?: "falha ao reconectar")
+    fun dismissHostChanged() {
+        _ui.update { it.copy(hostChanged = false) }
+    }
+
+    /** Cancela a tentativa de conexão em andamento e volta ao PIN (ADR-0007). */
+    fun cancelConnecting() {
+        connectJob?.cancel()
+        connectJob = null
+        closeTransport()
+        machine.on(SessionEvent.Cancelled)
+        _ui.update {
+            it.copy(screen = Screen.PIN, state = machine.state, message = null, notice = null, pin = "")
+        }
+    }
+
+    // ---------------------------------------------------------------- conexão
+
+    fun pair() {
+        if (_ui.value.state == SessionState.CONNECTING) return
+        val pin = _ui.value.pin
+        if (pin.length != 6) {
+            _ui.update { it.copy(message = getApplication<Application>().getString(R.string.pin_incomplete)) }
+            return
+        }
+        if (_ui.value.lockoutSeconds > 0) return
+        machine.on(SessionEvent.PinConfirmed(pin))
+        _ui.update {
+            it.copy(
+                screen = Screen.CONNECTING,
+                state = machine.state,
+                connectingAddress = it.address,
+                message = null,
+                notice = null,
+            )
+        }
+        connectJob?.cancel()
+        connectJob = viewModelScope.launch(Dispatchers.IO) { runPairing(pin) }
+    }
+
+    private suspend fun runPairing(pin: String) {
+        try {
+            val conn = openConnection()
+            connection = conn
+            send(Hello(PROTOCOL_VERSION, Role.CLIENT, CLIENT_CODECS.toList()))
+            val hostHello = conn.reader.read() as? Hello
+                ?: throw ProtocolException("host não enviou Hello")
+            if (hostHello.version != PROTOCOL_VERSION) {
+                sendNow(Close(CloseReason.VERSION_INCOMPATIBLE))
+                finishEnded(EndReason.VERSION_INCOMPATIBLE)
+                return
             }
+            if (hostHello.codecs.toSet().intersect(CLIENT_CODECS).isEmpty()) {
+                sendNow(Close(CloseReason.NO_COMMON_CODEC))
+                finishEnded(EndReason.NO_COMMON_CODEC)
+                return
+            }
+            send(PairRequest(pin))
+            applyAuthResult(conn.reader.read(), requestKeyframe = false)
+        } catch (e: HostChangedException) {
+            if (_ui.value.screen == Screen.CONNECTING) onHostChanged()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ProtocolException) {
+            if (_ui.value.screen == Screen.CONNECTING) finishEnded(EndReason.PROTOCOL_ERROR)
+        } catch (e: Exception) {
+            // Um cancelamento do usuário fecha o socket e cai aqui: nada deve mudar a tela.
+            if (_ui.value.screen == Screen.CONNECTING) onConnectFailure()
+        }
+    }
+
+    private fun applyAuthResult(message: Message?, requestKeyframe: Boolean) {
+        when (message) {
+            is SessionAccepted -> onAccepted(message, requestKeyframe)
+            is AuthRejected -> onRejected(message)
+            is Close -> finishEnded(endReasonOf(message.reason))
+            null -> throw IOException("conexão encerrada durante a autenticação")
+            else -> throw ProtocolException("resposta inesperada do host")
+        }
+    }
+
+    private fun onAccepted(message: SessionAccepted, requestKeyframe: Boolean) {
+        // Uma autenticação atrasada (cancelamento ou encerramento no meio da leitura) não pode
+        // reabrir a sessão.
+        val currentScreen = _ui.value.screen
+        if (endedShown.get() ||
+            (currentScreen != Screen.CONNECTING && currentScreen != Screen.SESSION)
+        ) {
+            connection?.close()
+            return
+        }
+        val address = machine.address ?: _ui.value.address
+        sessionToken = message.token.copyOf()
+        connection?.fingerprint?.let { saveFingerprint(address, it) }
+        machine.on(SessionEvent.Accepted(message.token))
+        inputQueue.resetForNewConnection()
+        reconnecting.set(false)
+        connection?.setReadTimeout(message.timeoutMs)
+        _ui.update {
+            it.copy(
+                screen = Screen.SESSION,
+                state = machine.state,
+                message = null,
+                notice = null,
+                connectingAddress = "",
+                // Na reconexão o host reenvia o `StreamConfig`; manter o último quadro evita
+                // esconder o vídeo antigo atrás do indicador de carregamento.
+                streamConfig = if (requestKeyframe) it.streamConfig else null,
+                hasFrame = requestKeyframe && it.hasFrame,
+                camera = if (requestKeyframe) it.camera else Camera(),
+                paused = false,
+                protectedScreen = false,
+                recovering = false,
+                cursor = null,
+                reconnectAttempt = 0,
+                reconnectTotal = 0,
+                lockoutSeconds = 0,
+            )
+        }
+        val conn = connection ?: return
+        startReading(conn)
+        startHeartbeat(message.heartbeatMs.toLong())
+        if (requestKeyframe) {
+            sendQuietly(KeyframeRequest)
+        }
+    }
+
+    private fun onRejected(message: AuthRejected) {
+        machine.on(SessionEvent.Rejected(message.reason))
+        closeTransport()
+        when (machine.state) {
+            SessionState.PAIRING -> {
+                val lockoutSeconds = (message.retryAfterMs / 1000).toInt()
+                val waitingLockout = message.reason == AuthRejectReason.LOCKED_OUT && lockoutSeconds > 0
+                _ui.update {
+                    it.copy(
+                        screen = Screen.PIN,
+                        state = machine.state,
+                        pin = "",
+                        message = if (waitingLockout) null else rejectText(message.reason),
+                        notice = null,
+                    )
+                }
+                if (waitingLockout) startLockout(lockoutSeconds)
+            }
+            SessionState.IDLE -> {
+                _ui.update {
+                    it.copy(
+                        screen = Screen.CONNECT,
+                        state = machine.state,
+                        pin = "",
+                        message = rejectText(message.reason),
+                        notice = null,
+                    )
+                }
+            }
+            SessionState.ENDED -> finishEnded(EndReason.CONNECTION_LOST)
+            else -> finishEnded(EndReason.CONNECTION_LOST)
+        }
+    }
+
+    private fun startLockout(seconds: Int) {
+        lockoutJob?.cancel()
+        if (seconds <= 0) {
+            _ui.update { it.copy(lockoutSeconds = 0) }
+            return
+        }
+        lockoutJob = viewModelScope.launch {
+            var remaining = seconds
+            while (remaining > 0) {
+                _ui.update { it.copy(lockoutSeconds = remaining) }
+                delay(1_000)
+                remaining -= 1
+            }
+            _ui.update { it.copy(lockoutSeconds = 0) }
+        }
+    }
+
+    private fun onConnectFailure() {
+        closeTransport()
+        machine.on(SessionEvent.ConnectionLost)
+        val address = _ui.value.address
+        _ui.update {
+            it.copy(
+                screen = Screen.CONNECT,
+                state = machine.state,
+                pin = "",
+                message = getApplication<Application>().getString(R.string.connect_failed, address),
+                notice = null,
+            )
         }
     }
 
     private fun openConnection(): HostConnection {
-        val expected = prefs.getString("fingerprint", null)?.let { Base64.getDecoder().decode(it) }
-        return HostConnection.connect(_ui.value.address, expected)
+        val address = machine.address ?: _ui.value.address
+        return HostConnection.connect(address, expectedFingerprint(address))
     }
 
-    private fun handleAuthResult(message: Message?) {
-        when (message) {
-            is SessionAccepted -> {
-                sessionToken = message.token
-                prefs.edit().putString("token", Base64.getEncoder().encodeToString(message.token)).apply()
-                machine.on(dev.lazyremote.client.SessionEvent.Accepted(message.token))
-                _ui.value = _ui.value.copy(screen = Screen.SESSION, state = machine.state, message = null)
-                startReading()
-                startHeartbeat(message.heartbeatMs.toLong(), message.timeoutMs.toLong())
-            }
-            is AuthRejected -> {
-                if (message.reason == AuthRejectReason.LOCKED_OUT) {
-                    _ui.value = _ui.value.copy(
-                        lockoutSeconds = (message.retryAfterMs / 1000).toInt(),
-                        message = "Muitas tentativas. Aguarde para tentar de novo.",
-                    )
-                } else {
-                    _ui.value = _ui.value.copy(message = rejectText(message.reason))
-                }
-                machine.on(dev.lazyremote.client.SessionEvent.Rejected(message.reason))
-                _ui.value = _ui.value.copy(state = machine.state)
-                closeConnection()
-            }
-            else -> failWith("resposta inesperada do host")
+    private fun onHostChanged() {
+        closeAll()
+        sessionToken = null
+        endedShown.set(false)
+        reconnecting.set(false)
+        machine.reset()
+        _ui.update {
+            it.copy(
+                screen = Screen.CONNECT,
+                state = machine.state,
+                hostChanged = true,
+                pin = "",
+                message = null,
+                notice = null,
+                reconnectAttempt = 0,
+                reconnectTotal = 0,
+                endedReason = null,
+                keyboardVisible = false,
+                dragging = false,
+                modifierModes = INACTIVE_MODIFIERS,
+                streamConfig = null,
+                hasFrame = false,
+                camera = Camera(),
+                cursor = null,
+                connectingAddress = "",
+            )
         }
     }
 
-    private fun rejectText(reason: AuthRejectReason): String = when (reason) {
-        AuthRejectReason.PIN_INVALID -> "PIN inválido. Confira os 6 dígitos no computador."
-        AuthRejectReason.PIN_EXPIRED -> "O PIN expirou. Peça um novo PIN no computador."
-        AuthRejectReason.LOCKED_OUT -> "Muitas tentativas. Aguarde para tentar de novo."
-        AuthRejectReason.SESSION_BUSY -> "O computador já está em outra sessão."
-        AuthRejectReason.TOKEN_INVALID -> "A sessão anterior expirou. Conecte de novo."
-    }
+    // ---------------------------------------------------------------- leitura e reconexão
 
-    private fun startReading() {
+    private fun startReading(conn: HostConnection) {
         readJob?.cancel()
         readJob = viewModelScope.launch(Dispatchers.IO) {
-            val conn = connection ?: return@launch
             try {
                 while (true) {
-                    when (val msg = conn.reader.read() ?: return@launch) {
-                        is StreamConfig -> _ui.value = _ui.value.copy(streamConfig = msg)
-                        is VideoFrame -> _frames.tryEmit(msg)
-                        is InputAck -> inputQueue.onAck(msg.lastSeq)
-                        is Pong -> Unit
-                        is dev.lazyremote.protocol.CursorPosition -> {
-                            cursorX = msg.x
-                            cursorY = msg.y
-                        }
-                        is Close -> {
-                            endSession(closeText(msg))
-                            return@launch
-                        }
-                        else -> Unit
+                    val message = conn.reader.read() ?: break
+                    onIncoming(message)
+                }
+                if (_ui.value.screen == Screen.SESSION && connection === conn) beginReconnect()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (_ui.value.screen == Screen.SESSION && connection === conn) beginReconnect()
+            }
+        }
+    }
+
+    private fun onIncoming(message: Message) {
+        when (message) {
+            is StreamConfig -> _ui.update {
+                it.copy(streamConfig = message, hasFrame = false, camera = Camera(), cursor = null, recovering = false)
+            }
+            is VideoFrame -> {
+                _frames.tryEmit(message)
+                if (message.keyframe) {
+                    keyframeCount += 1
+                    recoveryJob?.cancel()
+                    recoveryJob = null
+                    _ui.update { it.copy(hasFrame = true, recovering = false) }
+                } else if (!_ui.value.hasFrame) {
+                    _ui.update { it.copy(hasFrame = true) }
+                }
+            }
+            is CursorPosition -> {
+                val config = _ui.value.streamConfig
+                if (config != null && message.configId == config.configId) {
+                    val camera = followCursor(
+                        _ui.value.camera,
+                        message.x.toFloat(),
+                        message.y.toFloat(),
+                        config.frameW,
+                        config.frameH,
+                    )
+                    _ui.update {
+                        it.copy(
+                            cursor = CursorUi(message.x.toFloat(), message.y.toFloat(), message.visible),
+                            camera = camera,
+                        )
                     }
                 }
-            } catch (e: Exception) {
-                if (_ui.value.screen == Screen.SESSION) reconnect()
             }
+            is VideoState -> _ui.update {
+                when (message.state) {
+                    VideoState.STREAMING -> it.copy(paused = false, protectedScreen = false, recovering = false)
+                    VideoState.PAUSED -> it.copy(paused = true)
+                    VideoState.PROTECTED_SCREEN -> it.copy(protectedScreen = true)
+                    else -> it
+                }
+            }
+            is InputAck -> inputQueue.onAck(message.lastSeq)
+            is InputRejected -> Unit // diagnóstico sem registrar conteúdo (SPEC-005)
+            is Pong -> Unit
+            is Close -> finishEnded(endReasonOf(message.reason))
+            else -> Unit
         }
     }
 
-    private fun startHeartbeat(intervalMs: Long, timeoutMs: Long) {
+    private fun startHeartbeat(intervalMs: Long) {
         heartbeatJob?.cancel()
+        if (intervalMs <= 0) return
         heartbeatJob = viewModelScope.launch(Dispatchers.IO) {
-            val conn = connection ?: return@launch
             while (true) {
-                kotlinx.coroutines.delay(intervalMs)
-                runCatching { conn.send(dev.lazyremote.protocol.Ping(System.nanoTime() / 1000)) }
+                delay(intervalMs)
+                val conn = connection ?: break
+                runCatching { conn.send(Ping(System.nanoTime() / 1_000)) }
             }
         }
     }
 
-    private fun reconnect() {
-        machine.on(dev.lazyremote.client.SessionEvent.ConnectionLost)
-        _ui.value = _ui.value.copy(state = machine.state, message = "Conexão caiu. Reconectando…")
-        closeConnection()
-        resumeSession()
+    private fun beginReconnect() {
+        // Um socket antigo pode falhar depois de a sessão já ter sido encerrada ou trocada.
+        if (machine.state != SessionState.ACTIVE) return
+        if (!reconnecting.compareAndSet(false, true)) return
+        machine.on(SessionEvent.ConnectionLost)
+        if (machine.state != SessionState.RECONNECTING) {
+            finishEnded(EndReason.CONNECTION_LOST)
+            return
+        }
+        inputQueue.discardUnconfirmed()
+        recoveryJob?.cancel()
+        recoveryJob = null
+        closeTransport()
+        modifiers.clear()
+        imeCapture.reset()
+        _ui.update {
+            it.copy(
+                state = machine.state,
+                screen = Screen.SESSION,
+                reconnectAttempt = 0,
+                reconnectTotal = reconnectPolicy.delaysMs.size,
+                notice = null,
+                cursor = null,
+                paused = false,
+                protectedScreen = false,
+                recovering = false,
+                dragging = false,
+                keyboardVisible = false,
+                modifierModes = INACTIVE_MODIFIERS,
+            )
+        }
+        reconnectJob = viewModelScope.launch(Dispatchers.IO) { runReconnect() }
     }
 
-    fun endSession() {
-        sendQuietly(Close(dev.lazyremote.protocol.CloseReason.ENDED_BY_CLIENT))
-        endSession("Sessão encerrada")
+    private suspend fun runReconnect() {
+        val token = sessionToken
+        val address = machine.address ?: _ui.value.address
+        if (token == null) {
+            finishEnded(EndReason.CONNECTION_LOST)
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        var attempt = 0
+        for (delayMs in reconnectPolicy.delaysMs) {
+            if (System.currentTimeMillis() - startedAt + delayMs > reconnectPolicy.windowMs) break
+            if (delayMs > 0) delay(delayMs)
+            attempt += 1
+            _ui.update { it.copy(reconnectAttempt = attempt) }
+            try {
+                val conn = HostConnection.connect(
+                    address,
+                    expectedFingerprint(address),
+                    reconnectPolicy.attemptTimeoutMs.toInt(),
+                )
+                connection = conn
+                send(Hello(PROTOCOL_VERSION, Role.CLIENT, CLIENT_CODECS.toList()))
+                val hostHello = conn.reader.read() as? Hello
+                    ?: throw ProtocolException("host não enviou Hello")
+                if (hostHello.version != PROTOCOL_VERSION) {
+                    sendNow(Close(CloseReason.VERSION_INCOMPATIBLE))
+                    finishEnded(EndReason.VERSION_INCOMPATIBLE)
+                    return
+                }
+                if (hostHello.codecs.toSet().intersect(CLIENT_CODECS).isEmpty()) {
+                    sendNow(Close(CloseReason.NO_COMMON_CODEC))
+                    finishEnded(EndReason.NO_COMMON_CODEC)
+                    return
+                }
+                send(ResumeRequest(token))
+                when (val response = conn.reader.read()) {
+                    is SessionAccepted -> {
+                        onAccepted(response, requestKeyframe = true)
+                        return
+                    }
+                    is AuthRejected -> {
+                        machine.on(SessionEvent.Rejected(response.reason))
+                        finishEnded(EndReason.CONNECTION_LOST)
+                        return
+                    }
+                    is Close -> {
+                        finishEnded(endReasonOf(response.reason))
+                        return
+                    }
+                    else -> closeTransport()
+                }
+            } catch (e: HostChangedException) {
+                onHostChanged()
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ProtocolException) {
+                finishEnded(EndReason.PROTOCOL_ERROR)
+                return
+            } catch (e: Exception) {
+                closeTransport()
+                if (System.currentTimeMillis() - startedAt >= reconnectPolicy.windowMs) break
+            }
+        }
+        // Se a rotina foi cancelada (usuário encerrou), a tela já foi decidida por quem cancelou.
+        if (reconnectJob?.isActive == false) return
+        finishEnded(EndReason.CONNECTION_LOST)
     }
 
-    private fun endSession(text: String) {
-        machine.on(dev.lazyremote.client.SessionEvent.Ended())
-        closeConnection()
-        _ui.value = _ui.value.copy(screen = Screen.ENDED, state = machine.state, message = text)
+    // ---------------------------------------------------------------- entrada de mouse e toque
+
+    fun trackpadTap() {
+        clickLeft()
+        sendEvents(keyboard.commandClick())
     }
 
-    fun forgetHost() {
-        prefs.edit().remove("fingerprint").remove("token").apply()
-        endSession("Computador esquecido. Pareie de novo.")
+    /** Clique direito por toque com dois dedos no modo Trackpad (SPEC-004). */
+    fun trackpadRightClick() {
+        sendInput { MouseButtonEvent(it, MouseButton.RIGHT, true) }
+        sendInput { MouseButtonEvent(it, MouseButton.RIGHT, false) }
+        sendEvents(keyboard.commandClick())
     }
 
-    fun pauseVideo(paused: Boolean) {
-        sendQuietly(if (paused) VideoPause else VideoResume)
+    /** Deslizar um dedo no modo Trackpad move o cursor de forma relativa. */
+    fun trackpadMove(dx: Float, dy: Float) {
+        val scaledX = (dx * TRACKPAD_SENSITIVITY).coerceIn(-MAX_RELATIVE.toFloat(), MAX_RELATIVE.toFloat())
+        val scaledY = (dy * TRACKPAD_SENSITIVITY).coerceIn(-MAX_RELATIVE.toFloat(), MAX_RELATIVE.toFloat())
+        if (scaledX.toInt() == 0 && scaledY.toInt() == 0) return
+        sendInput { MouseMoveRelative(it, scaledX.toInt().toShort(), scaledY.toInt().toShort()) }
     }
 
-    fun requestKeyframe() {
-        sendQuietly(KeyframeRequest)
+    fun trackpadDragStart() {
+        _ui.update { it.copy(dragging = true) }
+        sendInput { MouseButtonEvent(it, MouseButton.LEFT, true) }
     }
 
-    fun tap(button: MouseButton = MouseButton.LEFT) {
-        sendInput { MouseButtonEvent(it, button, true) }
-        sendInput { MouseButtonEvent(it, button, false) }
-    }
-
-    fun moveRelative(dx: Int, dy: Int) {
+    fun trackpadDrag(dx: Int, dy: Int) {
         if (dx == 0 && dy == 0) return
         sendInput { MouseMoveRelative(it, dx.coerceIn(-2048, 2048).toShort(), dy.coerceIn(-2048, 2048).toShort()) }
     }
 
-    fun moveAbsolute(x: Int, y: Int) {
-        val config = _ui.value.streamConfig ?: return
-        sendInput { MouseMoveAbsolute(it, config.configId, x.coerceIn(0, config.frameW - 1), y.coerceIn(0, config.frameH - 1)) }
+    fun trackpadDragEnd() {
+        _ui.update { it.copy(dragging = false) }
+        sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
+        sendEvents(keyboard.commandClick())
     }
 
-    fun sendText(text: String) {
-        if (text.isEmpty()) return
-        sendInput { Text(it, text) }
+    fun directTap(frameX: Float, frameY: Float) {
+        moveAbsolute(frameX.toInt(), frameY.toInt())
+        clickLeft()
+        sendEvents(keyboard.commandClick())
+    }
+
+    /** Clique direito por toque com dois dedos no modo Toque Direto (SPEC-004). */
+    fun directRightClick(frameX: Float, frameY: Float) {
+        moveAbsolute(frameX.toInt(), frameY.toInt())
+        sendInput { MouseButtonEvent(it, MouseButton.RIGHT, true) }
+        sendInput { MouseButtonEvent(it, MouseButton.RIGHT, false) }
+        sendEvents(keyboard.commandClick())
+    }
+
+    /** Um dedo arrastando sem clique longo move o cursor no modo Toque Direto. */
+    fun directMove(frameX: Float, frameY: Float) {
+        moveAbsolute(frameX.toInt(), frameY.toInt())
+    }
+
+    fun directDragStart(frameX: Float, frameY: Float) {
+        _ui.update { it.copy(dragging = true) }
+        moveAbsolute(frameX.toInt(), frameY.toInt())
+        sendInput { MouseButtonEvent(it, MouseButton.LEFT, true) }
+    }
+
+    fun directDragMove(frameX: Float, frameY: Float) {
+        moveAbsolute(frameX.toInt(), frameY.toInt())
+    }
+
+    fun directDragEnd(frameX: Float, frameY: Float) {
+        moveAbsolute(frameX.toInt(), frameY.toInt())
+        _ui.update { it.copy(dragging = false) }
+        sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
+        sendEvents(keyboard.commandClick())
+    }
+
+    private fun clickLeft() {
+        sendInput { MouseButtonEvent(it, MouseButton.LEFT, true) }
+        sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
+    }
+
+    private fun moveAbsolute(x: Int, y: Int) {
+        val config = _ui.value.streamConfig ?: return
+        sendInput {
+            MouseMoveAbsolute(
+                it,
+                config.configId,
+                x.coerceIn(0, config.frameW - 1),
+                y.coerceIn(0, config.frameH - 1),
+            )
+        }
+    }
+
+    /** Rolagem de dois dedos; pixels viram passos de 120 unidades (SPEC-004). */
+    fun scroll(dpX: Float, dpY: Float) {
+        if (kotlin.math.abs(dpY) >= kotlin.math.abs(dpX)) {
+            scrollHorizontal.reset()
+            scrollVertical.add(dpY).forEach { delta ->
+                sendInput { MouseWheel(it, WheelAxis.VERTICAL, delta) }
+            }
+        } else {
+            scrollVertical.reset()
+            scrollHorizontal.add(dpX).forEach { delta ->
+                sendInput { MouseWheel(it, WheelAxis.HORIZONTAL, delta) }
+            }
+        }
+    }
+
+    fun toggleControlMode() {
+        if (_ui.value.dragging) {
+            _ui.update { it.copy(dragging = false) }
+            sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
+            sendEvents(keyboard.commandClick())
+        }
+        val next = when (_ui.value.controlMode) {
+            ControlMode.TRACKPAD -> ControlMode.DIRECT
+            ControlMode.DIRECT -> ControlMode.TRACKPAD
+        }
+        _ui.update { it.copy(controlMode = next) }
+    }
+
+    // ---------------------------------------------------------------- zoom e câmera
+
+    fun applyZoom(factor: Float, focusFrameX: Float, focusFrameY: Float) {
+        val config = _ui.value.streamConfig ?: return
+        _ui.update {
+            it.copy(camera = zoomCamera(it.camera, factor, focusFrameX, focusFrameY, config.frameW, config.frameH))
+        }
+    }
+
+    fun applyPan(dxFrame: Float, dyFrame: Float) {
+        val config = _ui.value.streamConfig ?: return
+        _ui.update { it.copy(camera = panCamera(it.camera, dxFrame, dyFrame, config.frameW, config.frameH)) }
+    }
+
+    /**
+     * Desloca a câmera a partir de um movimento de dedos na tela. O conteúdo acompanha o
+     * dedo, por isso o deslocamento do quadro é oposto ao da tela (SPEC-004).
+     */
+    fun panByScreen(dxScreen: Float, dyScreen: Float, viewportWidth: Float) {
+        val config = _ui.value.streamConfig ?: return
+        val zoom = _ui.value.camera.zoom
+        if (viewportWidth <= 0f || zoom <= 1f) return
+        val scale = config.frameW / (viewportWidth * zoom)
+        applyPan(-dxScreen * scale, -dyScreen * scale)
+    }
+
+    fun resetZoom() {
+        _ui.update { it.copy(camera = Camera()) }
+    }
+
+    // ---------------------------------------------------------------- teclado
+
+    fun showKeyboard() {
+        _ui.update { it.copy(keyboardVisible = true, notice = null) }
+    }
+
+    /** Oculta o teclado e solta qualquer modificador pressionado (SPEC-005). */
+    fun hideKeyboard() {
+        sendEvents(modifiers.releaseAll())
+        imeCapture.reset()
+        _ui.update { it.copy(keyboardVisible = false, modifierModes = INACTIVE_MODIFIERS) }
+    }
+
+    /** Campo do IME novo, com o sentinela e sem histórico. */
+    fun newImeField(): TextFieldValue {
+        imeCapture.reset()
+        val text = imeCapture.displayedValue()
+        return TextFieldValue(text, TextRange(text.length))
+    }
+
+    /**
+     * Captura o campo do IME sem perder caracteres: composição fica local, o delta
+     * confirmado vira `Backspace` e/ou `Text` (SPEC-005). Devolve o campo corrigido quando
+     * o sentinela precisa ser restaurado.
+     */
+    fun onImeValueChange(value: TextFieldValue): TextFieldValue? {
+        if (!_ui.value.inputEnabled || !_ui.value.keyboardVisible) return null
+        val composition = value.composition
+        val update = imeCapture.update(
+            value.text,
+            composition?.start ?: -1,
+            composition?.end ?: -1,
+        )
+        if (update.removed > 0) {
+            sendEvents(keyboard.backspaces(update.removed))
+            sendEvents(keyboard.commandClick())
+        }
+        if (update.committed.isNotEmpty()) sendEvents(keyboard.commitText(update.committed).events)
+        if (update.restoreSentinel) {
+            val text = imeCapture.displayedValue()
+            return TextFieldValue(text, TextRange(text.length))
+        }
+        return null
+    }
+
+    fun tapSpecialKey(code: Int) {
+        val outcome = keyboard.specialKey(code)
+        sendEvents(outcome.events)
+        if (outcome.warning == KeyOutcome.Warning.CTRL_ALT_DEL) {
+            _ui.update { it.copy(notice = getApplication<Application>().getString(R.string.ctrl_alt_del_blocked)) }
+        } else {
+            _ui.update { it.copy(notice = null) }
+        }
+    }
+
+    /** Fecha o aviso discreto da tela de sessão. */
+    fun clearNotice() {
+        _ui.update { it.copy(notice = null) }
+    }
+
+    fun tapModifier(modifier: KeyModifier) {
+        _ui.update { it.copy(notice = null) }
+        sendEvents(modifiers.tap(modifier, SystemClock.elapsedRealtime()))
+        syncModifierModes()
+    }
+
+    fun longPressModifier(modifier: KeyModifier) {
+        _ui.update { it.copy(notice = null) }
+        sendEvents(modifiers.longPress(modifier))
+        syncModifierModes()
+    }
+
+    private fun syncModifierModes() {
+        val modes = KeyModifier.entries.associateWith { modifiers.mode(it) }
+        _ui.update { it.copy(modifierModes = modes) }
+    }
+
+    fun tapEscape() = tapSpecialKey(KeyCodes.ESC)
+
+    // ---------------------------------------------------------------- vídeo
+
+    fun togglePause() {
+        val paused = !_ui.value.paused
+        sendQuietly(if (paused) VideoPause else VideoResume)
+        _ui.update { it.copy(paused = paused, protectedScreen = false) }
+    }
+
+    fun onVideoDecodeError() {
+        if (recoveryJob?.isActive == true || _ui.value.recovering) return
+        val seen = keyframeCount
+        sendQuietly(KeyframeRequest)
+        recoveryJob = viewModelScope.launch {
+            // SPEC-003: só mostra "Recuperando vídeo…" se o quadro-chave não chegar em 1 s.
+            delay(1_000)
+            if (keyframeCount == seen) {
+                _ui.update { it.copy(recovering = true) }
+            }
+        }
+    }
+
+    /** Pede um quadro-chave novo, por exemplo ao recriar a superfície de vídeo. */
+    fun requestKeyframe() {
+        sendQuietly(KeyframeRequest)
+    }
+
+    // ---------------------------------------------------------------- encerramento
+
+    /** Encerra a sessão pelo usuário, inclusive durante a reconexão (SPEC-006). */
+    fun endSession() {
+        val conn = connection
+        if (_ui.value.state == SessionState.ACTIVE && conn != null) {
+            viewModelScope.launch(sendDispatcher) {
+                // O `Close` precisa sair antes de fechar o socket; a escrita é pequena.
+                runCatching { conn.send(Close(CloseReason.ENDED_BY_CLIENT)) }
+                finishEnded(EndReason.ENDED_BY_CLIENT)
+            }
+        } else {
+            finishEnded(EndReason.ENDED_BY_CLIENT)
+        }
+    }
+
+    private fun finishEnded(reason: EndReason) {
+        // Um encerramento atrasado não pode aparecer por cima da tela de conexão.
+        if (_ui.value.screen == Screen.CONNECT) return
+        // A primeira decisão vence: leitura, heartbeat e reconexão podem falhar em paralelo.
+        if (!endedShown.compareAndSet(false, true)) return
+        reconnecting.set(false)
+        machine.on(SessionEvent.Ended(closeReasonOf(reason)))
+        closeAll()
+        sessionToken = null
+        inputQueue.discardUnconfirmed()
+        scrollVertical.reset()
+        scrollHorizontal.reset()
+        modifiers.clear()
+        imeCapture.reset()
+        _ui.update {
+            it.copy(
+                screen = Screen.ENDED,
+                state = machine.state,
+                endedReason = reason,
+                message = null,
+                notice = null,
+                pin = "",
+                camera = Camera(),
+                cursor = null,
+                dragging = false,
+                keyboardVisible = false,
+                modifierModes = INACTIVE_MODIFIERS,
+                paused = false,
+                protectedScreen = false,
+                recovering = false,
+                hasFrame = false,
+                reconnectAttempt = 0,
+                reconnectTotal = 0,
+                lockoutSeconds = 0,
+            )
+        }
+    }
+
+    /** Volta para a tela de Conectar, com o endereço quando a ação pede (SPEC-006). */
+    fun backToConnect(reconnectAgain: Boolean) {
+        closeAll()
+        endedShown.set(false)
+        reconnecting.set(false)
+        machine.reset()
+        modifiers.clear()
+        imeCapture.reset()
+        val address = if (reconnectAgain) _ui.value.address else ""
+        _ui.value = UiState(address = address, knownHosts = loadKnownHosts())
+    }
+
+    // ---------------------------------------------------------------- envio
+
+    private fun sendEvents(events: List<ClientInput>) {
+        events.forEach { input ->
+            when (input) {
+                is ClientInput.Key -> sendInput { KeyEvent(it, input.code, input.pressed) }
+                is ClientInput.TypedText -> sendInput { Text(it, input.text) }
+            }
+        }
     }
 
     private fun sendInput(factory: (Long) -> InputMessage) {
+        if (!_ui.value.inputEnabled) return
         val conn = connection ?: return
+        // SPEC-001: o cliente encerra antes de reutilizar o último `seq` de `u32`.
+        if (inputQueue.lastEnqueuedSeq() >= MAX_SEQ) {
+            finishEnded(EndReason.PROTOCOL_ERROR)
+            return
+        }
         val event = inputQueue.enqueue(factory)
-        runCatching { conn.send(event) }
+        // A thread da interface nunca escreve no socket; a fila única preserva a ordem.
+        viewModelScope.launch(sendDispatcher) {
+            try {
+                conn.send(event)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onTransportFailure()
+            }
+        }
+    }
+
+    private fun onTransportFailure() {
+        if (_ui.value.screen == Screen.SESSION) beginReconnect()
     }
 
     private fun send(message: Message) {
-        connection?.send(message) ?: error("sem conexão")
+        val conn = connection ?: throw IOException("sem conexão")
+        conn.send(message)
     }
 
+    /** Envia sem bloquear a interface; falhas são tratadas pela leitura e pelo heartbeat. */
     private fun sendQuietly(message: Message) {
+        val conn = connection ?: return
+        viewModelScope.launch(sendDispatcher) {
+            runCatching { conn.send(message) }
+        }
+    }
+
+    /**
+     * Envia de forma síncrona, para uso apenas dentro das rotinas de rede. Necessário
+     * quando o socket será fechado logo depois (aviso obrigatório antes do encerramento).
+     */
+    private fun sendNow(message: Message) {
         runCatching { connection?.send(message) }
     }
 
-    private fun closeConnection() {
-        readJob?.cancel()
+    private fun closeTransport() {
         heartbeatJob?.cancel()
+        heartbeatJob = null
         connection?.close()
         connection = null
     }
 
-    private fun failWith(text: String) {
-        closeConnection()
-        _ui.value = _ui.value.copy(message = text)
-    }
-
-    private fun closeText(close: Close): String = when (close.reason) {
-        dev.lazyremote.protocol.CloseReason.ENDED_BY_HOST -> "Sessão encerrada pelo computador."
-        dev.lazyremote.protocol.CloseReason.HOST_SHUTDOWN -> "O computador foi desligado."
-        dev.lazyremote.protocol.CloseReason.REPLACED -> "Outra conexão assumiu a sessão."
-        dev.lazyremote.protocol.CloseReason.PROTOCOL_ERROR -> "Falha de comunicação. Tente de novo."
-        else -> "Sessão encerrada."
+    private fun closeAll() {
+        readJob?.cancel()
+        readJob = null
+        connectJob?.cancel()
+        connectJob = null
+        reconnectJob?.cancel()
+        reconnectJob = null
+        lockoutJob?.cancel()
+        lockoutJob = null
+        recoveryJob?.cancel()
+        recoveryJob = null
+        closeTransport()
     }
 
     override fun onCleared() {
-        closeConnection()
+        closeAll()
+        sendDispatcher.close()
         super.onCleared()
+    }
+
+    // ---------------------------------------------------------------- auxiliares
+
+    private fun fingerprintKey(address: String): String = "fingerprint:$address"
+
+    private fun expectedFingerprint(address: String): ByteArray? =
+        prefs.getString(fingerprintKey(address), null)?.let { Base64.getDecoder().decode(it) }
+
+    private fun saveFingerprint(address: String, fingerprint: ByteArray) {
+        prefs.edit()
+            .putString(fingerprintKey(address), Base64.getEncoder().encodeToString(fingerprint))
+            .apply()
+        _ui.update { it.copy(knownHosts = loadKnownHosts()) }
+    }
+
+    private fun loadKnownHosts(): List<String> = prefs.all.keys
+        .filter { it.startsWith("fingerprint:") }
+        .map { it.removePrefix("fingerprint:") }
+        .sorted()
+
+    private fun rejectText(reason: AuthRejectReason): String = when (reason) {
+        AuthRejectReason.PIN_INVALID -> getApplication<Application>().getString(R.string.pin_invalid)
+        AuthRejectReason.PIN_EXPIRED -> getApplication<Application>().getString(R.string.pin_expired)
+        AuthRejectReason.LOCKED_OUT -> getApplication<Application>().getString(R.string.pin_locked_out_generic)
+        AuthRejectReason.SESSION_BUSY -> getApplication<Application>().getString(R.string.session_busy)
+        AuthRejectReason.TOKEN_INVALID -> getApplication<Application>().getString(R.string.connection_lost_body)
+    }
+
+    private fun endReasonOf(reason: CloseReason): EndReason = when (reason) {
+        CloseReason.ENDED_BY_HOST, CloseReason.REPLACED -> EndReason.ENDED_BY_HOST
+        CloseReason.HOST_SHUTDOWN -> EndReason.HOST_SHUTDOWN
+        CloseReason.VERSION_INCOMPATIBLE -> EndReason.VERSION_INCOMPATIBLE
+        CloseReason.NO_COMMON_CODEC -> EndReason.NO_COMMON_CODEC
+        CloseReason.PROTOCOL_ERROR -> EndReason.PROTOCOL_ERROR
+        CloseReason.ENDED_BY_CLIENT -> EndReason.ENDED_BY_CLIENT
+    }
+
+    private fun closeReasonOf(reason: EndReason): CloseReason? = when (reason) {
+        EndReason.ENDED_BY_CLIENT -> CloseReason.ENDED_BY_CLIENT
+        EndReason.ENDED_BY_HOST -> CloseReason.ENDED_BY_HOST
+        EndReason.HOST_SHUTDOWN -> CloseReason.HOST_SHUTDOWN
+        EndReason.PROTOCOL_ERROR -> CloseReason.PROTOCOL_ERROR
+        EndReason.VERSION_INCOMPATIBLE -> CloseReason.VERSION_INCOMPATIBLE
+        EndReason.NO_COMMON_CODEC -> CloseReason.NO_COMMON_CODEC
+        EndReason.CONNECTION_LOST -> null
     }
 }

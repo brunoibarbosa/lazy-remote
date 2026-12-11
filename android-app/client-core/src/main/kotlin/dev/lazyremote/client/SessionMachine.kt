@@ -32,6 +32,14 @@ class SessionMachine {
     var lastReject: AuthRejectReason? = null
         private set
 
+    /** Volta ao início depois de um encerramento ou de um computador diferente (ADR-0007). */
+    fun reset() {
+        state = SessionState.IDLE
+        address = null
+        token = null
+        lastReject = null
+    }
+
     fun on(event: SessionEvent): SessionState {
         state = when (event) {
             is SessionEvent.AddressConfirmed -> {

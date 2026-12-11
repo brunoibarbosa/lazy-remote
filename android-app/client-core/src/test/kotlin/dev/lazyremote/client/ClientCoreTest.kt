@@ -84,6 +84,16 @@ class SessionMachineTest {
         m.on(SessionEvent.Ended(CloseReason.ENDED_BY_HOST))
         assertEquals(SessionState.ENDED, m.state)
     }
+
+    @Test
+    fun `reset volta ao inicio e esquece endereco e token`() {
+        val m = active()
+        m.reset()
+        assertEquals(SessionState.IDLE, m.state)
+        assertNull(m.address)
+        assertNull(m.token)
+        assertNull(m.lastReject)
+    }
 }
 
 class ReconnectPolicyTest {
