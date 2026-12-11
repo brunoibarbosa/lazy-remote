@@ -34,7 +34,7 @@ repetir fatos do projeto. Substitua todos os placeholders {{...}}. -->
 | `main` | Versões publicadas |
 | `develop` | Trabalho do dia a dia |
 
-> Nota: a configuração inicial está sendo realizada na branch de trabalho temporária `start`, antes da criação/integração com `develop`.
+> Nota: o MVP está na branch de trabalho `prod-requirements`, antes da integração com `develop`.
 
 ## Domínio e riscos
 

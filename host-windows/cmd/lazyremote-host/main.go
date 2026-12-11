@@ -9,14 +9,18 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"syscall"
 	"time"
 
 	"lazy-remote/host-windows/internal/adapters/gdi"
 	"lazy-remote/host-windows/internal/adapters/sendinput"
+	"lazy-remote/host-windows/internal/adapters/winconsole"
 	"lazy-remote/host-windows/internal/clock"
 	"lazy-remote/host-windows/internal/console"
 	"lazy-remote/host-windows/internal/pairing"
@@ -40,14 +44,25 @@ func run() int {
 		return 2
 	}
 
+	if err := winconsole.EnableDPIAwareness(); err != nil {
+		fmt.Fprintf(os.Stderr, "Aviso: sem suporte a DPI por monitor; com escala diferente de 100%% o toque pode errar o alvo. %v\n", err)
+	}
+
 	configBase, err := os.UserConfigDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Não foi possível localizar a pasta de configuração: %v\n", err)
 		return 1
 	}
-	cert, err := security.LoadOrCreateCertificate(filepath.Join(configBase, "lazy-remote"))
+	cert, err := security.LoadOrCreateCertificate(filepath.Join(configBase, security.DirName))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Não foi possível carregar o certificado do host: %v\n", err)
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+
+	capturer := gdi.New()
+	defer capturer.Close()
+	if _, _, err := capturer.DesktopSize(); err != nil {
+		fmt.Fprintf(os.Stderr, "Não foi possível ler o tamanho da tela: %v\n", err)
 		return 1
 	}
 
@@ -58,28 +73,31 @@ func run() int {
 		return 1
 	}
 
-	terminal := console.New(os.Stdout)
-	sessionManager, err := session.New(realClock, pairingManager, protocol.DefaultReconnectWindow, terminal)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Não foi possível iniciar a sessão: %v\n", err)
-		return 1
-	}
-
 	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", *port))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Não foi possível escutar na porta %d: %v\n", *port, err)
+		fmt.Fprintf(os.Stderr, "Não foi possível escutar na porta %d: %v\nFeche o programa que a usa ou escolha outra com -port.\n", *port, err)
 		return 1
 	}
 	defer listener.Close()
 
-	capturer := gdi.New()
-	defer capturer.Close()
-	desktopSize := func() (int, int, error) {
-		w, h, err := capturer.DesktopSize()
-		if err != nil {
-			return 1920, 1080, nil
-		}
-		return w, h, nil
+	terminal := console.New(os.Stdout, console.Info{
+		Addresses:   lanAddresses(uint16(*port)),
+		Fingerprint: security.Fingerprint(cert),
+		Video: func() string {
+			w, h, err := capturer.DesktopSize()
+			if err == nil {
+				w, h, err = video.ComputeFrameSize(w, h)
+			}
+			if err != nil {
+				return "JPEG"
+			}
+			return fmt.Sprintf("JPEG %d×%d", w, h)
+		},
+	})
+	sessionManager, err := session.New(realClock, pairingManager, protocol.DefaultReconnectWindow, terminal)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Não foi possível iniciar a sessão: %v\n", err)
+		return 1
 	}
 
 	srv, err := server.New(server.Config{
@@ -89,7 +107,7 @@ func run() int {
 		Session:     sessionManager,
 		Injector:    sendinput.New(),
 		Clock:       realClock,
-		DesktopSize: desktopSize,
+		DesktopSize: capturer.DesktopSize,
 		Capturer:    capturer,
 		Encoder:     video.NewJPEGEncoder(),
 	})
@@ -98,28 +116,72 @@ func run() int {
 		return 1
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	restore := winconsole.Setup()
+	defer restore()
 
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(signals)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	drawn := make(chan struct{})
 	go func() {
-		<-signals
-		sessionManager.Shutdown()
-		// Give the session loop a moment to send Close(host_shutdown) before closing the listener.
-		time.Sleep(time.Second)
-		cancel()
+		defer close(drawn)
+		terminal.Run(ctx, realClock, sessionManager.Snapshot)
+		terminal.Closing()
 	}()
-	go terminal.ReadCommands(os.Stdin, func() { sessionManager.Revoke() }, func() {
-		sessionManager.Shutdown()
-		cancel()
-	})
+	go terminal.ReadCommands(os.Stdin, func() { sessionManager.Revoke() })
 
-	fmt.Printf("Lazy Remote host ouvindo na porta %d. R revoga a sessão; Ctrl+C encerra.\n", *port)
+	// Serve closes the listener and ends the session as soon as ctx is cancelled.
 	if err := srv.Serve(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "Servidor encerrado com erro: %v\n", err)
 		return 1
 	}
+	// A console frozen by a text selection must not hold the process.
+	select {
+	case <-drawn:
+	case <-time.After(50 * time.Millisecond):
+	}
 	return 0
+}
+
+// lanAddresses lists "IP:port" for every active interface with a private IPv4
+// address, the one on the default route first (SPEC-002).
+func lanAddresses(port uint16) []string {
+	var addrs []netip.Addr
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		list, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range list {
+			prefix, err := netip.ParsePrefix(a.String())
+			if err == nil && prefix.Addr().Is4() && prefix.Addr().IsPrivate() {
+				addrs = append(addrs, prefix.Addr())
+			}
+		}
+	}
+
+	// Connecting a UDP socket sends nothing; it only asks the routing table which
+	// local address the default route uses. The target is a documentation range.
+	if conn, err := net.Dial("udp4", "192.0.2.1:9"); err == nil {
+		if local, ok := conn.LocalAddr().(*net.UDPAddr); ok {
+			primary := local.AddrPort().Addr().Unmap()
+			if i := slices.Index(addrs, primary); i > 0 {
+				addrs = slices.Insert(slices.Delete(addrs, i, i+1), 0, primary)
+			}
+		}
+		_ = conn.Close()
+	}
+
+	out := make([]string, len(addrs))
+	for i, a := range addrs {
+		out[i] = net.JoinHostPort(a.String(), strconv.Itoa(int(port)))
+	}
+	return out
 }

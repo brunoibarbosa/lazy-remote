@@ -113,7 +113,7 @@ func TestDropAndResume(t *testing.T) {
 	if !res.Accepted {
 		t.Fatalf("Pair rejected: %+v", res)
 	}
-	m.Drop()
+	m.Drop(res.Conn)
 	if got := m.State(); got != AwaitingReconnect {
 		t.Fatalf("state after drop = %s", got)
 	}
@@ -133,7 +133,7 @@ func TestReconnectWindowExpires(t *testing.T) {
 	if !res.Accepted {
 		t.Fatalf("Pair rejected: %+v", res)
 	}
-	m.Drop()
+	m.Drop(res.Conn)
 	// Let the reconnect-window watcher register its timer before advancing the fake clock.
 	time.Sleep(20 * time.Millisecond)
 	c.Advance(30 * time.Second)
@@ -162,7 +162,7 @@ func TestRevokeSignalsCloseAndEnds(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no control signal after Revoke")
 	}
-	m.EndByHost()
+	m.EndByHost(res.Conn)
 	if got := m.State(); got != Waiting {
 		t.Fatalf("state after EndByHost = %s", got)
 	}
@@ -174,10 +174,11 @@ func TestRevokeSignalsCloseAndEnds(t *testing.T) {
 func TestEndByClient(t *testing.T) {
 	m, p, _, _ := setup(t)
 	ip := netip.MustParseAddr("192.168.0.25")
-	if res, _ := m.Pair(currentPIN(t, p), ip); !res.Accepted {
+	res, _ := m.Pair(currentPIN(t, p), ip)
+	if !res.Accepted {
 		t.Fatalf("Pair rejected: %+v", res)
 	}
-	m.EndByClient()
+	m.EndByClient(res.Conn)
 	if got := m.State(); got != Waiting {
 		t.Fatalf("state = %s, want Waiting", got)
 	}
@@ -201,9 +202,54 @@ func TestShutdownFromActive(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no control signal after Shutdown")
 	}
-	m.EndShutdown()
+	if p.HasToken() || m.Snapshot().HasPIN {
+		t.Fatal("shutdown must discard token and PIN")
+	}
 	if got := m.State(); got != Waiting {
 		t.Fatalf("state after shutdown = %s", got)
+	}
+}
+
+// A replaced connection must not drop or end the session that replaced it.
+func TestStaleConnectionIsIgnored(t *testing.T) {
+	m, p, _, _ := setup(t)
+	ip := netip.MustParseAddr("192.168.0.27")
+	old, _ := m.Pair(currentPIN(t, p), ip)
+	current, control := m.Resume(old.Token, ip)
+	if !current.Accepted || current.Conn == old.Conn {
+		t.Fatalf("Resume = %+v, want a new connection", current)
+	}
+
+	m.Drop(old.Conn)
+	m.EndByClient(old.Conn)
+	m.EndProtocolError(old.Conn)
+	if got := m.State(); got != Active {
+		t.Fatalf("state = %s, want Active", got)
+	}
+
+	m.Revoke()
+	if reason := <-control; reason != protocol.CloseEndedByHost {
+		t.Fatalf("control reason = %d, want ended_by_host", reason)
+	}
+	if p.HasToken() {
+		t.Fatal("Revoke must invalidate the token before returning")
+	}
+	m.Drop(current.Conn)
+	if got := m.State(); got != Waiting {
+		t.Fatalf("drop after revoke: state = %s, want Waiting", got)
+	}
+}
+
+func TestExpiredPINOnPairNotifiesObserver(t *testing.T) {
+	m, p, c, rec := setup(t)
+	pin := currentPIN(t, p)
+	c.Advance(pairing.PINValidity)
+	// The repeating reader yields the same digits, so a wrong PIN is sent on
+	// purpose: only the notification of the regeneration matters here.
+	pin[0] = '0' + (pin[0]-'0'+1)%10
+	m.Pair(pin, netip.MustParseAddr("192.168.0.28"))
+	if last := rec.last(); !last.HasPIN || last.PIN.Remaining != pairing.PINValidity {
+		t.Fatalf("observer snapshot = %+v, want the regenerated PIN", last)
 	}
 }
 

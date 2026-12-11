@@ -75,6 +75,7 @@ type Manager struct {
 	digits        [protocol.PINLength]byte
 	generatedAtUS uint64
 	hasPIN        bool
+	pinGeneration uint64
 	ipStates      map[netip.Addr]*ipState
 	token         [protocol.TokenLength]byte
 	tokenValid    bool
@@ -109,6 +110,14 @@ func (m *Manager) PIN() (PINInfo, bool) {
 		remaining = 0
 	}
 	return PINInfo{Digits: string(m.digits[:]), Remaining: remaining}, true
+}
+
+// PINGeneration changes every time a new PIN is generated, so callers can tell
+// that the one on screen was replaced.
+func (m *Manager) PINGeneration() uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.pinGeneration
 }
 
 // RegeneratePIN discards any current PIN and creates a new one, starting a new
@@ -234,6 +243,7 @@ func (m *Manager) regeneratePINLocked() error {
 	m.digits = digits
 	m.generatedAtUS = m.clock.MonotonicMicros()
 	m.hasPIN = true
+	m.pinGeneration++
 	return nil
 }
 

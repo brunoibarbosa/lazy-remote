@@ -65,10 +65,15 @@ Em modo automático, delegado pelo mantenedor em 2026-12-09.
 
 - T1 a T3 concluídas no host Go (`host-windows/`), verificadas por `scripts/verify.sh`.
 - T4 concluída como código-fonte Android (`:protocol`, `:client-core`, `:app` mínimo), sem build por falta de SDK/Gradle.
-- T5 parcial: conexão TLS com fixação, decodificador de vídeo, ViewModel e telas Conectar/PIN/Sessão/Encerrada.
-  Faltam QR Code, barra de teclas especiais e modificadores, zoom/pan do modo Toque Direto e estados visuais de
-  reconexão/troca de host.
-- T7 bloqueada em 2026-12-10: a cota gratuita do OpenCode se esgotou (retorno em 11/12/2026 20:59) e os demais
-  agentes também estão limitados. A revisão final independente do código novo continua pendente.
-- Subagentes indisponíveis durante a execução: limites de Claude, Antigravity, Codex e OpenCode, e runtime do Orca
-  indisponível. O trabalho restante do Android precisa de novo despacho quando houver agente e SDK.
+- T5 concluída como código-fonte (commits `43f9935` e `ee240be`), sem build por falta de SDK/Gradle. O ciclo de vida
+  do app (`onStop`/`onDestroy`) continua pendente (SPEC-006).
+- T7: a revisão final de 2026-12-10 reprovou o trabalho (3 bloqueios e achados "deve corrigir"). Os achados do host
+  foram corrigidos (T7-corr1). Faltam os achados do Android e a nova revisão independente.
+
+## Pendências do host
+
+- QR Code no terminal (SPEC-002 AC-2): não implementado; depende de decidir a biblioteca ou um codificador próprio
+  (SPEC-002, Pendências).
+- Bloqueio por IP em IPv6: agrupar por /64 depende de decisão do mantenedor (SPEC-002, Pendências).
+- SPEC-001/SPEC-003 ainda sem implementação no host: `VideoState(2)` em `VideoPause`, `CursorPosition` durante a pausa
+  e entre quadros, captura DXGI e recriação da captura a cada 1 s.

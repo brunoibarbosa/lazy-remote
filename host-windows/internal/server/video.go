@@ -47,27 +47,41 @@ func (v *videoController) take() (paused, keyframe bool) {
 	return paused, keyframe
 }
 
-// runVideo captures, encodes and writes frames at TargetFPS until done closes.
-// It drops a frame before encoding while paused and honours keyframe requests.
-func (s *Server) runVideo(w *connWriter, vc *videoController, done <-chan struct{}) {
+// announce publishes a new StreamConfig for a desktop of the given size.
+func (s *Server) announce(out *outbound, stream *streamState, desktopW, desktopH int) (geometry, error) {
+	frameW, frameH, err := video.ComputeFrameSize(desktopW, desktopH)
+	if err != nil {
+		return geometry{}, err
+	}
+	g := geometry{
+		configID: s.configID.Add(1),
+		frameW:   frameW, frameH: frameH,
+		desktopW: desktopW, desktopH: desktopH,
+	}
+	// Stored before sending: the client may use the id as soon as it reads it.
+	stream.store(g)
+	out.send(protocol.StreamConfig{
+		ConfigID:  g.configID,
+		Codec:     s.cfg.Encoder.Codec(),
+		FrameW:    uint16(frameW),
+		FrameH:    uint16(frameH),
+		DesktopW:  uint16(desktopW),
+		DesktopH:  uint16(desktopH),
+		TargetFPS: uint8(s.cfg.TargetFPS),
+	})
+	return g, nil
+}
+
+// runVideo captures, scales, encodes and queues frames at TargetFPS until done
+// closes. It skips a frame before encoding while paused or while the previous one
+// is still queued, and announces a new StreamConfig when the desktop changes.
+func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamState, done <-chan struct{}) {
 	deskW, deskH, err := s.cfg.Capturer.DesktopSize()
 	if err != nil {
 		return
 	}
-	frameW, frameH, err := video.ComputeFrameSize(deskW, deskH)
+	g, err := s.announce(out, stream, deskW, deskH)
 	if err != nil {
-		return
-	}
-	const configID uint32 = 1
-	if err := w.Write(protocol.StreamConfig{
-		ConfigID:  configID,
-		Codec:     s.cfg.Encoder.Codec(),
-		FrameW:    uint16(frameW),
-		FrameH:    uint16(frameH),
-		DesktopW:  uint16(deskW),
-		DesktopH:  uint16(deskH),
-		TargetFPS: uint8(s.cfg.TargetFPS),
-	}); err != nil {
 		return
 	}
 
@@ -82,6 +96,9 @@ func (s *Server) runVideo(w *connWriter, vc *videoController, done <-chan struct
 			return
 		case <-timer.C():
 			timer.Reset(interval)
+			if out.queue.HasPendingVideo() {
+				continue
+			}
 			paused, force := vc.take()
 			if paused {
 				continue
@@ -90,35 +107,52 @@ func (s *Server) runVideo(w *connWriter, vc *videoController, done <-chan struct
 			if err != nil {
 				if errors.Is(err, video.ErrProtectedScreen) && !protected {
 					protected = true
-					_ = w.Write(protocol.VideoState{State: protocol.VideoStateProtectedScreen})
+					out.send(protocol.VideoState{State: protocol.VideoStateProtectedScreen})
 				}
 				continue
 			}
 			if protected {
 				protected = false
 				force = true
-				_ = w.Write(protocol.VideoState{State: protocol.VideoStateStreaming})
+				out.send(protocol.VideoState{State: protocol.VideoStateStreaming})
 			}
-			data, keyframe, err := s.cfg.Encoder.Encode(frame, force)
+			if frame.Width != g.desktopW || frame.Height != g.desktopH {
+				if g, err = s.announce(out, stream, frame.Width, frame.Height); err != nil {
+					return
+				}
+				force = true
+			}
+			scaled, err := video.Scale(frame, g.frameW, g.frameH)
 			if err != nil {
 				continue
 			}
-			if err := w.Write(protocol.VideoFrame{
-				ConfigID:  configID,
+			data, keyframe, err := s.cfg.Encoder.Encode(scaled, force)
+			if err != nil {
+				continue
+			}
+			if _, err := out.queue.EnqueueVideo(protocol.VideoFrame{
+				ConfigID:  g.configID,
 				CaptureUS: frame.CaptureUS,
 				Keyframe:  keyframe,
 				Data:      data,
-			}); err != nil {
+			}); errors.Is(err, protocol.ErrWriterClosed) {
 				return
 			}
 			if cursor, err := s.cfg.Capturer.Cursor(); err == nil {
-				_ = w.Write(protocol.CursorPosition{
-					ConfigID: configID,
-					X:        cursor.X,
-					Y:        cursor.Y,
-					Visible:  cursor.Visible,
-				})
+				out.send(cursorMessage(g, cursor))
 			}
 		}
+	}
+}
+
+// cursorMessage converts a desktop cursor position to frame pixels. A cursor
+// outside the captured monitor is reported as hidden (SPEC-003).
+func cursorMessage(g geometry, c video.CursorState) protocol.CursorPosition {
+	inside := c.X >= 0 && c.Y >= 0 && int(c.X) < g.desktopW && int(c.Y) < g.desktopH
+	return protocol.CursorPosition{
+		ConfigID: g.configID,
+		X:        int32(int64(c.X) * int64(g.frameW) / int64(g.desktopW)),
+		Y:        int32(int64(c.Y) * int64(g.frameH) / int64(g.desktopH)),
+		Visible:  c.Visible && inside,
 	}
 }

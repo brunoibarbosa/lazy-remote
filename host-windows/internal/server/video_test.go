@@ -48,11 +48,12 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	serverConn, clientConn := net.Pipe()
 	defer clientConn.Close()
 	defer serverConn.Close()
-	w := &connWriter{conn: serverConn}
+	out := newOutbound(serverConn, serverConn, time.Second)
+	defer out.close(nil)
 	vc := &videoController{}
 	done := make(chan struct{})
 	defer close(done)
-	go srv.runVideo(w, vc, done)
+	go srv.runVideo(out, vc, &streamState{}, done)
 
 	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
 		t.Fatal("expected StreamConfig")
@@ -60,11 +61,18 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	// Let the capture loop register its timer before advancing the fake clock.
 	time.Sleep(20 * time.Millisecond)
 	c.Advance(time.Second / 30)
-	if _, ok := readMsg(t, clientConn).(protocol.VideoFrame); !ok {
-		t.Fatal("expected VideoFrame")
+	// The cursor goes in the control queue and may overtake the frame.
+	var gotFrame, gotCursor bool
+	for range 2 {
+		switch readMsg(t, clientConn).(type) {
+		case protocol.VideoFrame:
+			gotFrame = true
+		case protocol.CursorPosition:
+			gotCursor = true
+		}
 	}
-	if _, ok := readMsg(t, clientConn).(protocol.CursorPosition); !ok {
-		t.Fatal("expected CursorPosition")
+	if !gotFrame || !gotCursor {
+		t.Fatalf("frame=%v cursor=%v, want both", gotFrame, gotCursor)
 	}
 
 	vc.Pause()
@@ -78,6 +86,12 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	c.Advance(time.Second / 30)
 	_ = clientConn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	msg, err := protocol.ReadMessage(clientConn)
+	for err == nil {
+		if _, cursor := msg.(protocol.CursorPosition); !cursor {
+			break
+		}
+		msg, err = protocol.ReadMessage(clientConn)
+	}
 	if err != nil {
 		t.Fatalf("read after resume: %v", err)
 	}

@@ -9,10 +9,15 @@ import (
 	"syscall"
 	"unsafe"
 
+	"lazy-remote/host-windows/internal/input"
 	"lazy-remote/host-windows/internal/protocol"
 )
 
-var procSendInput = syscall.NewLazyDLL("user32.dll").NewProc("SendInput")
+var (
+	user32               = syscall.NewLazyDLL("user32.dll")
+	procSendInput        = user32.NewProc("SendInput")
+	procGetSystemMetrics = user32.NewProc("GetSystemMetrics")
+)
 
 const (
 	inputMouse    = 0
@@ -20,14 +25,22 @@ const (
 
 	mouseMove     = 0x0001
 	mouseAbsolute = 0x8000
-	mouseLeftDown = 0x0002
-	mouseLeftUp   = 0x0004
-	mouseRightDn  = 0x0008
-	mouseRightUp  = 0x0010
-	mouseMiddleDn = 0x0020
-	mouseMiddleUp = 0x0040
-	mouseWheel    = 0x0800
-	mouseHWheel   = 0x0100
+	mouseVirtual  = 0x4000 // MOUSEEVENTF_VIRTUALDESK
+
+	smCXScreen        = 0
+	smCYScreen        = 1
+	smXVirtualScreen  = 76
+	smYVirtualScreen  = 77
+	smCXVirtualScreen = 78
+	smCYVirtualScreen = 79
+	mouseLeftDown     = 0x0002
+	mouseLeftUp       = 0x0004
+	mouseRightDn      = 0x0008
+	mouseRightUp      = 0x0010
+	mouseMiddleDn     = 0x0020
+	mouseMiddleUp     = 0x0040
+	mouseWheel        = 0x0800
+	mouseHWheel       = 0x0100
 
 	keyExtended = 0x0001
 	keyUp       = 0x0002
@@ -50,9 +63,9 @@ type keybdInput struct {
 	dwExtraInfo uintptr
 }
 
-// input mirrors the Windows INPUT structure. The union is stored as raw bytes
+// winInput mirrors the Windows INPUT structure. The union is stored as raw bytes
 // so both MOUSEINPUT and KEYBDINPUT fit without Go alignment surprises.
-type input struct {
+type winInput struct {
 	typ  uint32
 	_    uint32
 	data [32]byte
@@ -66,7 +79,7 @@ func New() *Injector {
 	return &Injector{}
 }
 
-func send(in input) error {
+func send(in winInput) error {
 	n, _, err := procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
 	if n != 1 {
 		return fmt.Errorf("sendinput: SendInput inserted %d events: %w", n, err)
@@ -74,23 +87,36 @@ func send(in input) error {
 	return nil
 }
 
-func mouseEvent(flags uint32, dx, dy int32, data uint32) input {
-	in := input{typ: inputMouse}
+func mouseEvent(flags uint32, dx, dy int32, data uint32) winInput {
+	in := winInput{typ: inputMouse}
 	mi := (*mouseInput)(unsafe.Pointer(&in.data[0]))
 	*mi = mouseInput{dx: dx, dy: dy, mouseData: data, dwFlags: flags}
 	return in
 }
 
-func keyEvent(vk, scan uint16, flags uint32) input {
-	in := input{typ: inputKeyboard}
+func keyEvent(vk, scan uint16, flags uint32) winInput {
+	in := winInput{typ: inputKeyboard}
 	ki := (*keybdInput)(unsafe.Pointer(&in.data[0]))
 	*ki = keybdInput{wVk: vk, wScan: scan, dwFlags: flags}
 	return in
 }
 
-// MoveAbsolute injects a normalized absolute pointer movement (0..65535).
+func metric(index uintptr) int {
+	v, _, _ := procGetSystemMetrics.Call(index)
+	return int(int32(v))
+}
+
+// MoveAbsolute injects a pointer movement normalized (0..65535) over the primary
+// monitor, remapped to the virtual desktop that SendInput then addresses.
 func (*Injector) MoveAbsolute(normX, normY int32) error {
-	return send(mouseEvent(mouseMove|mouseAbsolute, normX, normY, 0))
+	w, h := metric(smCXScreen), metric(smCYScreen)
+	vw, vh := metric(smCXVirtualScreen), metric(smCYVirtualScreen)
+	if w <= 0 || h <= 0 || vw <= 0 || vh <= 0 {
+		return fmt.Errorf("sendinput: screen metrics unavailable")
+	}
+	x := input.ToVirtualDesk(normX, w, metric(smXVirtualScreen), vw)
+	y := input.ToVirtualDesk(normY, h, metric(smYVirtualScreen), vh)
+	return send(mouseEvent(mouseMove|mouseAbsolute|mouseVirtual, x, y, 0))
 }
 
 // MouseButton injects a mouse button press or release.

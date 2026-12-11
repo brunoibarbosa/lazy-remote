@@ -8,12 +8,11 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
-	"unicode/utf16"
 
 	"lazy-remote/host-windows/internal/clock"
 	"lazy-remote/host-windows/internal/input"
@@ -72,9 +71,26 @@ type Config struct {
 	ReconnectWindow time.Duration
 }
 
+// drainTimeout bounds how long Serve waits for connections after shutdown, so
+// the process ends within the 1 s of SPEC-006 AC-5.
+const drainTimeout = 900 * time.Millisecond
+
+// releaseWait bounds how long a connection waits for the one it replaced to
+// release its keys and buttons.
+const releaseWait = 500 * time.Millisecond
+
 // Server accepts connections and drives authenticated sessions.
 type Server struct {
 	cfg Config
+
+	// configID numbers every StreamConfig, so ids from an earlier connection are stale.
+	configID atomic.Uint32
+
+	handlers sync.WaitGroup
+
+	mu sync.Mutex
+	// released closes when the newest connection has released its input.
+	released <-chan struct{}
 }
 
 // New validates the configuration and fills defaults.
@@ -122,15 +138,24 @@ func New(cfg Config) (*Server, error) {
 }
 
 // Serve accepts connections until the listener is closed or ctx is cancelled.
+// Cancelling ctx shuts the session manager down, closes the listener at once and
+// waits, with a deadline, for the connections to finish.
 func (s *Server) Serve(ctx context.Context) error {
 	stop := make(chan struct{})
-	defer close(stop)
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		select {
 		case <-ctx.Done():
+			s.cfg.Session.Shutdown()
 			_ = s.cfg.Listener.Close()
 		case <-stop:
 		}
+	}()
+	defer func() {
+		close(stop)
+		<-stopped
+		s.drain()
 	}()
 
 	var backoff time.Duration
@@ -149,7 +174,25 @@ func (s *Server) Serve(ctx context.Context) error {
 			continue
 		}
 		backoff = 0
-		go s.handleConn(ctx, conn)
+		s.handlers.Add(1)
+		go func() {
+			defer s.handlers.Done()
+			s.handleConn(ctx, conn)
+		}()
+	}
+}
+
+func (s *Server) drain() {
+	done := make(chan struct{})
+	go func() {
+		s.handlers.Wait()
+		close(done)
+	}()
+	timer := time.NewTimer(drainTimeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
 	}
 }
 
@@ -159,6 +202,9 @@ func (s *Server) handleConn(ctx context.Context, raw net.Conn) {
 	if !s.cfg.AllowAddr(ip) {
 		return
 	}
+	// Unauthenticated connections are cut as soon as the host shuts down.
+	abort := context.AfterFunc(ctx, func() { _ = raw.Close() })
+	defer abort()
 	_ = raw.SetDeadline(time.Now().Add(s.cfg.HandshakeTimeout))
 
 	conn := raw
@@ -169,61 +215,93 @@ func (s *Server) handleConn(ctx context.Context, raw net.Conn) {
 		}
 		conn = tlsConn
 	}
-	w := &connWriter{conn: conn}
+	out := newOutbound(raw, conn, s.cfg.SessionTimeout)
+	defer out.close(nil)
 
-	hello, err := readHello(conn)
-	if err != nil {
+	auth, control, ok := s.handshake(conn, out, ip)
+	if !ok {
 		return
 	}
-	if hello.Role != protocol.RoleClient {
-		_ = w.Write(protocol.Close{Reason: protocol.CloseProtocolError})
-		return
-	}
-	if err := w.Write(protocol.Hello{Version: protocol.Version, Role: protocol.RoleHost, Codecs: s.cfg.Codecs}); err != nil {
-		return
-	}
-	if hello.Version != protocol.Version {
-		_ = w.Write(protocol.Close{Reason: protocol.CloseVersionIncompatible})
-		return
-	}
-	if !hasCommonCodec(hello.Codecs, s.cfg.Codecs) {
-		_ = w.Write(protocol.Close{Reason: protocol.CloseNoCommonCodec})
-		return
-	}
-
-	authMsg, err := protocol.ReadMessage(conn)
-	if err != nil {
-		return
-	}
-	var (
-		auth    session.AuthResult
-		control <-chan protocol.CloseReason
-	)
-	switch m := authMsg.(type) {
-	case protocol.PairRequest:
-		auth, control = s.cfg.Session.Pair(m.PIN, ip)
-	case protocol.ResumeRequest:
-		auth, control = s.cfg.Session.Resume(m.Token, ip)
-	default:
-		_ = w.Write(protocol.Close{Reason: protocol.CloseProtocolError})
-		return
-	}
-	if !auth.Accepted {
-		_ = w.Write(protocol.AuthRejected{Reason: auth.Reason, RetryAfterMS: auth.RetryAfterMS})
-		return
-	}
-	accepted := protocol.SessionAccepted{
+	abort()
+	out.send(protocol.SessionAccepted{
 		Token:             auth.Token,
 		HeartbeatMS:       uint16(s.cfg.HeartbeatInterval / time.Millisecond),
 		TimeoutMS:         uint16(s.cfg.SessionTimeout / time.Millisecond),
 		ReconnectWindowMS: uint32(s.cfg.ReconnectWindow / time.Millisecond),
+	})
+	s.runSession(conn, out, auth.Conn, control)
+}
+
+// handshake runs the pre-authentication exchange of SPEC-001: Hello first, then
+// PairRequest or ResumeRequest, with Ping, Pong and Close allowed in between.
+func (s *Server) handshake(conn net.Conn, out *outbound, ip netip.Addr) (session.AuthResult, <-chan protocol.CloseReason, bool) {
+	none := session.AuthResult{}
+	fail := func(reason protocol.CloseReason) (session.AuthResult, <-chan protocol.CloseReason, bool) {
+		out.close(protocol.Close{Reason: reason})
+		return none, nil, false
 	}
-	if err := w.Write(accepted); err != nil {
-		s.cfg.Session.Drop()
-		return
+	abandon := func(err error) (session.AuthResult, <-chan protocol.CloseReason, bool) {
+		if isProtocolError(err) {
+			return fail(protocol.CloseProtocolError)
+		}
+		return none, nil, false
 	}
-	_ = conn.SetDeadline(time.Time{})
-	s.runSession(conn, w, control)
+
+	first, err := protocol.ReadMessage(conn)
+	if err != nil {
+		return abandon(err)
+	}
+	if _, ok := first.(protocol.Close); ok {
+		return none, nil, false
+	}
+	hello, ok := first.(protocol.Hello)
+	if !ok || hello.Role != protocol.RoleClient {
+		return fail(protocol.CloseProtocolError)
+	}
+	out.send(protocol.Hello{Version: protocol.Version, Role: protocol.RoleHost, Codecs: s.cfg.Codecs})
+	if hello.Version != protocol.Version {
+		return fail(protocol.CloseVersionIncompatible)
+	}
+	if !hasCommonCodec(hello.Codecs, s.cfg.Codecs) {
+		return fail(protocol.CloseNoCommonCodec)
+	}
+
+	for {
+		msg, err := protocol.ReadMessage(conn)
+		if err != nil {
+			return abandon(err)
+		}
+		var (
+			auth    session.AuthResult
+			control <-chan protocol.CloseReason
+		)
+		switch m := msg.(type) {
+		case protocol.Ping:
+			out.send(protocol.Pong{EchoUS: m.SentUS, ResponderUS: s.cfg.Clock.MonotonicMicros()})
+			continue
+		case protocol.Pong:
+			continue
+		case protocol.Close:
+			return none, nil, false
+		case protocol.PairRequest:
+			auth, control = s.cfg.Session.Pair(m.PIN, ip)
+		case protocol.ResumeRequest:
+			auth, control = s.cfg.Session.Resume(m.Token, ip)
+		default:
+			return fail(protocol.CloseProtocolError)
+		}
+		if !auth.Accepted {
+			out.send(protocol.AuthRejected{Reason: auth.Reason, RetryAfterMS: auth.RetryAfterMS})
+			return none, nil, false
+		}
+		return auth, control, true
+	}
+}
+
+// isProtocolError tells a malformed frame apart from a lost link.
+func isProtocolError(err error) bool {
+	var protocolErr *protocol.Error
+	return errors.As(err, &protocolErr)
 }
 
 type readResult struct {
@@ -231,84 +309,129 @@ type readResult struct {
 	err error
 }
 
-func (s *Server) runSession(conn net.Conn, w *connWriter, control <-chan protocol.CloseReason) {
-	st, err := newInputState(s.cfg.Injector, s.cfg.DesktopSize)
+// claimInput waits for the previous connection to release its input and returns
+// the function this connection calls once it released its own.
+func (s *Server) claimInput() func() {
+	released := make(chan struct{})
+	s.mu.Lock()
+	previous := s.released
+	s.released = released
+	s.mu.Unlock()
+	if previous != nil {
+		timer := time.NewTimer(releaseWait)
+		defer timer.Stop()
+		select {
+		case <-previous:
+		case <-timer.C:
+		}
+	}
+	return sync.OnceFunc(func() { close(released) })
+}
+
+func (s *Server) runSession(conn net.Conn, out *outbound, id uint64, control <-chan protocol.CloseReason) {
+	release := s.claimInput()
+	defer release()
+
+	stream := &streamState{}
+	st, err := newInputState(s.cfg.Injector, stream, s.cfg.DesktopSize)
 	if err != nil {
-		_ = w.Write(protocol.Close{Reason: protocol.CloseProtocolError})
-		s.cfg.Session.EndProtocolError()
+		s.cfg.Session.EndProtocolError(id)
+		out.close(protocol.Close{Reason: protocol.CloseProtocolError})
 		return
+	}
+	if s.cfg.Capturer != nil {
+		// Relative moves start from where the pointer already is.
+		if cursor, err := s.cfg.Capturer.Cursor(); err == nil {
+			st.posX, st.posY = int(cursor.X), int(cursor.Y)
+		}
 	}
 
 	msgs := make(chan readResult)
 	done := make(chan struct{})
-	defer close(done)
-	go readLoop(conn, s.cfg.SessionTimeout, msgs, done)
-	go heartbeat(s.cfg.Clock, s.cfg.HeartbeatInterval, w, done)
-
 	vc := &videoController{}
+	var workers sync.WaitGroup
+	start := func(f func()) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			f()
+		}()
+	}
+	start(func() { readLoop(conn, s.cfg.SessionTimeout, msgs, done) })
+	start(func() { heartbeat(s.cfg.Clock, s.cfg.HeartbeatInterval, out, done) })
 	if s.cfg.Capturer != nil {
-		go s.runVideo(w, vc, done)
+		start(func() { s.runVideo(out, vc, stream, done) })
 	}
 
-	finish := func(closeMsg *protocol.Close, end func()) {
-		if closeMsg != nil {
-			_ = w.Write(*closeMsg)
-		}
-		_ = conn.Close()
+	// finish releases input and invalidates the session before touching the
+	// socket, which may be stuck (SPEC-006).
+	finish := func(last protocol.Message, end func(uint64)) {
 		st.releaseAll()
+		release()
 		if end != nil {
-			end()
+			end(id)
 		}
+		close(done)
+		out.close(last)
+		workers.Wait()
+	}
+	signalled := func(reason protocol.CloseReason) {
+		var end func(uint64)
+		// Shutdown and replacement leave nothing for this connection to end.
+		if reason == protocol.CloseEndedByHost {
+			end = s.cfg.Session.EndByHost
+		}
+		finish(protocol.Close{Reason: reason}, end)
 	}
 
 	for {
+		var r readResult
 		select {
 		case reason := <-control:
-			switch reason {
-			case protocol.CloseEndedByHost:
-				finish(&protocol.Close{Reason: protocol.CloseEndedByHost}, s.cfg.Session.EndByHost)
-			case protocol.CloseHostShutdown:
-				finish(&protocol.Close{Reason: protocol.CloseHostShutdown}, s.cfg.Session.EndShutdown)
-			case protocol.CloseReplaced:
-				finish(&protocol.Close{Reason: protocol.CloseReplaced}, nil)
-			default:
-				finish(&protocol.Close{Reason: protocol.CloseProtocolError}, s.cfg.Session.EndProtocolError)
+			signalled(reason)
+			return
+		case r = <-msgs:
+		}
+		// A revocation wins over input that arrived at the same time.
+		select {
+		case reason := <-control:
+			signalled(reason)
+			return
+		default:
+		}
+
+		if r.err != nil {
+			if isProtocolError(r.err) {
+				finish(protocol.Close{Reason: protocol.CloseProtocolError}, s.cfg.Session.EndProtocolError)
+			} else {
+				finish(nil, s.cfg.Session.Drop)
 			}
 			return
-
-		case r := <-msgs:
-			if r.err != nil {
-				finish(nil, s.cfg.Session.Drop)
-				return
+		}
+		// Any Close from the client invalidates the token (SPEC-001).
+		if c, ok := r.msg.(protocol.Close); ok {
+			if c.Reason == protocol.CloseEndedByClient {
+				finish(nil, s.cfg.Session.EndByClient)
+			} else {
+				finish(nil, s.cfg.Session.EndProtocolError)
 			}
-			if !s.handleMessage(st, vc, w, r.msg) {
-				finish(&protocol.Close{Reason: protocol.CloseProtocolError}, s.cfg.Session.EndProtocolError)
-				return
-			}
-			if c, ok := r.msg.(protocol.Close); ok {
-				_ = conn.Close()
-				st.releaseAll()
-				switch c.Reason {
-				case protocol.CloseEndedByClient:
-					s.cfg.Session.EndByClient()
-				default:
-					s.cfg.Session.Drop()
-				}
-				return
-			}
+			return
+		}
+		if !s.handleMessage(st, vc, out, r.msg) {
+			finish(protocol.Close{Reason: protocol.CloseProtocolError}, s.cfg.Session.EndProtocolError)
+			return
 		}
 	}
 }
 
 // handleMessage processes one authenticated-session message. It returns false
 // when the message is a protocol violation that must end the session.
-func (s *Server) handleMessage(st *inputState, vc *videoController, w *connWriter, msg protocol.Message) bool {
+func (s *Server) handleMessage(st *inputState, vc *videoController, out *outbound, msg protocol.Message) bool {
 	switch m := msg.(type) {
 	case protocol.Ping:
-		return w.Write(protocol.Pong{EchoUS: m.SentUS, ResponderUS: s.cfg.Clock.MonotonicMicros()}) == nil
-	case protocol.Pong:
+		out.send(protocol.Pong{EchoUS: m.SentUS, ResponderUS: s.cfg.Clock.MonotonicMicros()})
 		return true
-	case protocol.Close:
+	case protocol.Pong:
 		return true
 	case protocol.VideoPause:
 		vc.Pause()
@@ -321,10 +444,7 @@ func (s *Server) handleMessage(st *inputState, vc *videoController, w *connWrite
 		return true
 	case protocol.MouseMoveRelative, protocol.MouseMoveAbsolute, protocol.MouseButton,
 		protocol.MouseWheel, protocol.Key, protocol.Text, protocol.ReleaseAll:
-		if err := st.handle(msg, w, s.cfg.Clock.MonotonicMicros()); err != nil {
-			return false
-		}
-		return true
+		return st.handle(msg, out, s.cfg.Clock.MonotonicMicros()) == nil
 	default:
 		return false
 	}
@@ -345,43 +465,26 @@ func readLoop(conn net.Conn, timeout time.Duration, out chan<- readResult, done 
 	}
 }
 
-func heartbeat(c clock.Clock, interval time.Duration, w *connWriter, done <-chan struct{}) {
+// heartbeat sends Ping only after interval without any write (SPEC-001).
+func heartbeat(c clock.Clock, interval time.Duration, out *outbound, done <-chan struct{}) {
 	timer := c.NewTimer(interval)
 	defer timer.Stop()
 	for {
 		select {
 		case <-timer.C():
-			if err := w.Write(protocol.Ping{SentUS: c.MonotonicMicros()}); err != nil {
-				return
+			out.send(protocol.Ping{SentUS: c.MonotonicMicros()})
+		case <-out.wrote:
+			if !timer.Stop() {
+				select {
+				case <-timer.C():
+				default:
+				}
 			}
-			timer.Reset(interval)
 		case <-done:
 			return
 		}
+		timer.Reset(interval)
 	}
-}
-
-type connWriter struct {
-	mu   sync.Mutex
-	conn net.Conn
-}
-
-func (w *connWriter) Write(msg protocol.Message) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return protocol.WriteMessage(w.conn, msg)
-}
-
-func readHello(conn net.Conn) (protocol.Hello, error) {
-	msg, err := protocol.ReadMessage(conn)
-	if err != nil {
-		return protocol.Hello{}, err
-	}
-	hello, ok := msg.(protocol.Hello)
-	if !ok {
-		return protocol.Hello{}, fmt.Errorf("server: expected Hello, got %T", msg)
-	}
-	return hello, nil
 }
 
 func hasCommonCodec(client, host []protocol.Codec) bool {
@@ -400,165 +503,4 @@ func remoteIP(conn net.Conn) netip.Addr {
 		return addr.AddrPort().Addr().Unmap()
 	}
 	return netip.MustParseAddr("127.0.0.1")
-}
-
-// inputState validates the ordered input stream and translates it into
-// Injector calls (docs/specs/SPEC-004 and SPEC-005).
-type inputState struct {
-	injector input.Injector
-
-	desktopW, desktopH int
-
-	expectedSeq uint32
-	posX, posY  float64
-
-	configID  uint32
-	hasConfig bool
-
-	pressedKeys    map[uint16]bool
-	pressedButtons map[protocol.MouseButtonCode]bool
-}
-
-func newInputState(injector input.Injector, desktopSize func() (int, int, error)) (*inputState, error) {
-	w, h, err := desktopSize()
-	if err != nil {
-		return nil, err
-	}
-	if w <= 1 || h <= 1 {
-		return nil, fmt.Errorf("server: invalid desktop size %dx%d", w, h)
-	}
-	return &inputState{
-		injector:       injector,
-		desktopW:       w,
-		desktopH:       h,
-		expectedSeq:    1,
-		pressedKeys:    make(map[uint16]bool),
-		pressedButtons: make(map[protocol.MouseButtonCode]bool),
-	}, nil
-}
-
-func (st *inputState) handle(msg protocol.Message, w *connWriter, nowUS uint64) error {
-	im, ok := msg.(protocol.InputMessage)
-	if !ok {
-		return errors.New("server: not an input message")
-	}
-	if im.Sequence() != st.expectedSeq {
-		return fmt.Errorf("server: input seq %d, want %d", im.Sequence(), st.expectedSeq)
-	}
-	st.expectedSeq++
-
-	var reject protocol.InputRejectReason
-	switch m := msg.(type) {
-	case protocol.MouseMoveRelative:
-		if m.DX < -2048 || m.DX > 2048 || m.DY < -2048 || m.DY > 2048 {
-			reject = protocol.InputRejectOutOfRange
-		} else {
-			st.moveTo(st.posX+float64(m.DX), st.posY+float64(m.DY))
-			if err := st.injectAbsolute(); err != nil {
-				reject = protocol.InputRejectOutOfRange
-			}
-		}
-	case protocol.MouseMoveAbsolute:
-		if st.hasConfig && m.ConfigID != st.configID {
-			reject = protocol.InputRejectStaleConfig
-		} else if int(m.X) >= st.desktopW || int(m.Y) >= st.desktopH {
-			reject = protocol.InputRejectOutOfRange
-		} else {
-			st.moveTo(float64(m.X), float64(m.Y))
-			if err := st.injectAbsolute(); err != nil {
-				reject = protocol.InputRejectOutOfRange
-			}
-		}
-	case protocol.MouseButton:
-		if !m.Button.Valid() || !m.Pressed.Valid() {
-			reject = protocol.InputRejectOutOfRange
-		} else {
-			pressed := m.Pressed == protocol.StatePressed
-			if err := st.injector.MouseButton(m.Button, pressed); err != nil {
-				reject = protocol.InputRejectOutOfRange
-			} else if pressed {
-				st.pressedButtons[m.Button] = true
-			} else {
-				delete(st.pressedButtons, m.Button)
-			}
-		}
-	case protocol.MouseWheel:
-		if !m.Axis.Valid() {
-			reject = protocol.InputRejectOutOfRange
-		} else if err := st.injector.MouseWheel(m.Axis, m.Delta); err != nil {
-			reject = protocol.InputRejectOutOfRange
-		}
-	case protocol.Key:
-		spec, ok := input.LookupKey(m.Key)
-		if !ok || !m.Pressed.Valid() {
-			reject = protocol.InputRejectUnknownKey
-		} else {
-			pressed := m.Pressed == protocol.StatePressed
-			if err := st.injector.Key(spec.VK, spec.Extended, pressed); err != nil {
-				reject = protocol.InputRejectOutOfRange
-			} else if pressed {
-				st.pressedKeys[m.Key] = true
-			} else {
-				delete(st.pressedKeys, m.Key)
-			}
-		}
-	case protocol.Text:
-		reason, valid := protocol.ValidateTextContent(m.Text)
-		if !valid {
-			reject = reason
-		} else {
-			for _, unit := range utf16.Encode([]rune(m.Text)) {
-				if err := st.injector.Unicode(unit); err != nil {
-					reject = protocol.InputRejectInvalidText
-					break
-				}
-			}
-		}
-	case protocol.ReleaseAll:
-		st.releaseAll()
-	default:
-		return errors.New("server: unsupported input message")
-	}
-
-	if reject != 0 {
-		if err := w.Write(protocol.InputRejected{Seq: im.Sequence(), Reason: reject}); err != nil {
-			return err
-		}
-	}
-	return w.Write(protocol.InputAck{LastSeq: im.Sequence(), AppliedUS: nowUS})
-}
-
-func (st *inputState) moveTo(x, y float64) {
-	if x < 0 {
-		x = 0
-	}
-	if y < 0 {
-		y = 0
-	}
-	if x > float64(st.desktopW-1) {
-		x = float64(st.desktopW - 1)
-	}
-	if y > float64(st.desktopH-1) {
-		y = float64(st.desktopH - 1)
-	}
-	st.posX, st.posY = x, y
-}
-
-func (st *inputState) injectAbsolute() error {
-	normX := int32(st.posX * 65535 / float64(st.desktopW-1))
-	normY := int32(st.posY * 65535 / float64(st.desktopH-1))
-	return st.injector.MoveAbsolute(normX, normY)
-}
-
-func (st *inputState) releaseAll() {
-	for code := range st.pressedKeys {
-		if spec, ok := input.LookupKey(code); ok {
-			_ = st.injector.Key(spec.VK, spec.Extended, false)
-		}
-		delete(st.pressedKeys, code)
-	}
-	for button := range st.pressedButtons {
-		_ = st.injector.MouseButton(button, false)
-		delete(st.pressedButtons, button)
-	}
 }

@@ -1,84 +1,184 @@
 // Package console renders the host terminal interface approved in
-// docs/specs/SPEC-002 and SPEC-006, and reads the local commands R (revoke)
-// and Q (quit).
+// docs/specs/SPEC-002 and SPEC-006 and reads the local command R (revoke).
 package console
 
 import (
-	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"strings"
 	"sync"
 	"time"
 
+	"lazy-remote/host-windows/internal/clock"
 	"lazy-remote/host-windows/internal/session"
 )
 
-// Console implements session.Observer for the host terminal.
+// refresh redraws the screen so that countdowns stay current and an expired PIN
+// is replaced on screen (SPEC-002 AC-4).
+const refresh = time.Second
+
+// clearScreen needs virtual terminal processing on the Windows console.
+const clearScreen = "\x1b[H\x1b[2J"
+
+// Info is the fixed data shown beside the session state.
+type Info struct {
+	// Addresses are the "IP:port" pairs of the LAN, the main one first.
+	Addresses []string
+
+	// Fingerprint is the certificate fingerprint in groups of four characters.
+	Fingerprint string
+
+	// Video describes the stream of an active session, for example "JPEG 1920×1080".
+	Video func() string
+}
+
+// Console implements session.Observer for the host terminal. The observer
+// methods never write, so a stalled terminal cannot delay the session.
 type Console struct {
-	out io.Writer
-	mu  sync.Mutex
+	info  Info
+	dirty chan struct{}
+
+	mu     sync.Mutex
+	notice session.Notice
+
+	// outMu serializes writes; it is never taken by the observer methods.
+	outMu sync.Mutex
+	out   io.Writer
+	last  string
 }
 
 // New creates a Console writing to out.
-func New(out io.Writer) *Console {
-	return &Console{out: out}
+func New(out io.Writer, info Info) *Console {
+	return &Console{out: out, info: info, dirty: make(chan struct{}, 1)}
 }
 
-// OnStateChange renders the current session state on a single rewritten line.
+// OnStateChange asks for a redraw.
 func (c *Console) OnStateChange(s session.Snapshot) {
+	if s.State != session.Waiting {
+		c.setNotice(session.NoticeNone)
+	}
+	c.poke()
+}
+
+// OnNotice keeps an approved notice above the screen until the next session.
+func (c *Console) OnNotice(n session.Notice) {
+	c.setNotice(n)
+	c.poke()
+}
+
+func (c *Console) setNotice(n session.Notice) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.notice = n
+	c.mu.Unlock()
+}
+
+func (c *Console) poke() {
+	select {
+	case c.dirty <- struct{}{}:
+	default:
+	}
+}
+
+// Run draws the screen on every change and every second until ctx is done.
+func (c *Console) Run(ctx context.Context, clk clock.Clock, snapshot func() session.Snapshot) {
+	timer := clk.NewTimer(refresh)
+	defer timer.Stop()
+	for ctx.Err() == nil {
+		c.draw(snapshot())
+		select {
+		case <-ctx.Done():
+		case <-c.dirty:
+		case <-timer.C():
+			timer.Reset(refresh)
+		}
+	}
+}
+
+// Closing prints the shutdown message of SPEC-006.
+func (c *Console) Closing() {
+	c.outMu.Lock()
+	defer c.outMu.Unlock()
+	fmt.Fprintln(c.out, "\nEncerrando o Lazy Remote…")
+}
+
+func (c *Console) draw(s session.Snapshot) {
+	screen := c.render(s)
+	c.outMu.Lock()
+	defer c.outMu.Unlock()
+	if screen == c.last {
+		return
+	}
+	c.last = screen
+	_, _ = io.WriteString(c.out, clearScreen+screen)
+}
+
+func (c *Console) render(s session.Snapshot) string {
+	var b strings.Builder
+	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+
+	c.mu.Lock()
+	notice := c.notice
+	c.mu.Unlock()
+	switch notice {
+	case session.NoticeEndedByHost:
+		line("Sessão encerrada pelo computador.\n")
+	case session.NoticeEndedByClient:
+		line("Sessão encerrada pelo celular.\n")
+	}
+
 	switch s.State {
 	case session.Waiting:
-		if s.HasPIN {
-			remaining := s.PIN.Remaining.Round(time.Second)
-			if remaining < 0 {
-				remaining = 0
-			}
-			fmt.Fprintf(c.out, "\r\x1b[2KWaiting for client  PIN: %s  (expira em %s)\n", s.PIN.Digits, remaining)
+		line("Lazy Remote — aguardando conexão\n")
+		if len(c.info.Addresses) == 0 {
+			line("  Nenhuma rede local encontrada.")
 		} else {
-			fmt.Fprint(c.out, "\r\x1b[2KWaiting for client\n")
+			line("  Endereço:  %s", c.info.Addresses[0])
+			for _, other := range c.info.Addresses[1:] {
+				line("             (também: %s)", other)
+			}
 		}
+		line("")
+		if s.HasPIN && len(s.PIN.Digits) == 6 {
+			line("  PIN:       %s %s      válido por %s\n", s.PIN.Digits[:3], s.PIN.Digits[3:], minutes(s.PIN.Remaining))
+		}
+		line("  Certificado: %s (para conferência)\n", c.info.Fingerprint)
+		line("  Ctrl+C  sair")
 	case session.Active:
-		fmt.Fprintf(c.out, "\r\x1b[2KSession active with %s since %s\n", s.Peer, s.Since.Format("15:04:05"))
-	case session.AwaitingReconnect:
-		until := ""
-		if !s.ReconnectUntil.IsZero() {
-			until = " until " + s.ReconnectUntil.Format("15:04:05")
+		line("Lazy Remote — sessão ativa com %s\n", s.Peer)
+		video := ""
+		if c.info.Video != nil {
+			video = fmt.Sprintf(" Vídeo: %s.", c.info.Video())
 		}
-		fmt.Fprintf(c.out, "\r\x1b[2KWaiting for reconnect%s\n", until)
-	default:
-		fmt.Fprintf(c.out, "\r\x1b[2KState %s\n", s.State)
+		line("  Desde %s.%s\n", s.Since.Format("15:04"), video)
+		line("  R  encerrar a sessão agora")
+		line("  Ctrl+C  sair (encerra a sessão)")
+	case session.AwaitingReconnect:
+		line("Conexão com %s perdida. Aguardando reconexão por %s. R encerra agora.\n",
+			s.Peer, minutes(s.ReconnectRemaining))
+		line("  Ctrl+C  sair (encerra a sessão)")
 	}
+	return b.String()
 }
 
-// OnNotice renders an approved terminal notice.
-func (c *Console) OnNotice(n session.Notice) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	switch n {
-	case session.NoticeEndedByHost:
-		fmt.Fprint(c.out, "\r\x1b[2KSession ended by host.\n")
-	case session.NoticeEndedByClient:
-		fmt.Fprint(c.out, "\r\x1b[2KSession ended by client.\n")
-	}
+// minutes formats a countdown as m:ss.
+func minutes(d time.Duration) string {
+	seconds := int(max(d, 0) / time.Second)
+	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 }
 
-// ReadCommands reads lines from r: "R" revokes the session and "Q" quits.
-// Ctrl+C is handled by the process signal handler.
-func (c *Console) ReadCommands(r io.Reader, revoke, quit func()) {
-	scanner := bufio.NewScanner(r)
-	for scanner.Scan() {
-		switch strings.ToUpper(strings.TrimSpace(scanner.Text())) {
-		case "R":
-			if revoke != nil {
+// ReadCommands calls revoke for every R read from r, with or without Enter,
+// depending on the terminal mode. Ctrl+C is handled by the signal handler.
+func (c *Console) ReadCommands(r io.Reader, revoke func()) {
+	buf := make([]byte, 64)
+	for {
+		n, err := r.Read(buf)
+		for _, key := range buf[:n] {
+			if key == 'r' || key == 'R' {
 				revoke()
 			}
-		case "Q":
-			if quit != nil {
-				quit()
-			}
+		}
+		if err != nil {
 			return
 		}
 	}

@@ -11,12 +11,18 @@ host-windows/
   internal/
     protocol/                 Enquadramento binário, mensagens, filtro LAN e escritor prioritário
     clock/                    Porta de relógio monotônico e temporizadores
+    pairing/                  PIN, bloqueio por IP e token
+    session/                  Estados da sessão, revogação e encerramento
+    server/                   TLS, handshake, sessão autenticada, fila de envio e vídeo
+    console/                  Interface de terminal
+    security/                 Certificado do host
     video/                    Portas Capturer e Encoder e geometria de quadro
     input/                    Porta Injector e tabela fechada de teclas do protocolo
     fakes/                    Implementações simuladas das portas para testes
     adapters/
       gdi/                    Adaptador de captura GDI (//go:build windows)
       sendinput/              Adaptador real SendInput (//go:build windows; nunca importado em testes)
+      winconsole/             Modo do console e DPI awareness (//go:build windows)
 ```
 
 Pacotes do núcleo (`internal/protocol`, `clock`, `video`, `input`) não usam build tags nem importam adaptadores ou
@@ -31,6 +37,9 @@ gofmt -w .
 
 # Lint
 go vet ./...
+
+# Dependências de teste (sem adaptadores nem rede real); também roda em scripts/verify.sh
+sh ../scripts/check-test-deps.sh
 
 # Testes (sem rede real nem entrada real)
 CGO_ENABLED=0 go test ./...
