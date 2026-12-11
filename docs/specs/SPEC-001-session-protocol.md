@@ -367,7 +367,8 @@ Valores propostos ([ADR-0001](../architecture/adr/ADR-0001-transport-and-session
   vários eventos `Text`, preservando a ordem e sem dividir um caractere UTF-8 ([SPEC-005](SPEC-005-virtual-keyboard.md)).
 - `MouseMoveAbsolute` com `config_id` anterior, enviado logo depois de uma troca de `StreamConfig`: rejeitado com
   `stale_config`; o cliente passa a usar a nova configuração.
-- `Ping` e `Pong` antes da autenticação são permitidos e contam como sinal de vida.
+- `Hello` é a primeira mensagem de cada lado; antes dele nada é aceito. Depois do `Hello` e antes da
+  autenticação, `Ping` e `Pong` são permitidos e contam como sinal de vida.
 - `Close` recebido durante o handshake TLS ou antes do `Hello`: a conexão é fechada sem efeito.
 - Dois `Close` cruzados (os dois lados encerram ao mesmo tempo): cada lado fecha o seu socket; nenhum erro é exibido
   além do motivo do primeiro `Close` recebido ou enviado.

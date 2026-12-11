@@ -68,7 +68,9 @@ Em modo automático, delegado pelo mantenedor em 2026-12-09.
 - T5 concluída como código-fonte (commits `43f9935` e `ee240be`), sem build por falta de SDK/Gradle. O ciclo de vida
   do app (`onStop`/`onDestroy`) continua pendente (SPEC-006).
 - T7: a revisão final de 2026-12-10 reprovou o trabalho (3 bloqueios e achados "deve corrigir"). Os achados do host
-  foram corrigidos (T7-corr1). Faltam os achados do Android e a nova revisão independente.
+  foram corrigidos em `d308fce` (T7-corr1) e os do Android em `2d1268a` (T7-corr2). A 2ª revisão de 2026-12-10
+  aprovou com ressalvas: nenhum bloqueio; restam pendências documentadas (QR Code no terminal, IPv6 /64, DXGI,
+  ciclo de vida e compilação do Android) que o mantenedor precisa aceitar para fechar a T7.
 
 ## Pendências do host
 

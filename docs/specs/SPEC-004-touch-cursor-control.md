@@ -132,6 +132,9 @@ O toque aponta diretamente para a coordenada correspondente na tela remota exibi
      - Converte para coordenada normalizada `0–65535` sobre o monitor principal (origem `(0, 0)` no MVP, DPI-aware v2):
        `norm_x = round((dx_px + 0.5) * 65535 / desktop_w)` e `norm_y = round((dy_px + 0.5) * 65535 / desktop_h)`. Em
        1920×1080, o erro de quantização é inferior a 0,02 px.
+     - No host Windows com mais de um monitor, a coordenada normalizada sobre o monitor principal é convertida para
+       a área de trabalho virtual antes de `SendInput` com `MOUSEEVENTF_VIRTUALDESK`; com um monitor só, a conversão
+       é a identidade (decisão registrada em 2026-12-10).
    - Para `MouseMoveRelative(dx, dy)`:
      - Valida `|dx| ≤ 2048` e `|dy| ≤ 2048` (senão `InputRejected(out_of_range)`).
      - Soma `(dx, dy)` à posição atual conhecida do cursor no desktop capturado, limita a `[0, desktop_w - 1]` e
