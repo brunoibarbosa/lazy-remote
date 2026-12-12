@@ -3,8 +3,8 @@ id: PLAN-001
 title: MVP do Lazy Remote
 status: Approved
 created: 2026-12-09
-updated: 2026-12-09
-related: [SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007]
+updated: 2026-12-11
+related: [SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008]
 ---
 
 # PLAN-001 — MVP do Lazy Remote
@@ -83,3 +83,29 @@ Em modo automático, delegado pelo mantenedor em 2026-12-09.
 - Captura DXGI e recriação da captura a cada 1 s (SPEC-003): sem implementação; exigem pesquisa e gate.
 - `truncated_payload`: o host trata como erro de protocolo e o cliente Android, como queda; decisão do mantenedor
   registrada nas pendências da SPEC-001.
+
+## Próxima entrega — captura multitelas e zoom do vídeo
+
+Proposta a partir do pedido do mantenedor de 2026-12-11. **Não pode começar antes** da aprovação do
+[ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) e da atualização das SPECs.
+
+- [ ] **T8** — Protocolo: versão 2 da SPEC-001 com `MonitorList` e `MonitorSelect`, vetores de teste e negociação de
+  versão (cliente novo com host antigo e vice-versa). Conclusão: vetores compartilhados cobrem a extensão e
+  `go test ./...` passa.
+- [ ] **T9** — Host: enumeração de monitores e geometria do desktop virtual atrás de porta, `Capturer` por região
+  (GDI com origem negativa e, quando aprovado, DXGI por saída com composição), dimensionamento do composto e do
+  monitor individual, conversão de cursor e de entrada sobre o desktop virtual com `MOUSEEVENTF_VIRTUALDESK`,
+  tratamento de conexão/desconexão de monitor. Conclusão: testes com fontes de exibição e `Injector` simulados; `go
+  vet ./...` limpo.
+- [ ] **T10** — Android: seletor de telas, modos composto e monitor individual, transformação de zoom/pan
+  compartilhada pelos dois modos de controle, cursor transformado, pinça e desambiguação no Trackpad, soltura de botão
+  na troca de tela. Conclusão: testes JVM em `:client-core`.
+- [ ] **T11** — Design da mudança visual (seletor de telas, selo da fonte, estado "Trocando de tela", aviso de
+  composto e botão "100%" nos dois modos), aprovação do mantenedor e conferência da implementação contra o design.
+  Conclusão: design aprovado com data registrado nas SPEC-003 e SPEC-004.
+- [ ] **T12** — Validação no ambiente do mantenedor (`VAL`, pelo gate): captura multitelas, travessia de cursor,
+  precisão de 5 px no modo individual e fps/latência nos dois modos. Conclusão: resultados registrados nas SPECs.
+
+Riscos específicos: custo de JPEG no composto e de DXGI por saída; monitores com DPI ou alturas diferentes; protocolo
+v2 quebrar compatibilidade com o cliente já empacotado. Mitigação: um fluxo só, sem ampliação no composto, negociação
+de versão e medição antes de fixar limites.

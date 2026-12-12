@@ -11,8 +11,10 @@ dispositivo Android na mesma rede local (LAN), sem infraestrutura externa. O pro
 
 As decisões estruturais do MVP estão aceitas nos ADRs 0001 a 0007 (aprovadas pelo mantenedor em 2026-12-09, commits
 `c0ce243` e `6a5f6b4`). O [ADR-0007](adr/ADR-0007-client-session-states.md) (`Accepted`) registra a revisão da
-decisão 4 de `ADR-0006` sobre os estados da sessão no cliente Android. Esta visão descreve a arquitetura em vigor
-para o MVP.
+decisão 4 de `ADR-0006` sobre os estados da sessão no cliente Android. O
+[ADR-0008](adr/ADR-0008-multi-monitor-capture.md) (`Proposed`) propõe a captura de todos os monitores, os modos
+composto e monitor individual e o zoom do vídeo por pinça; enquanto não for aceito, a arquitetura em vigor continua
+a do ADR-0002 (um monitor). Esta visão descreve a arquitetura em vigor para o MVP e marca o que depende da aprovação.
 
 ## Componentes
 
@@ -24,7 +26,7 @@ para o MVP.
 | `android-app/` (Kotlin + Jetpack Compose) | Conexão e pareamento, decodificação e exibição do vídeo, gestos, teclado virtual, reconexão | Android SDK (`MediaCodec`, `SurfaceView`, câmera) |
 | ↳ `:protocol` e `:client-core` (Kotlin/JVM) | Mensagens do protocolo; sessão, reconexão, gestos e conversão de coordenadas | Nada do Android ([ADR-0006](adr/ADR-0006-android-client-architecture.md)) |
 | ↳ `:app` (Android) | Interface Compose e adaptadores Android (socket TLS, decodificador, câmera, armazenamento) | `:protocol`, `:client-core`, Android SDK |
-| Especificações e contrato de protocolo ([SPEC-001](../specs/SPEC-001-session-protocol.md) a [SPEC-006](../specs/SPEC-006-session-termination.md), aprovadas) | Formato exato dos quadros e mensagens de controle, vídeo, entrada e tempo, e comportamento funcional do MVP | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0003](adr/ADR-0003-input-event-protocol.md) |
+| Especificações e contrato de protocolo ([SPEC-001](../specs/SPEC-001-session-protocol.md) a [SPEC-006](../specs/SPEC-006-session-termination.md); estado em cada documento) | Formato exato dos quadros e mensagens de controle, vídeo, entrada e tempo, e comportamento funcional do MVP | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0003](adr/ADR-0003-input-event-protocol.md) |
 
 ## Fronteiras e contratos
 
@@ -35,8 +37,10 @@ para o MVP.
 - **Pareamento:** PIN de 6 dígitos de uso único e validade de 10 min, bloqueio de 5 min por IP após 5 falhas, token
   de sessão em memória para reconexão, certificado do host fixado no cliente após o primeiro pareamento, uma sessão
   ativa por vez. ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md))
-- **Vídeo:** `Capturer` (DXGI Desktop Duplication, alternativa GDI) → `Encoder` (H.264 via `ffmpeg` quando
-  disponível, alternativa JPEG em Go puro), codec negociado no handshake. ([ADR-0002](adr/ADR-0002-video-pipeline.md))
+- **Vídeo:** `Capturer` (DXGI Desktop Duplication por saída, alternativa GDI) → `Encoder` (H.264 via `ffmpeg`
+  quando disponível, alternativa JPEG em Go puro), codec negociado no handshake. A região capturada é uma fonte
+  selecionável: o desktop virtual inteiro (composto) ou um monitor
+  ([ADR-0008](adr/ADR-0008-multi-monitor-capture.md), proposto). ([ADR-0002](adr/ADR-0002-video-pipeline.md))
 - **Entrada:** eventos de baixo nível com sequência e confirmação; gestos interpretados no cliente; `Injector` como
   única saída para `SendInput`. ([ADR-0003](adr/ADR-0003-input-event-protocol.md))
 - **Isolamento de testes:** só o executável do host importa o adaptador real de `SendInput`; uma verificação em
@@ -47,10 +51,13 @@ para o MVP.
 
 1. **Conexão e pareamento:** o host exibe `IP:porta` (texto e QR Code) e o PIN. O cliente abre TCP + TLS, troca
    versão e capacidades, envia o PIN pelo canal cifrado e recebe o token de sessão.
-2. **Vídeo:** o host captura o monitor principal na resolução nativa (até 1920×1080; acima disso, reduzida com a
-   mesma proporção), descarta quadros antes de codificar quando o anterior ainda não foi enviado, codifica e envia com
-   carimbo de captura. O cliente decodifica com `MediaCodec` (ou decodifica o JPEG) e apresenta sempre o quadro mais
-   recente no `SurfaceView`; a posição do cursor chega em mensagem própria e é desenhada pelo cliente.
+2. **Vídeo:** o host captura uma região do desktop virtual em pixels físicos — o desktop virtual inteiro (modo
+   composto) ou um monitor (modo individual) —, sem ampliação e até 1920×1080 por fluxo, descarta quadros antes de
+   codificar quando o anterior ainda não foi enviado, codifica e envia com carimbo de captura. O cliente decodifica
+   com `MediaCodec` (ou o JPEG) e apresenta sempre o quadro mais recente no `SurfaceView`, ajustado à área; a pinça
+   amplia localmente a visualização sem alterar o fluxo. A posição do cursor chega em mensagem própria, no desktop
+   virtual, e é desenhada pelo cliente na posição transformada pelo zoom. Com a arquitetura em vigor até a aprovação
+   do [ADR-0008](adr/ADR-0008-multi-monitor-capture.md), a captura continua restrita ao monitor principal.
 3. **Entrada:** o cliente converte gestos e teclado em eventos de movimento, botão, rolagem, tecla e texto, com
    número de sequência. O host valida, aplica em ordem por um único executor e confirma cumulativamente.
 4. **Queda e reconexão:** sem tráfego por 3 s, a conexão é considerada caída; o host solta teclas e botões presos; o
@@ -70,6 +77,7 @@ para o MVP.
 | [ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md) | Host em um processo, núcleo portável com portas, adaptadores Windows isolados por build tag, injeção real só no executável | Accepted |
 | [ADR-0006](adr/ADR-0006-android-client-architecture.md) | Módulos `:protocol`, `:client-core` (JVM) e `:app` (Android), `SurfaceView`, máquina de estados da sessão e reconexão limitada | Accepted |
 | [ADR-0007](adr/ADR-0007-client-session-states.md) | Revisão dos estados da sessão no cliente Android (`Idle` → `Pairing` → `Connecting` → `Active`/`Ended`, substituindo a decisão 4 de `ADR-0006`) | Accepted |
+| [ADR-0008](adr/ADR-0008-multi-monitor-capture.md) | Captura de todos os monitores como região do desktop virtual selecionável (composto ou monitor individual), cursor e entrada sobre o desktop virtual e pinça como zoom do vídeo nos dois modos | Proposed |
 
 ## Pendências de confirmação
 
@@ -87,6 +95,8 @@ Os que envolvem entrada real ou execução no ambiente do mantenedor passam pelo
 | Legibilidade de texto de 12 pt a 100% de zoom com H.264 e JPEG; qualidade e bitrate a fixar na SPEC | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
 | TLS 1.3 nativo no Android só a partir da API 29 (documentado); `minSdk` não fixado — elevar para 29 ou avaliar Conscrypt | [ADR-0004](adr/ADR-0004-pairing-and-session-security.md), [ADR-0006](adr/ADR-0006-android-client-architecture.md) |
 | Latência do `MediaCodec`, zoom e deslocamento do `SurfaceView`, captura de texto do IME no aparelho do mantenedor | [ADR-0006](adr/ADR-0006-android-client-architecture.md) |
+| Duplicação DXGI por saída e composição sem CGO; `BitBlt` do desktop virtual com origem negativa; DPI por monitor; `GetCursorPos` e `SendInput` com `MOUSEEVENTF_VIRTUALDESK` em multitelas; custo de JPEG no composto | [ADR-0008](adr/ADR-0008-multi-monitor-capture.md) |
+| Comportamento de monitores desligados, desconectados e em suspensão, e de mudança de escala durante a sessão | [ADR-0008](adr/ADR-0008-multi-monitor-capture.md) |
 
 Pendências de especificação (`SPEC`):
 
@@ -97,7 +107,9 @@ Pendências de especificação (`SPEC`):
   ([ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0004](adr/ADR-0004-pairing-and-session-security.md),
   [ADR-0006](adr/ADR-0006-android-client-architecture.md));
 - ciclo de vida do PIN após expiração ou primeiro uso, e comportamento da fixação do certificado quando o IP do host
-  muda ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md)).
+  muda ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md));
+- versão 2 do protocolo com `MonitorList` e `MonitorSelect`, necessária para selecionar a fonte de captura
+  ([ADR-0008](adr/ADR-0008-multi-monitor-capture.md)).
 
 Decisões confirmadas pelo mantenedor na aprovação dos ADRs (2026-12-09, commit `c0ce243`): modelo TOFU (risco aceito
 de interposição ativa no primeiro pareamento) e restrição de uma sessão ativa por vez
