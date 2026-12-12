@@ -45,7 +45,12 @@ type Config struct {
 	// Codecs lists the video codecs the host can use right now.
 	Codecs []protocol.Codec
 
-	// DesktopSize reports the captured desktop dimensions for coordinate mapping.
+	// Displays enumerates the monitors and the virtual desktop. When nil, a single
+	// monitor of DesktopSize at the origin is assumed.
+	Displays video.DisplaySource
+
+	// DesktopSize is the size of that single monitor when Displays is nil;
+	// defaults to 1920x1080.
 	DesktopSize func() (int, int, error)
 
 	// Capturer and Encoder enable the video pipeline when both are set.
@@ -115,6 +120,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.DesktopSize == nil {
 		cfg.DesktopSize = func() (int, int, error) { return 1920, 1080, nil }
+	}
+	if cfg.Displays == nil {
+		cfg.Displays = singleMonitor{size: cfg.DesktopSize}
 	}
 	if cfg.HandshakeTimeout <= 0 {
 		cfg.HandshakeTimeout = protocol.DefaultHandshakeTimeout
@@ -333,17 +341,23 @@ func (s *Server) runSession(conn net.Conn, out *outbound, id uint64, control <-c
 	defer release()
 
 	stream := &streamState{}
-	st, err := newInputState(s.cfg.Injector, stream, s.cfg.DesktopSize)
+	var cursor func() (video.CursorState, error)
+	if s.cfg.Capturer != nil {
+		cursor = s.cfg.Capturer.Cursor
+	}
+	layout, err := s.readLayout()
+	var st *inputState
+	if err == nil {
+		st, err = newInputState(s.cfg.Injector, stream, layout.Virtual, cursor)
+	}
 	if err != nil {
 		s.cfg.Session.EndProtocolError(id)
 		out.close(protocol.Close{Reason: protocol.CloseProtocolError})
 		return
 	}
-	if s.cfg.Capturer != nil {
+	if cursor != nil {
 		// Relative moves start from where the pointer already is.
-		if cursor, err := s.cfg.Capturer.Cursor(); err == nil {
-			st.posX, st.posY = int(cursor.X), int(cursor.Y)
-		}
+		st.pointer()
 	}
 
 	msgs := make(chan readResult)
@@ -442,6 +456,10 @@ func (s *Server) handleMessage(st *inputState, vc *videoController, out *outboun
 	case protocol.KeyframeRequest:
 		vc.RequestKeyframe()
 		return true
+	case protocol.MonitorSelect:
+		// Not an input event: no seq, no InputAck (SPEC-001). The capture loop validates it.
+		vc.Select(m.Source)
+		return true
 	case protocol.MouseMoveRelative, protocol.MouseMoveAbsolute, protocol.MouseButton,
 		protocol.MouseWheel, protocol.Key, protocol.Text, protocol.ReleaseAll:
 		return st.handle(msg, out, s.cfg.Clock.MonotonicMicros()) == nil
@@ -503,4 +521,25 @@ func remoteIP(conn net.Conn) netip.Addr {
 		return addr.AddrPort().Addr().Unmap()
 	}
 	return netip.MustParseAddr("127.0.0.1")
+}
+
+// singleMonitor is the layout used when no DisplaySource is configured: one
+// monitor of the configured size at the origin.
+type singleMonitor struct {
+	size func() (int, int, error)
+}
+
+func (d singleMonitor) Layout() (video.Layout, error) {
+	w, h := 1920, 1080
+	if d.size != nil {
+		var err error
+		if w, h, err = d.size(); err != nil {
+			return video.Layout{}, err
+		}
+	}
+	bounds := video.Rect{W: w, H: h}
+	return video.Layout{
+		Virtual:  bounds,
+		Monitors: []video.Monitor{{Index: 1, Bounds: bounds, ScalePercent: 100, Primary: true}},
+	}, nil
 }

@@ -525,17 +525,21 @@ func newVideoHost(t *testing.T, desktopW, desktopH, frameW, frameH int) (host, *
 	h := newHost(t)
 	enc := &countingEncoder{FakeEncoder: fakes.FakeEncoder{CodecID: protocol.CodecJPEG}}
 	h.srv.cfg.Capturer = &fakes.FakeCapturer{
-		Width: desktopW, Height: desktopH,
 		Frame: video.RawFrame{Width: frameW, Height: frameH, Stride: frameW * 4, Pixels: make([]byte, frameW*frameH*4)},
 	}
 	h.srv.cfg.Encoder = enc
-	h.srv.cfg.DesktopSize = h.srv.cfg.Capturer.DesktopSize
+	h.srv.cfg.Displays = fakes.NewFakeDisplays(singleLayout(desktopW, desktopH))
 	return h, enc
 }
 
+// streamConfig reads the MonitorList that precedes the StreamConfig (SPEC-001) and
+// returns the StreamConfig.
 func (p *peer) streamConfig() protocol.StreamConfig {
 	p.t.Helper()
 	msg := p.read()
+	if _, ok := msg.(protocol.MonitorList); ok {
+		msg = p.read()
+	}
 	config, ok := msg.(protocol.StreamConfig)
 	if !ok {
 		p.t.Fatalf("expected StreamConfig, got %#v", msg)
@@ -571,13 +575,15 @@ func TestAbsoluteMoveUsesFrameCoordinates(t *testing.T) {
 	}
 }
 
-// SPEC-003: a resolution change announces a new StreamConfig.
+// SPEC-003: a resolution change announces a new MonitorList and StreamConfig.
 func TestGeometryChangeSendsNewStreamConfig(t *testing.T) {
 	h, _ := newVideoHost(t, 1920, 1080, 1280, 720)
+	displays := h.srv.cfg.Displays.(*fakes.FakeDisplays)
 	p := connect(t, h.srv)
 	p.authenticate(h.pin)
 	first := p.streamConfig()
 
+	displays.SetLayout(singleLayout(1280, 720))
 	clk := h.srv.cfg.Clock.(*fakes.FakeClock)
 	time.Sleep(20 * time.Millisecond) // let the capture loop register its timer
 	clk.Advance(time.Second / 30)
@@ -601,5 +607,14 @@ func TestPendingVideoSkipsEncoding(t *testing.T) {
 	}
 	if got := enc.calls.Load(); got < 1 || got > 2 {
 		t.Fatalf("encoded %d frames, want one in flight and at most one pending", got)
+	}
+}
+
+// singleLayout is one primary monitor of w x h at the origin.
+func singleLayout(w, h int) video.Layout {
+	bounds := video.Rect{W: w, H: h}
+	return video.Layout{
+		Virtual:  bounds,
+		Monitors: []video.Monitor{{Index: 1, Bounds: bounds, ScalePercent: 100, Primary: true}},
 	}
 }

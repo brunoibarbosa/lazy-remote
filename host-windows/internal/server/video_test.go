@@ -23,8 +23,6 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 		t.Fatalf("session.New: %v", err)
 	}
 	capturer := &fakes.FakeCapturer{
-		Width:  1920,
-		Height: 1080,
 		Frame: video.RawFrame{
 			Width: 1920, Height: 1080, Stride: 1920 * 4,
 			Pixels: make([]byte, 1920*4*1080), CaptureUS: 42, Changed: true,
@@ -55,6 +53,9 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	defer close(done)
 	go srv.runVideo(out, vc, &streamState{}, done)
 
+	if _, ok := readMsg(t, clientConn).(protocol.MonitorList); !ok {
+		t.Fatal("expected MonitorList before StreamConfig")
+	}
 	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
 		t.Fatal("expected StreamConfig")
 	}
@@ -120,7 +121,6 @@ func TestRunVideoSendsCursorChangesWhilePaused(t *testing.T) {
 		t.Fatalf("session.New: %v", err)
 	}
 	capturer := &fakes.FakeCapturer{
-		Width: 1920, Height: 1080,
 		Frame: video.RawFrame{
 			Width: 1920, Height: 1080, Stride: 1920 * 4,
 			Pixels: make([]byte, 1920*4*1080), CaptureUS: 1, Changed: true,
@@ -146,6 +146,9 @@ func TestRunVideoSendsCursorChangesWhilePaused(t *testing.T) {
 	defer close(done)
 	go srv.runVideo(out, vc, &streamState{}, done)
 
+	if _, ok := readMsg(t, clientConn).(protocol.MonitorList); !ok {
+		t.Fatal("expected MonitorList before StreamConfig")
+	}
 	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
 		t.Fatal("expected StreamConfig")
 	}

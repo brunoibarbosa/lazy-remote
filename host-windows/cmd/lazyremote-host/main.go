@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"lazy-remote/host-windows/internal/adapters/display"
 	"lazy-remote/host-windows/internal/adapters/gdi"
 	"lazy-remote/host-windows/internal/adapters/sendinput"
 	"lazy-remote/host-windows/internal/adapters/winconsole"
@@ -61,7 +62,8 @@ func run() int {
 
 	capturer := gdi.New()
 	defer capturer.Close()
-	if _, _, err := capturer.DesktopSize(); err != nil {
+	displays := display.New()
+	if _, err := displays.Layout(); err != nil {
 		fmt.Fprintf(os.Stderr, "Não foi possível ler o tamanho da tela: %v\n", err)
 		return 1
 	}
@@ -84,12 +86,16 @@ func run() int {
 		Addresses:   lanAddresses(uint16(*port)),
 		Fingerprint: security.Fingerprint(cert),
 		Video: func() string {
-			w, h, err := capturer.DesktopSize()
-			if err == nil {
-				w, h, err = video.ComputeFrameSize(w, h)
-			}
+			layout, err := displays.Layout()
 			if err != nil {
 				return "JPEG"
+			}
+			w, h, err := video.ComputeFrameSize(layout.Virtual.W, layout.Virtual.H)
+			if err != nil {
+				return "JPEG"
+			}
+			if len(layout.Monitors) > 1 {
+				return fmt.Sprintf("JPEG %d×%d (%d telas)", w, h, len(layout.Monitors))
 			}
 			return fmt.Sprintf("JPEG %d×%d", w, h)
 		},
@@ -101,15 +107,15 @@ func run() int {
 	}
 
 	srv, err := server.New(server.Config{
-		Listener:    listener,
-		TLSConfig:   &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13},
-		Pairing:     pairingManager,
-		Session:     sessionManager,
-		Injector:    sendinput.New(),
-		Clock:       realClock,
-		DesktopSize: capturer.DesktopSize,
-		Capturer:    capturer,
-		Encoder:     video.NewJPEGEncoder(),
+		Listener:  listener,
+		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13},
+		Pairing:   pairingManager,
+		Session:   sessionManager,
+		Injector:  sendinput.New(),
+		Clock:     realClock,
+		Displays:  displays,
+		Capturer:  capturer,
+		Encoder:   video.NewJPEGEncoder(),
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Não foi possível iniciar o servidor: %v\n", err)

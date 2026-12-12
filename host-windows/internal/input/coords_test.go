@@ -55,3 +55,36 @@ func TestVirtualDeskNormalize(t *testing.T) {
 		}
 	}
 }
+
+// SPEC-003 AC-20 and SPEC-004: frame pixel -> virtual desktop pixel -> normalized value,
+// exact to well under 1 px for the composite and for each monitor, with a negative origin.
+func TestFrameToNormalizedVirtualDesktop(t *testing.T) {
+	// Virtual desktop of two 1920x1080 monitors, the second one to the left of the primary.
+	const vx, vy, vw, vh = -1920, 0, 3840, 1080
+	regions := []struct {
+		name           string
+		x, y, w, h     int
+		frameW, frameH int
+	}{
+		{"composite", vx, vy, vw, vh, 1920, 540},
+		{"primary", 0, 0, 1920, 1080, 1920, 1080},
+		{"left monitor", -1920, 0, 1920, 1080, 1920, 1080},
+	}
+	for _, r := range regions {
+		for _, f := range [][2]int{{0, 0}, {r.frameW / 2, r.frameH / 2}, {r.frameW - 1, r.frameH - 1}} {
+			px := input.FrameToVirtual(f[0], r.frameW, r.x, r.w)
+			py := input.FrameToVirtual(f[1], r.frameH, r.y, r.h)
+			if px < r.x || px >= r.x+r.w || py < r.y || py >= r.y+r.h {
+				t.Fatalf("%s %v: (%d, %d) outside the region", r.name, f, px, py)
+			}
+			nx := input.VirtualDeskNormalize(px, vx, vw)
+			ny := input.VirtualDeskNormalize(py, vy, vh)
+			// SendInput maps the normalized value back to floor(norm * size / 65536).
+			backX := vx + int(int64(nx)*vw/65536)
+			backY := vy + int(int64(ny)*vh/65536)
+			if backX != px || backY != py {
+				t.Errorf("%s %v: injected (%d, %d), want (%d, %d)", r.name, f, backX, backY, px, py)
+			}
+		}
+	}
+}

@@ -9,8 +9,10 @@ import "lazy-remote/host-windows/internal/protocol"
 // Only the executable binary may wire the real Windows SendInput implementation;
 // automated tests must use simulated implementations.
 type Injector interface {
-	// MoveAbsolute moves the pointer to a pixel of the primary monitor (desktop
-	// pixels, origin at the top-left corner of the monitor).
+	// MoveAbsolute moves the pointer to a pixel of the virtual desktop (physical
+	// pixels, the origin is the top-left corner of the primary monitor and may be
+	// negative on other monitors). The adapter normalizes it over the whole virtual
+	// desktop with MOUSEEVENTF_VIRTUALDESK (docs/specs/SPEC-004).
 	MoveAbsolute(x, y int) error
 	MouseButton(button protocol.MouseButtonCode, pressed bool) error
 	MouseWheel(axis protocol.WheelAxis, delta int16) error

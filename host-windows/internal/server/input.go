@@ -8,13 +8,21 @@ import (
 
 	"lazy-remote/host-windows/internal/input"
 	"lazy-remote/host-windows/internal/protocol"
+	"lazy-remote/host-windows/internal/video"
 )
 
 // geometry is the StreamConfig currently announced to the client.
 type geometry struct {
-	configID           uint32
-	frameW, frameH     int
-	desktopW, desktopH int
+	configID       uint32
+	frameW, frameH int
+	// region is the captured rectangle of the virtual desktop (the whole virtual
+	// desktop for the composite, one monitor otherwise); the StreamConfig carries
+	// its size as desktop_w x desktop_h.
+	region video.Rect
+	// virtual is the whole virtual desktop at announcement time.
+	virtual video.Rect
+	// source is the capture source: protocol.SourceComposite or a monitor index.
+	source uint8
 }
 
 // streamState shares the current geometry between the video pipeline and the
@@ -43,28 +51,35 @@ type inputState struct {
 	injector input.Injector
 	stream   *streamState
 
-	desktopW, desktopH int
+	// cursor reads the real pointer position, in virtual-desktop pixels; nil when the
+	// host has no capturer.
+	cursor func() (video.CursorState, error)
+	// virtual is the virtual desktop that relative moves are clamped to. It follows the
+	// announced geometry once there is one.
+	virtual video.Rect
 
 	expectedSeq uint32
-	posX, posY  int
+	// posX, posY is the last position injected or read, in virtual-desktop pixels.
+	posX, posY int
 
 	pressedKeys    map[uint16]bool
 	pressedButtons map[protocol.MouseButtonCode]bool
 }
 
-func newInputState(injector input.Injector, stream *streamState, desktopSize func() (int, int, error)) (*inputState, error) {
-	w, h, err := desktopSize()
-	if err != nil {
-		return nil, err
-	}
-	if w <= 1 || h <= 1 {
-		return nil, fmt.Errorf("server: invalid desktop size %dx%d", w, h)
+func newInputState(
+	injector input.Injector,
+	stream *streamState,
+	virtual video.Rect,
+	cursor func() (video.CursorState, error),
+) (*inputState, error) {
+	if virtual.W <= 1 || virtual.H <= 1 {
+		return nil, fmt.Errorf("server: invalid desktop size %dx%d", virtual.W, virtual.H)
 	}
 	return &inputState{
 		injector:       injector,
 		stream:         stream,
-		desktopW:       w,
-		desktopH:       h,
+		cursor:         cursor,
+		virtual:        virtual,
 		expectedSeq:    1,
 		pressedKeys:    make(map[uint16]bool),
 		pressedButtons: make(map[protocol.MouseButtonCode]bool),
@@ -83,7 +98,7 @@ func (st *inputState) handle(msg protocol.Message, out *outbound, nowUS uint64) 
 
 	g, configured := st.stream.load()
 	if configured {
-		st.desktopW, st.desktopH = g.desktopW, g.desktopH
+		st.virtual = g.virtual
 	}
 
 	var reject protocol.InputRejectReason
@@ -92,8 +107,11 @@ func (st *inputState) handle(msg protocol.Message, out *outbound, nowUS uint64) 
 		if m.DX < -protocol.MaxRelativeMove || m.DX > protocol.MaxRelativeMove ||
 			m.DY < -protocol.MaxRelativeMove || m.DY > protocol.MaxRelativeMove {
 			reject = protocol.InputRejectOutOfRange
-		} else if err := st.moveTo(st.posX+int(m.DX), st.posY+int(m.DY)); err != nil {
-			reject = protocol.InputRejectOutOfRange
+		} else {
+			x, y := st.pointer()
+			if err := st.moveTo(x+int(m.DX), y+int(m.DY)); err != nil {
+				reject = protocol.InputRejectOutOfRange
+			}
 		}
 	case protocol.MouseMoveAbsolute:
 		if !configured || m.ConfigID != g.configID {
@@ -101,8 +119,8 @@ func (st *inputState) handle(msg protocol.Message, out *outbound, nowUS uint64) 
 		} else if int(m.X) >= g.frameW || int(m.Y) >= g.frameH {
 			reject = protocol.InputRejectOutOfRange
 		} else if err := st.moveTo(
-			input.FrameToDesktop(int(m.X), g.frameW, g.desktopW),
-			input.FrameToDesktop(int(m.Y), g.frameH, g.desktopH),
+			input.FrameToVirtual(int(m.X), g.frameW, g.region.X, g.region.W),
+			input.FrameToVirtual(int(m.Y), g.frameH, g.region.Y, g.region.H),
 		); err != nil {
 			reject = protocol.InputRejectOutOfRange
 		}
@@ -166,10 +184,21 @@ func (st *inputState) handle(msg protocol.Message, out *outbound, nowUS uint64) 
 	return nil
 }
 
-// moveTo clamps the target to the captured desktop and injects it.
+// pointer returns where a relative move starts: the real cursor position in the
+// virtual desktop (SPEC-004), or the last known one when it cannot be read.
+func (st *inputState) pointer() (int, int) {
+	if st.cursor != nil {
+		if c, err := st.cursor(); err == nil {
+			st.posX, st.posY = int(c.X), int(c.Y)
+		}
+	}
+	return st.posX, st.posY
+}
+
+// moveTo clamps the target to the virtual desktop and injects it.
 func (st *inputState) moveTo(x, y int) error {
-	st.posX = min(max(x, 0), st.desktopW-1)
-	st.posY = min(max(y, 0), st.desktopH-1)
+	st.posX = min(max(x, st.virtual.X), st.virtual.X+st.virtual.W-1)
+	st.posY = min(max(y, st.virtual.Y), st.virtual.Y+st.virtual.H-1)
 	return st.injector.MoveAbsolute(st.posX, st.posY)
 }
 

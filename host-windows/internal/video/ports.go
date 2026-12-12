@@ -30,17 +30,22 @@ type RawFrame struct {
 	Changed   bool
 }
 
-// CursorState describes the host cursor position in desktop pixels and visibility.
+// CursorState describes the host cursor position in pixels of the virtual desktop
+// (the origin may be negative) and its visibility.
 type CursorState struct {
 	X       int32
 	Y       int32
 	Visible bool
 }
 
-// Capturer abstracts screen capture on the Windows host.
+// Capturer abstracts screen capture on the Windows host. It knows rectangles of the
+// virtual desktop, not monitors: enumeration lives in DisplaySource
+// (docs/architecture/adr/ADR-0008-multi-monitor-capture.md).
 type Capturer interface {
-	Capture() (RawFrame, error)
-	DesktopSize() (width int, height int, err error)
+	// Capture returns the pixels of region, in physical pixels of the virtual desktop.
+	// The frame has exactly region.W x region.H pixels.
+	Capture(region Rect) (RawFrame, error)
+	// Cursor returns the cursor position in pixels of the virtual desktop.
 	Cursor() (CursorState, error)
 	Close() error
 }

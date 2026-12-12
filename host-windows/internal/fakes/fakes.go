@@ -180,27 +180,36 @@ func (f *FakeInjector) Snapshot() []RecordedInputEvent {
 // FakeCapturer returns preconfigured frames and cursor states in memory.
 type FakeCapturer struct {
 	mu          sync.Mutex
-	Width       int
-	Height      int
 	Frame       video.RawFrame
 	CursorState video.CursorState
 	CaptureErr  error
 	Closed      bool
+	regions     []video.Rect
 }
 
-// Capture returns the configured synthetic frame or error.
-func (c *FakeCapturer) Capture() (video.RawFrame, error) {
+// Capture records the requested region and returns the configured frame, or a black
+// frame of the region size when none is configured, or the configured error.
+func (c *FakeCapturer) Capture(region video.Rect) (video.RawFrame, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.regions = append(c.regions, region)
 	if c.CaptureErr != nil {
 		return video.RawFrame{}, c.CaptureErr
 	}
-	return c.Frame, nil
+	if c.Frame.Width > 0 {
+		return c.Frame, nil
+	}
+	return video.RawFrame{
+		Width: region.W, Height: region.H, Stride: region.W * 4,
+		Pixels: make([]byte, region.W*region.H*4), Changed: true,
+	}, nil
 }
 
-// DesktopSize returns the configured synthetic desktop dimensions.
-func (c *FakeCapturer) DesktopSize() (int, int, error) {
-	return c.Width, c.Height, nil
+// Regions returns every region passed to Capture, oldest first.
+func (c *FakeCapturer) Regions() []video.Rect {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]video.Rect(nil), c.regions...)
 }
 
 // Cursor returns the configured synthetic cursor state.
@@ -251,4 +260,40 @@ func (e *FakeEncoder) Encode(_ video.RawFrame, forceKeyframe bool) ([]byte, bool
 func (e *FakeEncoder) Close() error {
 	e.Closed = true
 	return nil
+}
+
+// FakeDisplays serves a simulated monitor layout that tests can change while a pipeline runs.
+type FakeDisplays struct {
+	mu     sync.Mutex
+	layout video.Layout
+	err    error
+}
+
+// NewFakeDisplays creates a FakeDisplays with the given layout.
+func NewFakeDisplays(layout video.Layout) *FakeDisplays {
+	return &FakeDisplays{layout: layout}
+}
+
+// Layout returns the current simulated layout.
+func (d *FakeDisplays) Layout() (video.Layout, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.err != nil {
+		return video.Layout{}, d.err
+	}
+	return d.layout, nil
+}
+
+// SetLayout replaces the simulated layout, as when a monitor is plugged or unplugged.
+func (d *FakeDisplays) SetLayout(layout video.Layout) {
+	d.mu.Lock()
+	d.layout = layout
+	d.mu.Unlock()
+}
+
+// SetError makes Layout fail until it is called with nil.
+func (d *FakeDisplays) SetError(err error) {
+	d.mu.Lock()
+	d.err = err
+	d.mu.Unlock()
 }

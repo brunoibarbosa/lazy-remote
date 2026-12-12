@@ -106,9 +106,11 @@ func metric(index uintptr) int {
 	return int(int32(v))
 }
 
-// MoveAbsolute injects a pointer movement to a pixel of the primary monitor. The
+// MoveAbsolute injects a pointer movement to a pixel of the virtual desktop (origin at
+// the top-left of the primary monitor, negative on monitors to its left or above). The
 // pixel is normalized once, directly over the virtual desktop that SendInput
-// addresses with MOUSEEVENTF_VIRTUALDESK (SPEC-004).
+// addresses with MOUSEEVENTF_VIRTUALDESK (SPEC-004). Multi-monitor behaviour is
+// confirmed only by validation on the real desktop (SPEC-003 AC-15).
 func (*Injector) MoveAbsolute(px, py int) error {
 	vw, vh := metric(smCXVirtualScreen), metric(smCYVirtualScreen)
 	if vw <= 0 || vh <= 0 {

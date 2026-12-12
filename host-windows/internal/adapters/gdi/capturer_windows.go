@@ -20,7 +20,6 @@ var (
 
 	procGetDC              = user32.NewProc("GetDC")
 	procReleaseDC          = user32.NewProc("ReleaseDC")
-	procGetSystemMetrics   = user32.NewProc("GetSystemMetrics")
 	procGetCursorInfo      = user32.NewProc("GetCursorInfo")
 	procCreateCompatibleDC = gdi32.NewProc("CreateCompatibleDC")
 	procCreateCompatibleBM = gdi32.NewProc("CreateCompatibleBitmap")
@@ -32,9 +31,6 @@ var (
 )
 
 const (
-	smCXScreen = 0
-	smCYScreen = 1
-
 	srcCopy      = 0x00CC0020
 	dibRGBColors = 0
 
@@ -90,32 +86,19 @@ func New() *Capturer {
 	return &Capturer{origin: time.Now()}
 }
 
-// DesktopSize returns the primary monitor physical pixel dimensions.
-func (*Capturer) DesktopSize() (int, int, error) {
-	w, _, err := procGetSystemMetrics.Call(smCXScreen)
-	if err != nil && w == 0 {
-		return 0, 0, err
-	}
-	h, _, err := procGetSystemMetrics.Call(smCYScreen)
-	if err != nil && h == 0 {
-		return 0, 0, err
-	}
-	if w == 0 || h == 0 {
-		return 0, 0, errors.New("gdi: empty desktop size")
-	}
-	return int(w), int(h), nil
-}
-
-// Capture captures one top-down BGRA desktop frame.
-func (c *Capturer) Capture() (video.RawFrame, error) {
+// Capture captures one top-down BGRA frame of region, a rectangle of the virtual desktop
+// whose origin may be negative (docs/specs/SPEC-003, "Captura"). Areas of the region that
+// no monitor covers are expected to come back black; that is confirmed only by validation
+// on the real desktop.
+func (c *Capturer) Capture(region video.Rect) (video.RawFrame, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
 		return video.RawFrame{}, errors.New("gdi: capturer closed")
 	}
-	w, h, err := c.DesktopSize()
-	if err != nil {
-		return video.RawFrame{}, err
+	w, h := region.W, region.H
+	if region.Empty() {
+		return video.RawFrame{}, errors.New("gdi: empty capture region")
 	}
 	if err := c.ensureLocked(w, h); err != nil {
 		return video.RawFrame{}, err
@@ -123,7 +106,7 @@ func (c *Capturer) Capture() (video.RawFrame, error) {
 
 	ok, _, err := procBitBlt.Call(
 		uintptr(c.hdcMem), 0, 0, uintptr(w), uintptr(h),
-		uintptr(c.hdcScreen), 0, 0, srcCopy,
+		uintptr(c.hdcScreen), uintptr(int32(region.X)), uintptr(int32(region.Y)), srcCopy,
 	)
 	if ok == 0 {
 		if err == syscall.Errno(0) {
@@ -173,7 +156,8 @@ func (c *Capturer) Capture() (video.RawFrame, error) {
 	}, nil
 }
 
-// Cursor returns the current cursor position and visibility.
+// Cursor returns the current cursor position in pixels of the virtual desktop, and its
+// visibility.
 func (*Capturer) Cursor() (video.CursorState, error) {
 	ci := cursorInfo{cbSize: uint32(unsafe.Sizeof(cursorInfo{}))}
 	ok, _, err := procGetCursorInfo.Call(uintptr(unsafe.Pointer(&ci)))

@@ -15,6 +15,26 @@ type videoController struct {
 	mu       sync.Mutex
 	paused   bool
 	keyframe bool
+
+	// selection is the latest MonitorSelect not yet handled by the capture loop.
+	selection        uint8
+	selectionPending bool
+}
+
+// Select records the client's MonitorSelect for the capture loop, which owns the
+// capture source (SPEC-003, "Lista e seleção de monitores").
+func (v *videoController) Select(source uint8) {
+	v.mu.Lock()
+	v.selection, v.selectionPending = source, true
+	v.mu.Unlock()
+}
+
+func (v *videoController) takeSelection() (uint8, bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	source, ok := v.selection, v.selectionPending
+	v.selectionPending = false
+	return source, ok
 }
 
 // Pause stops capture and transmission while input stays active.
@@ -57,40 +77,70 @@ func (v *videoController) take() (paused, keyframe bool) {
 // while the video is paused (SPEC-003): slow enough not to compete with video.
 const cursorInterval = 100 * time.Millisecond
 
-// announce publishes a new StreamConfig for a desktop of the given size.
-func (s *Server) announce(out *outbound, stream *streamState, desktopW, desktopH int) (geometry, error) {
-	frameW, frameH, err := video.ComputeFrameSize(desktopW, desktopH)
+// announce publishes a new StreamConfig for the region the source selects. The
+// MonitorList that describes the same layout goes first (SPEC-001, "Sequência").
+func (s *Server) announce(out *outbound, stream *streamState, layout video.Layout, source uint8) (geometry, error) {
+	region, err := layout.Region(source)
+	if err != nil {
+		return geometry{}, err
+	}
+	frameW, frameH, err := video.ComputeFrameSize(region.W, region.H)
 	if err != nil {
 		return geometry{}, err
 	}
 	g := geometry{
 		configID: s.configID.Add(1),
 		frameW:   frameW, frameH: frameH,
-		desktopW: desktopW, desktopH: desktopH,
+		region: region, virtual: layout.Virtual, source: source,
 	}
 	// Stored before sending: the client may use the id as soon as it reads it.
 	stream.store(g)
+	out.send(layout.MonitorList(source))
 	out.send(protocol.StreamConfig{
 		ConfigID:  g.configID,
 		Codec:     s.cfg.Encoder.Codec(),
 		FrameW:    uint16(frameW),
 		FrameH:    uint16(frameH),
-		DesktopW:  uint16(desktopW),
-		DesktopH:  uint16(desktopH),
+		DesktopW:  uint16(region.W),
+		DesktopH:  uint16(region.H),
 		TargetFPS: uint8(s.cfg.TargetFPS),
 	})
 	return g, nil
 }
 
+// readLayout reads and validates the display layout.
+func (s *Server) readLayout() (video.Layout, error) {
+	layout, err := s.cfg.Displays.Layout()
+	if err != nil {
+		return video.Layout{}, err
+	}
+	return layout, layout.Validate()
+}
+
+// resolveSource maps a requested source onto a layout. With a single monitor the
+// composite and the individual view are the same, so the source stays composite.
+func resolveSource(layout video.Layout, source uint8) (uint8, bool) {
+	if int(source) > len(layout.Monitors) {
+		return 0, false
+	}
+	if len(layout.Monitors) == 1 {
+		return protocol.SourceComposite, true
+	}
+	return source, true
+}
+
 // runVideo captures, scales, encodes and queues frames at TargetFPS until done
 // closes. It skips a frame before encoding while paused or while the previous one
-// is still queued, and announces a new StreamConfig when the desktop changes.
+// is still queued. It owns the capture source: it honours MonitorSelect and follows
+// changes of the display layout, announcing MonitorList and, when the captured
+// region changes, a new StreamConfig followed by a keyframe (SPEC-003).
 func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamState, done <-chan struct{}) {
-	deskW, deskH, err := s.cfg.Capturer.DesktopSize()
+	layout, err := s.readLayout()
 	if err != nil {
 		return
 	}
-	g, err := s.announce(out, stream, deskW, deskH)
+	source := protocol.SourceComposite
+	g, err := s.announce(out, stream, layout, source)
 	if err != nil {
 		return
 	}
@@ -102,6 +152,7 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 	defer cursorTimer.Stop()
 	protected := false
 	wasPaused := false
+	needKeyframe := false
 	var lastCursor protocol.CursorPosition
 	cursorSent := false
 
@@ -120,6 +171,30 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 		out.send(msg)
 	}
 
+	// reconfigure moves to a new layout and source. The list is always announced;
+	// a new StreamConfig only when the captured region differs.
+	reconfigure := func(next video.Layout, nextSource uint8) bool {
+		region, err := next.Region(nextSource)
+		if err != nil {
+			return true
+		}
+		if region == g.region {
+			layout, source = next, nextSource
+			g.virtual, g.source = next.Virtual, nextSource
+			stream.store(g)
+			out.send(next.MonitorList(nextSource))
+			return true
+		}
+		ng, err := s.announce(out, stream, next, nextSource)
+		if err != nil {
+			return false
+		}
+		layout, source, g = next, nextSource, ng
+		needKeyframe = true
+		cursorSent = false
+		return true
+	}
+
 	for {
 		select {
 		case <-done:
@@ -129,7 +204,8 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 			sendCursor()
 		case <-timer.C():
 			timer.Reset(interval)
-			if paused := vc.isPaused(); paused != wasPaused {
+			paused := vc.isPaused()
+			if paused != wasPaused {
 				wasPaused = paused
 				if paused {
 					out.send(protocol.VideoState{State: protocol.VideoStatePaused})
@@ -139,6 +215,32 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 					out.send(protocol.VideoState{State: protocol.VideoStateStreaming})
 				}
 			}
+
+			// A failed or invalid reading keeps the geometry in force.
+			if next, err := s.readLayout(); err == nil && !next.Equal(layout) {
+				nextSource, _ := resolveSource(next, source)
+				if int(source) > len(next.Monitors) {
+					// The monitor being shown is gone: back to the composite.
+					nextSource = protocol.SourceComposite
+				}
+				if !reconfigure(next, nextSource) {
+					return
+				}
+			}
+			if requested, ok := vc.takeSelection(); ok {
+				target, valid := resolveSource(layout, requested)
+				switch {
+				case !valid || wasPaused:
+					// Stale index (race with a monitor change) or paused video: keep the
+					// source and tell the client what is current.
+					out.send(layout.MonitorList(source))
+				case target != source:
+					if !reconfigure(layout, target) {
+						return
+					}
+				}
+			}
+
 			if wasPaused {
 				sendCursor()
 				continue
@@ -147,7 +249,8 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 				continue
 			}
 			_, force := vc.take()
-			frame, err := s.cfg.Capturer.Capture()
+			force = force || needKeyframe
+			frame, err := s.cfg.Capturer.Capture(g.region)
 			if err != nil {
 				if errors.Is(err, video.ErrProtectedScreen) && !protected {
 					protected = true
@@ -160,12 +263,6 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 				force = true
 				out.send(protocol.VideoState{State: protocol.VideoStateStreaming})
 			}
-			if frame.Width != g.desktopW || frame.Height != g.desktopH {
-				if g, err = s.announce(out, stream, frame.Width, frame.Height); err != nil {
-					return
-				}
-				force = true
-			}
 			scaled, err := video.Scale(frame, g.frameW, g.frameH)
 			if err != nil {
 				continue
@@ -174,6 +271,7 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 			if err != nil {
 				continue
 			}
+			needKeyframe = false
 			if _, err := out.queue.EnqueueVideo(protocol.VideoFrame{
 				ConfigID:  g.configID,
 				CaptureUS: frame.CaptureUS,
@@ -187,14 +285,13 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 	}
 }
 
-// cursorMessage converts a desktop cursor position to frame pixels. A cursor
-// outside the captured monitor is reported as hidden (SPEC-003).
+// cursorMessage converts a cursor position of the virtual desktop to pixels of the
+// frame. A cursor hidden by Windows or outside the captured region is reported as
+// not visible, with x and y zero (SPEC-003).
 func cursorMessage(g geometry, c video.CursorState) protocol.CursorPosition {
-	inside := c.X >= 0 && c.Y >= 0 && int(c.X) < g.desktopW && int(c.Y) < g.desktopH
-	return protocol.CursorPosition{
-		ConfigID: g.configID,
-		X:        int32(int64(c.X) * int64(g.frameW) / int64(g.desktopW)),
-		Y:        int32(int64(c.Y) * int64(g.frameH) / int64(g.desktopH)),
-		Visible:  c.Visible && inside,
+	x, y, inside := video.CursorInFrame(g.region, g.frameW, g.frameH, c.X, c.Y)
+	if !inside || !c.Visible {
+		return protocol.CursorPosition{ConfigID: g.configID}
 	}
+	return protocol.CursorPosition{ConfigID: g.configID, X: x, Y: y, Visible: true}
 }

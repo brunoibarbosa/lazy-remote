@@ -9,6 +9,12 @@ func FrameToDesktop(f, frame, desktop int) int {
 	return int((2*int64(f) + 1) * int64(desktop) / (2 * int64(frame)))
 }
 
+// FrameToVirtual maps a frame pixel to a pixel of the virtual desktop, given the origin
+// and size of the captured region on that axis. The origin may be negative.
+func FrameToVirtual(f, frame, origin, size int) int {
+	return origin + FrameToDesktop(f, frame, size)
+}
+
 // Normalize maps a pixel to the 0..65535 range of SendInput absolute moves:
 // round((pos + 0.5) * 65535 / size).
 func Normalize(pos, size int) int32 {

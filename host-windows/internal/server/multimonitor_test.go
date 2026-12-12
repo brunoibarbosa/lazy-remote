@@ -1,0 +1,366 @@
+package server
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"lazy-remote/host-windows/internal/fakes"
+	"lazy-remote/host-windows/internal/protocol"
+	"lazy-remote/host-windows/internal/video"
+)
+
+// Reference layouts of docs/specs/SPEC-003 (Cenários 7 a 9).
+var (
+	// dualLayout: two 1920x1080 monitors side by side, primary on the left.
+	dualLayout = video.Layout{
+		Virtual: video.Rect{X: 0, Y: 0, W: 3840, H: 1080},
+		Monitors: []video.Monitor{
+			{Index: 1, Bounds: video.Rect{X: 0, Y: 0, W: 1920, H: 1080}, ScalePercent: 100, Primary: true},
+			{Index: 2, Bounds: video.Rect{X: 1920, Y: 0, W: 1920, H: 1080}, ScalePercent: 100},
+		},
+	}
+	// leftLayout: the second monitor lies to the left of the primary one (negative origin).
+	leftLayout = video.Layout{
+		Virtual: video.Rect{X: -1920, Y: 0, W: 3840, H: 1080},
+		Monitors: []video.Monitor{
+			{Index: 1, Bounds: video.Rect{X: 0, Y: 0, W: 1920, H: 1080}, ScalePercent: 100, Primary: true},
+			{Index: 2, Bounds: video.Rect{X: -1920, Y: 0, W: 1920, H: 1080}, ScalePercent: 150},
+		},
+	}
+)
+
+// recordingEncoder reports a keyframe exactly when one was forced, and records the flags.
+type recordingEncoder struct {
+	fakes.FakeEncoder
+	mu     sync.Mutex
+	forced []bool
+}
+
+func (e *recordingEncoder) Encode(_ video.RawFrame, force bool) ([]byte, bool, error) {
+	e.mu.Lock()
+	e.forced = append(e.forced, force)
+	e.mu.Unlock()
+	return []byte{1}, force, nil
+}
+
+// multiHost is a video host over layout, with its fakes exposed.
+type multiHost struct {
+	host
+	displays *fakes.FakeDisplays
+	capturer *fakes.FakeCapturer
+	clock    *fakes.FakeClock
+	encoder  *recordingEncoder
+}
+
+func newMultiHost(t *testing.T, layout video.Layout) multiHost {
+	t.Helper()
+	h, _ := newVideoHost(t, layout.Virtual.W, layout.Virtual.H, 64, 64)
+	displays := fakes.NewFakeDisplays(layout)
+	enc := &recordingEncoder{FakeEncoder: fakes.FakeEncoder{CodecID: protocol.CodecJPEG}}
+	h.srv.cfg.Displays = displays
+	h.srv.cfg.Encoder = enc
+	return multiHost{
+		host:     h,
+		displays: displays,
+		capturer: h.srv.cfg.Capturer.(*fakes.FakeCapturer),
+		clock:    h.srv.cfg.Clock.(*fakes.FakeClock),
+		encoder:  enc,
+	}
+}
+
+// tick lets the capture loop register its timer, then fires one frame interval.
+func (m multiHost) tick() {
+	time.Sleep(20 * time.Millisecond)
+	m.clock.Advance(time.Second / 30)
+}
+
+// readUntil reads and discards cursor, video and video-state traffic until pick accepts a message.
+func (p *peer) readUntil(pick func(protocol.Message) bool) protocol.Message {
+	p.t.Helper()
+	for range 40 {
+		msg := p.read()
+		if pick(msg) {
+			return msg
+		}
+	}
+	p.t.Fatal("expected message never arrived")
+	return nil
+}
+
+func (p *peer) monitorList() protocol.MonitorList {
+	p.t.Helper()
+	return p.readUntil(func(m protocol.Message) bool { _, ok := m.(protocol.MonitorList); return ok }).(protocol.MonitorList)
+}
+
+func (p *peer) nextStreamConfig() protocol.StreamConfig {
+	p.t.Helper()
+	return p.readUntil(func(m protocol.Message) bool { _, ok := m.(protocol.StreamConfig); return ok }).(protocol.StreamConfig)
+}
+
+// expectNoConfigTraffic fails when the host sends a MonitorList or StreamConfig within a short while.
+func (p *peer) expectNoConfigTraffic() {
+	p.t.Helper()
+	for {
+		_ = p.conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		msg, err := protocol.ReadMessage(p.conn)
+		if err != nil {
+			return
+		}
+		switch msg.(type) {
+		case protocol.MonitorList, protocol.StreamConfig:
+			p.t.Fatalf("unexpected %T", msg)
+		}
+	}
+}
+
+// SPEC-001 "Sequência" and SPEC-003 Cenário 7: MonitorList, then StreamConfig of the composite.
+func TestSessionStartAnnouncesMonitorListThenCompositeConfig(t *testing.T) {
+	m := newMultiHost(t, dualLayout)
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+
+	list, ok := p.read().(protocol.MonitorList)
+	if !ok {
+		t.Fatal("expected MonitorList right after SessionAccepted")
+	}
+	want := dualLayout.MonitorList(protocol.SourceComposite)
+	if list.Source != 0 || list.VirtualW != 3840 || list.VirtualH != 1080 || len(list.Monitors) != 2 ||
+		list.Monitors[1] != want.Monitors[1] {
+		t.Fatalf("list = %+v", list)
+	}
+	config, ok := p.read().(protocol.StreamConfig)
+	if !ok || config.DesktopW != 3840 || config.DesktopH != 1080 || config.FrameW != 1920 || config.FrameH != 540 {
+		t.Fatalf("config = %+v", config)
+	}
+}
+
+// SPEC-003 AC-19 and AC-4, SPEC-001 AC-17: a valid, different selection restarts the stream.
+func TestMonitorSelectSwitchesRegionAndForcesKeyframe(t *testing.T) {
+	m := newMultiHost(t, dualLayout)
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	first := p.nextStreamConfig()
+
+	p.send(protocol.MonitorSelect{Source: 2})
+	m.tick()
+	list := p.monitorList()
+	if list.Source != 2 {
+		t.Fatalf("list source = %d, want 2", list.Source)
+	}
+	config := p.nextStreamConfig()
+	if config.ConfigID == first.ConfigID || config.DesktopW != 1920 || config.DesktopH != 1080 ||
+		config.FrameW != 1920 || config.FrameH != 1080 {
+		t.Fatalf("config = %+v (first %+v)", config, first)
+	}
+
+	// The frame of the new configuration is a keyframe, captured from monitor 2.
+	frame := p.readUntil(func(msg protocol.Message) bool {
+		f, ok := msg.(protocol.VideoFrame)
+		return ok && f.ConfigID == config.ConfigID
+	}).(protocol.VideoFrame)
+	if !frame.Keyframe {
+		t.Fatal("first frame after MonitorSelect is not a keyframe")
+	}
+	regions := m.capturer.Regions()
+	if got, want := regions[len(regions)-1], dualLayout.Monitors[1].Bounds; got != want {
+		t.Fatalf("captured region = %+v, want %+v", got, want)
+	}
+
+	// MonitorSelect carries no seq: the next input event is still seq 1, with the new config.
+	p.send(protocol.MouseMoveAbsolute{Seq: 1, ConfigID: config.ConfigID, X: 960, Y: 540})
+	p.readUntil(func(msg protocol.Message) bool { _, ok := msg.(protocol.InputAck); return ok })
+	want := fakes.RecordedInputEvent{Kind: "move_abs", X: 1920 + 960, Y: 540}
+	if events := m.inj.Snapshot(); len(events) != 1 || events[0] != want {
+		t.Fatalf("events = %+v, want %+v", events, want)
+	}
+}
+
+// SPEC-001 AC-17, SPEC-003 AC-19: same source is inert; an unknown index resends the list only.
+func TestMonitorSelectSameOrUnknownKeepsSource(t *testing.T) {
+	m := newMultiHost(t, dualLayout)
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	p.nextStreamConfig()
+
+	p.send(protocol.MonitorSelect{Source: 0})
+	m.tick()
+	p.expectNoConfigTraffic()
+
+	p.send(protocol.MonitorSelect{Source: 5})
+	m.tick()
+	if list := p.monitorList(); list.Source != 0 || len(list.Monitors) != 2 {
+		t.Fatalf("list after stale select = %+v", list)
+	}
+	m.tick()
+	p.expectNoConfigTraffic()
+
+	// The session survived: input still goes through.
+	p.send(protocol.ReleaseAll{Seq: 1})
+	p.readUntil(func(msg protocol.Message) bool { _, ok := msg.(protocol.InputAck); return ok })
+}
+
+// SPEC-003 AC-10: while paused the selection is refused and the effective source is announced.
+func TestMonitorSelectWhilePausedIsRefused(t *testing.T) {
+	m := newMultiHost(t, dualLayout)
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	p.nextStreamConfig()
+
+	p.send(protocol.VideoPause{})
+	m.tick()
+	p.readUntil(func(msg protocol.Message) bool {
+		s, ok := msg.(protocol.VideoState)
+		return ok && s.State == protocol.VideoStatePaused
+	})
+	p.send(protocol.MonitorSelect{Source: 2})
+	m.tick()
+	if list := p.monitorList(); list.Source != 0 {
+		t.Fatalf("list source = %d, want the unchanged composite", list.Source)
+	}
+	p.expectNoConfigTraffic()
+}
+
+// SPEC-003 AC-24 and Cenário 12: the shown monitor disappears, the host falls back to the composite.
+func TestDisconnectedMonitorFallsBackToComposite(t *testing.T) {
+	m := newMultiHost(t, dualLayout)
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	p.nextStreamConfig()
+	p.send(protocol.MonitorSelect{Source: 2})
+	m.tick()
+	selected := p.nextStreamConfig()
+
+	m.displays.SetLayout(singleLayout(1920, 1080))
+	m.tick()
+	list := p.monitorList()
+	if list.Source != 0 || len(list.Monitors) != 1 || list.VirtualW != 1920 {
+		t.Fatalf("list after disconnect = %+v", list)
+	}
+	config := p.nextStreamConfig()
+	if config.ConfigID == selected.ConfigID || config.DesktopW != 1920 || config.DesktopH != 1080 {
+		t.Fatalf("config after disconnect = %+v", config)
+	}
+	m.encoder.mu.Lock()
+	defer m.encoder.mu.Unlock()
+	if len(m.encoder.forced) == 0 {
+		t.Fatal("no frame encoded after the fallback")
+	}
+}
+
+// SPEC-003 "se apenas outro monitor mudou, a lista é reenviada sem novo StreamConfig".
+func TestOtherMonitorChangeResendsListWithoutStreamConfig(t *testing.T) {
+	m := newMultiHost(t, dualLayout)
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	p.nextStreamConfig()
+	p.send(protocol.MonitorSelect{Source: 1})
+	m.tick()
+	p.nextStreamConfig()
+
+	changed := dualLayout
+	changed.Monitors = append([]video.Monitor(nil), dualLayout.Monitors...)
+	changed.Monitors[1].ScalePercent = 150
+	m.displays.SetLayout(changed)
+	m.tick()
+	if list := p.monitorList(); list.Source != 1 || list.Monitors[1].Scale != 150 {
+		t.Fatalf("list = %+v", list)
+	}
+	p.expectNoConfigTraffic()
+}
+
+// SPEC-003 AC-20 with a negative origin: composite and individual input land on the right pixel.
+func TestAbsoluteMoveWithNegativeVirtualOrigin(t *testing.T) {
+	m := newMultiHost(t, leftLayout)
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	composite := p.nextStreamConfig()
+	if composite.DesktopW != 3840 || composite.FrameW != 1920 || composite.FrameH != 540 {
+		t.Fatalf("composite = %+v", composite)
+	}
+
+	// Frame (0, 0) is the top-left of the virtual desktop; (959, 270) is just left of the origin.
+	p.send(protocol.MouseMoveAbsolute{Seq: 1, ConfigID: composite.ConfigID, X: 0, Y: 0})
+	p.send(protocol.MouseMoveAbsolute{Seq: 2, ConfigID: composite.ConfigID, X: 959, Y: 270})
+	p.send(protocol.MouseMoveAbsolute{Seq: 3, ConfigID: composite.ConfigID, X: 960, Y: 270})
+	for range 3 {
+		p.readUntil(func(msg protocol.Message) bool { _, ok := msg.(protocol.InputAck); return ok })
+	}
+	want := []fakes.RecordedInputEvent{
+		{Kind: "move_abs", X: -1919, Y: 1},
+		{Kind: "move_abs", X: -1, Y: 541},
+		{Kind: "move_abs", X: 1, Y: 541},
+	}
+	if got := m.inj.Snapshot(); len(got) != 3 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Fatalf("events = %+v, want %+v", got, want)
+	}
+
+	// Individual view of monitor 2, at x = -1920.
+	p.send(protocol.MonitorSelect{Source: 2})
+	m.tick()
+	config := p.nextStreamConfig()
+	p.send(protocol.MouseMoveAbsolute{Seq: 4, ConfigID: config.ConfigID, X: 0, Y: 0})
+	p.readUntil(func(msg protocol.Message) bool {
+		a, ok := msg.(protocol.InputAck)
+		return ok && a.LastSeq == 4
+	})
+	got := m.inj.Snapshot()
+	if last := got[len(got)-1]; last != (fakes.RecordedInputEvent{Kind: "move_abs", X: -1920, Y: 0}) {
+		t.Fatalf("last event = %+v", last)
+	}
+}
+
+// SPEC-004: a relative move starts at the real cursor and is clamped to the virtual desktop.
+func TestRelativeMoveCrossesMonitorsAndClamps(t *testing.T) {
+	m := newMultiHost(t, leftLayout)
+	m.capturer.SetCursor(video.CursorState{X: -1900, Y: 500, Visible: true})
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	p.nextStreamConfig()
+
+	p.send(
+		protocol.MouseMoveRelative{Seq: 1, DX: 100, DY: -2},
+		protocol.MouseMoveRelative{Seq: 2, DX: -2048, DY: 2000},
+	)
+	for range 2 {
+		p.readUntil(func(msg protocol.Message) bool { _, ok := msg.(protocol.InputAck); return ok })
+	}
+	got := m.inj.Snapshot()
+	if len(got) != 2 || got[0] != (fakes.RecordedInputEvent{Kind: "move_abs", X: -1800, Y: 498}) ||
+		got[1] != (fakes.RecordedInputEvent{Kind: "move_abs", X: -1920, Y: 1079}) {
+		// The fake cursor does not follow injection, so the second move also starts at (-1900, 500).
+		t.Fatalf("events = %+v", got)
+	}
+}
+
+// SPEC-003 AC-6: the cursor is reported in frame pixels of the shown region, hidden outside it.
+func TestCursorMessageFollowsRegion(t *testing.T) {
+	composite := geometry{
+		configID: 3, frameW: 1920, frameH: 540,
+		region: video.Rect{X: -1920, W: 3840, H: 1080},
+	}
+	cases := []struct {
+		name string
+		g    geometry
+		c    video.CursorState
+		want protocol.CursorPosition
+	}{
+		{"composite left monitor", composite, video.CursorState{X: -1920, Y: 0, Visible: true},
+			protocol.CursorPosition{ConfigID: 3, Visible: true}},
+		{"composite across the border", composite, video.CursorState{X: 0, Y: 540, Visible: true},
+			protocol.CursorPosition{ConfigID: 3, X: 960, Y: 270, Visible: true}},
+		{"hidden by windows", composite, video.CursorState{X: 0, Y: 540},
+			protocol.CursorPosition{ConfigID: 3}},
+		{"individual, cursor on the other monitor",
+			geometry{configID: 4, frameW: 1920, frameH: 1080, region: video.Rect{X: 0, W: 1920, H: 1080}},
+			video.CursorState{X: -10, Y: 5, Visible: true}, protocol.CursorPosition{ConfigID: 4}},
+		{"individual, last pixel",
+			geometry{configID: 4, frameW: 960, frameH: 540, region: video.Rect{X: 1920, W: 1920, H: 1080}},
+			video.CursorState{X: 3839, Y: 1079, Visible: true}, protocol.CursorPosition{ConfigID: 4, X: 959, Y: 539, Visible: true}},
+	}
+	for _, tc := range cases {
+		if got := cursorMessage(tc.g, tc.c); got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
