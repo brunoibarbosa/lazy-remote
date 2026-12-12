@@ -1,7 +1,7 @@
 ---
 id: ADR-0008
 title: Captura de múltiplos monitores e zoom do vídeo
-status: Proposed
+status: Accepted
 created: 2026-12-11
 updated: 2026-12-11
 related: [FR-002, FR-003, NFR-001, ADR-0002, ADR-0003, ADR-0006, SPEC-001, SPEC-003, SPEC-004]
