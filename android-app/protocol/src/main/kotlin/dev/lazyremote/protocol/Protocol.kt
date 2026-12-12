@@ -12,12 +12,17 @@ import java.nio.charset.StandardCharsets
 
 // Contrato binário de docs/specs/SPEC-001-session-protocol.md.
 
-const val PROTOCOL_VERSION: Int = 1
+const val PROTOCOL_VERSION: Int = 2
 const val PIN_LENGTH: Int = 6
 const val TOKEN_LENGTH: Int = 32
 const val HEADER_SIZE: Int = 6
 const val MAX_PAYLOAD_SIZE: Int = 4 * 1024 * 1024
 const val MAX_TEXT_BYTES: Int = 1024
+const val MONITOR_LIST_HEADER_SIZE: Int = 14
+const val MONITOR_ENTRY_SIZE: Int = 16
+
+/** Valor de `source` em `MonitorList`/`MonitorSelect` para o modo composto (todas as telas). */
+const val SOURCE_COMPOSITE: Int = 0
 
 /** Erro de protocolo: quadro malformado, campo inválido ou mensagem inesperada. */
 open class ProtocolException(message: String) : Exception(message)
@@ -125,6 +130,8 @@ object MsgType {
     const val VIDEO_STATE = 0x34
     const val VIDEO_PAUSE = 0x35
     const val VIDEO_RESUME = 0x36
+    const val MONITOR_LIST = 0x37
+    const val MONITOR_SELECT = 0x38
 
     const val MOUSE_MOVE_RELATIVE = 0x40
     const val MOUSE_MOVE_ABSOLUTE = 0x41
@@ -266,6 +273,57 @@ data object VideoResume : Message {
     override val type: Int get() = MsgType.VIDEO_RESUME
 }
 
+/** Uma tela de `MonitorList`, em pixels físicos do desktop virtual. */
+data class MonitorInfo(
+    val index: Int,
+    val x: Int,
+    val y: Int,
+    val w: Int,
+    val h: Int,
+    val scale: Int,
+    val primary: Boolean,
+)
+
+/**
+ * Geometria do desktop virtual, telas e fonte efetiva. `source` é [SOURCE_COMPOSITE] ou o
+ * `index` de uma das telas.
+ */
+data class MonitorList(
+    val virtualX: Int,
+    val virtualY: Int,
+    val virtualW: Int,
+    val virtualH: Int,
+    val source: Int,
+    val monitors: List<MonitorInfo>,
+) : Message {
+    override val type: Int get() = MsgType.MONITOR_LIST
+
+    init {
+        validateMonitorList(source, monitors)
+    }
+}
+
+/** Escolha da fonte de captura. Não é evento de entrada: não tem `seq` nem `InputAck`. */
+data class MonitorSelect(val source: Int) : Message {
+    override val type: Int get() = MsgType.MONITOR_SELECT
+
+    init {
+        if (source !in 0..0xff) throw ProtocolException("source fora de u8: $source")
+    }
+}
+
+private fun validateMonitorList(source: Int, monitors: List<MonitorInfo>) {
+    val count = monitors.size
+    if (count == 0) throw ProtocolException("MonitorList sem telas")
+    if (count > 0xff) throw ProtocolException("MonitorList com mais de 255 telas: $count")
+    val seen = HashSet<Int>()
+    for (m in monitors) {
+        if (m.index !in 1..count) throw ProtocolException("índice de tela fora de 1..$count: ${m.index}")
+        if (!seen.add(m.index)) throw ProtocolException("índice de tela repetido: ${m.index}")
+    }
+    if (source !in 0..count) throw ProtocolException("source fora de 0..$count: $source")
+}
+
 sealed interface InputMessage : Message {
     val seq: Long
 }
@@ -372,6 +430,24 @@ fun encodePayload(msg: Message): ByteArray {
         }
         is VideoState -> w.u8(msg.state)
         VideoPause, VideoResume -> Unit
+        is MonitorList -> {
+            w.i32(msg.virtualX)
+            w.i32(msg.virtualY)
+            w.u16(msg.virtualW)
+            w.u16(msg.virtualH)
+            w.u8(msg.monitors.size)
+            w.u8(msg.source)
+            for (m in msg.monitors) {
+                w.u8(m.index)
+                w.i32(m.x)
+                w.i32(m.y)
+                w.u16(m.w)
+                w.u16(m.h)
+                w.u16(m.scale)
+                w.u8(if (m.primary) 1 else 0)
+            }
+        }
+        is MonitorSelect -> w.u8(msg.source)
         is MouseMoveRelative -> {
             w.u32(msg.seq)
             w.i16(msg.dx)
@@ -486,6 +562,31 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
         }
         MsgType.VIDEO_PAUSE -> VideoPause
         MsgType.VIDEO_RESUME -> VideoResume
+        MsgType.MONITOR_LIST -> {
+            if (payload.size < MONITOR_LIST_HEADER_SIZE) throw ProtocolException("MonitorList truncada")
+            val virtualX = r.i32()
+            val virtualY = r.i32()
+            val virtualW = r.u16()
+            val virtualH = r.u16()
+            val count = r.u8()
+            val source = r.u8()
+            if (payload.size != MONITOR_LIST_HEADER_SIZE + MONITOR_ENTRY_SIZE * count) {
+                throw ProtocolException("MonitorList com $count telas e payload de ${payload.size} bytes")
+            }
+            val monitors = List(count) {
+                MonitorInfo(
+                    index = r.u8(),
+                    x = r.i32(),
+                    y = r.i32(),
+                    w = r.u16(),
+                    h = r.u16(),
+                    scale = r.u16(),
+                    primary = r.bool(),
+                )
+            }
+            MonitorList(virtualX, virtualY, virtualW, virtualH, source, monitors)
+        }
+        MsgType.MONITOR_SELECT -> MonitorSelect(r.u8())
         MsgType.MOUSE_MOVE_RELATIVE -> {
             val seq = r.u32()
             MouseMoveRelative(seq, r.i16(), r.i16())

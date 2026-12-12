@@ -9,10 +9,10 @@ var (
 	// ErrPayloadTooLarge indicates a frame payload exceeds MaxPayloadSize.
 	ErrPayloadTooLarge = errors.New("protocol: payload exceeds maximum size")
 
-	// ErrNonZeroFlags indicates a non-zero reserved flags byte in protocol v1.
+	// ErrNonZeroFlags indicates a non-zero reserved flags byte.
 	ErrNonZeroFlags = errors.New("protocol: non-zero reserved flags")
 
-	// ErrUnknownMessageType indicates a frame type undefined in protocol v1.
+	// ErrUnknownMessageType indicates a frame type undefined in the protocol.
 	ErrUnknownMessageType = errors.New("protocol: unknown message type")
 
 	// ErrMalformedFrame indicates a truncated header/payload or unexpected payload length.

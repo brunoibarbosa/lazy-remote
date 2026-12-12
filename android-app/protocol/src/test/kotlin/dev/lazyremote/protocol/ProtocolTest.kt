@@ -14,7 +14,7 @@ class ProtocolTest {
     fun `Hello do cliente tem vetor dourado`() {
         val bytes = encode(Hello(PROTOCOL_VERSION, Role.CLIENT, listOf(Codec.JPEG)))
         assertContentEquals(
-            byteArrayOf(0x01, 0, 0, 0, 0, 5, 0, 1, 2, 1, 2),
+            byteArrayOf(0x01, 0, 0, 0, 0, 5, 0, 2, 2, 1, 2),
             bytes,
         )
     }
@@ -38,6 +38,14 @@ class ProtocolTest {
             VideoState(VideoState.STREAMING),
             VideoPause,
             VideoResume,
+            MonitorList(
+                -2560, -300, 4480, 1440, 2,
+                listOf(
+                    MonitorInfo(1, 0, 0, 1920, 1080, 100, true),
+                    MonitorInfo(2, -2560, -300, 2560, 1440, 150, false),
+                ),
+            ),
+            MonitorSelect(255),
             MouseMoveRelative(1, -10, 20),
             MouseMoveAbsolute(2, 7L, 100, 200),
             MouseButtonEvent(3, MouseButton.LEFT, true),
@@ -52,6 +60,21 @@ class ProtocolTest {
             val decoded = FrameReader(ByteArrayInputStream(encode(msg))).read()
             assertEquals(msg, decoded, "round trip de ${msg::class.simpleName}")
         }
+    }
+
+    @Test
+    fun `MonitorList fora do dominio e recusada na construcao`() {
+        val one = MonitorInfo(1, 0, 0, 1920, 1080, 100, true)
+        assertThrows<ProtocolException> { MonitorList(0, 0, 1920, 1080, 0, emptyList()) }
+        assertThrows<ProtocolException> { MonitorList(0, 0, 1920, 1080, 2, listOf(one)) }
+        assertThrows<ProtocolException> { MonitorList(0, 0, 1920, 1080, 0, listOf(one, one)) }
+        assertThrows<ProtocolException> { MonitorSelect(256) }
+    }
+
+    @Test
+    fun `MonitorSelect nao e evento de entrada`() {
+        val msg: Message = MonitorSelect(1)
+        assertTrue(msg !is InputMessage)
     }
 
     @Test

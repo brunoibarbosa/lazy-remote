@@ -89,9 +89,11 @@ Em modo automático, delegado pelo mantenedor em 2026-12-09.
 Proposta a partir do pedido do mantenedor de 2026-12-11. **Não pode começar antes** da aprovação do
 [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) e da atualização das SPECs.
 
-- [ ] **T8** — Protocolo: versão 2 da SPEC-001 com `MonitorList` e `MonitorSelect`, vetores de teste e negociação de
+- [x] **T8** — Protocolo: versão 2 da SPEC-001 com `MonitorList` e `MonitorSelect`, vetores de teste e negociação de
   versão (cliente novo com host antigo e vice-versa). Conclusão: vetores compartilhados cobrem a extensão e
-  `go test ./...` passa.
+  `go test ./...` passa. Feito em 2026-12-11: codecs Go e Kotlin, vetores em `testdata/protocol/`; versões
+  diferentes terminam em `Close(version_incompatible)`, sem negociação para baixo (SPEC-001). O envio de
+  `MonitorList` pelo servidor e o tratamento de `MonitorSelect` (AC-17) ficam no T9.
 - [ ] **T9** — Host: enumeração de monitores e geometria do desktop virtual atrás de porta, `Capturer` por região
   (GDI com origem negativa e, quando aprovado, DXGI por saída com composição), dimensionamento do composto e do
   monitor individual, conversão de cursor e de entrada sobre o desktop virtual com `MOUSEEVENTF_VIRTUALDESK`,

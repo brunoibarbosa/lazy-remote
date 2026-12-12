@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "vectors": [
     {
       "name": "payload_too_large",
@@ -11,13 +11,13 @@
       "name": "nonzero_flags",
       "hex": "320100000000",
       "error": "nonzero_flags",
-      "note": "Reserved flags byte must be 0 in protocol v1"
+      "note": "Reserved flags byte must be 0 in protocol v2"
     },
     {
       "name": "unknown_type",
       "hex": "7f0000000000",
       "error": "unknown_type",
-      "note": "Message type 0x7F is undefined in protocol v1"
+      "note": "Message type 0x7F is undefined in protocol v2"
     },
     {
       "name": "truncated_header",
@@ -114,6 +114,48 @@
       "hex": "0500000000050000000000",
       "error": "invalid_field_value",
       "note": "AuthRejected reason=0 is outside {1..5}"
+    },
+    {
+      "name": "monitor_list_zero_count",
+      "hex": "37000000000e0000000000000000078004380000",
+      "error": "invalid_field_value",
+      "note": "MonitorList with monitor_count = 0 is a protocol error"
+    },
+    {
+      "name": "monitor_list_count_mismatch",
+      "hex": "37000000001efffffb00000000000c800438020001000000000000000007800438006401",
+      "error": "malformed_frame",
+      "note": "monitor_count = 2 but only one monitor entry follows"
+    },
+    {
+      "name": "monitor_list_truncated_header",
+      "hex": "37000000000a00000000000000000780",
+      "error": "malformed_frame",
+      "note": "MonitorList payload shorter than its 14-byte fixed part"
+    },
+    {
+      "name": "monitor_list_source_out_of_range",
+      "hex": "37000000001e000000000000000007800438010201000000000000000007800438006401",
+      "error": "invalid_field_value",
+      "note": "source = 2 with monitor_count = 1"
+    },
+    {
+      "name": "monitor_list_index_out_of_range",
+      "hex": "37000000001e000000000000000007800438010003000000000000000007800438006401",
+      "error": "invalid_field_value",
+      "note": "Monitor index 3 outside 1..monitor_count"
+    },
+    {
+      "name": "monitor_list_invalid_primary",
+      "hex": "37000000001e000000000000000007800438010001000000000000000007800438006402",
+      "error": "invalid_field_value",
+      "note": "Monitor primary must be 0 or 1"
+    },
+    {
+      "name": "monitor_select_wrong_length",
+      "hex": "380000000000",
+      "error": "malformed_frame",
+      "note": "MonitorSelect requires exactly 1 byte"
     }
   ]
 }

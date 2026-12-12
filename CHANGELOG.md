@@ -8,7 +8,13 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 
 ### Adicionado
 
+- Protocolo: mensagens `MonitorList` (0x37) e `MonitorSelect` (0x38) no host e no `:protocol`, com vetores de
+  referência compartilhados (SPEC-001 v2, ADR-0008).
+
 ### Alterado
+
+- Protocolo passa à versão 2. Host e cliente de versões diferentes encerram com `version_incompatible`: os dois
+  lados precisam ser atualizados juntos.
 
 ### Corrigido
 

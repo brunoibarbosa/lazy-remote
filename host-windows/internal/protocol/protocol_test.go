@@ -24,8 +24,8 @@ func TestRoundTripOverPipe(t *testing.T) {
 	copy(pin[:], "007419")
 
 	messages := []protocol.Message{
-		protocol.Hello{Version: 1, Role: protocol.RoleHost, Codecs: []protocol.Codec{}},
-		protocol.Hello{Version: 1, Role: protocol.RoleClient, Codecs: []protocol.Codec{protocol.CodecH264, protocol.CodecJPEG}},
+		protocol.Hello{Version: protocol.Version, Role: protocol.RoleHost, Codecs: []protocol.Codec{}},
+		protocol.Hello{Version: protocol.Version, Role: protocol.RoleClient, Codecs: []protocol.Codec{protocol.CodecH264, protocol.CodecJPEG}},
 		protocol.PairRequest{PIN: pin},
 		protocol.ResumeRequest{Token: token},
 		protocol.SessionAccepted{Token: token, HeartbeatMS: 1000, TimeoutMS: 3000, ReconnectWindowMS: 30000},
@@ -41,6 +41,12 @@ func TestRoundTripOverPipe(t *testing.T) {
 		protocol.VideoState{State: protocol.VideoStatePaused},
 		protocol.VideoPause{},
 		protocol.VideoResume{},
+		protocol.MonitorList{VirtualX: -2560, VirtualY: -300, VirtualW: 4480, VirtualH: 1440, Source: 3, Monitors: []protocol.MonitorInfo{
+			{Index: 1, X: 0, Y: 0, W: 1920, H: 1080, Scale: 100, Primary: true},
+			{Index: 2, X: -2560, Y: -300, W: 2560, H: 1440, Scale: 150},
+			{Index: 3, X: 1920, Y: 0, W: 0, H: 0, Scale: 0},
+		}},
+		protocol.MonitorSelect{Source: 255},
 		protocol.MouseMoveRelative{Seq: 1, DX: -2048, DY: 2048},
 		protocol.MouseMoveAbsolute{Seq: 2, ConfigID: 2, X: 0, Y: 719},
 		protocol.MouseButton{Seq: 3, Button: protocol.MouseButtonMiddle, Pressed: protocol.StateReleased},
@@ -289,5 +295,41 @@ func TestIsAllowedLANAddr(t *testing.T) {
 
 	if protocol.IsAllowedLANAddr(netip.Addr{}) {
 		t.Error("IsAllowedLANAddr(invalid) = true, want false")
+	}
+}
+
+// TestMonitorListEncodeRejectsInvalidDomain verifies SPEC-001 AC-16 on the encoding side:
+// the host never emits a MonitorList the client would have to reject.
+func TestMonitorListEncodeRejectsInvalidDomain(t *testing.T) {
+	one := protocol.MonitorInfo{Index: 1, W: 1920, H: 1080, Scale: 100, Primary: true}
+	many := make([]protocol.MonitorInfo, 256)
+	for i := range many {
+		many[i] = protocol.MonitorInfo{Index: uint8(i + 1)}
+	}
+	cases := map[string]protocol.MonitorList{
+		"zero monitors":       {VirtualW: 1920, VirtualH: 1080},
+		"source out of range": {Source: 2, Monitors: []protocol.MonitorInfo{one}},
+		"index zero":          {Monitors: []protocol.MonitorInfo{{Index: 0}}},
+		"duplicate index":     {Monitors: []protocol.MonitorInfo{one, one}},
+		"more than 255":       {Monitors: many},
+	}
+	for name, ml := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := protocol.EncodeMessage(ml); !errors.Is(err, protocol.ErrInvalidFieldValue) {
+				t.Fatalf("EncodeMessage err = %v, want %v", err, protocol.ErrInvalidFieldValue)
+			}
+		})
+	}
+}
+
+// TestMonitorSelectIsNotInput verifies SPEC-001 AC-17 at the codec level: MonitorSelect
+// carries no sequence number and is not an InputMessage.
+func TestMonitorSelectIsNotInput(t *testing.T) {
+	var msg protocol.Message = protocol.MonitorSelect{Source: 1}
+	if _, ok := msg.(protocol.InputMessage); ok {
+		t.Fatal("MonitorSelect must not implement InputMessage")
+	}
+	if protocol.IsPreAuthAllowed(protocol.MsgMonitorSelect) || protocol.IsPreAuthAllowed(protocol.MsgMonitorList) {
+		t.Fatal("monitor messages must not be accepted before SessionAccepted")
 	}
 }

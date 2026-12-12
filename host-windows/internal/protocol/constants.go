@@ -7,7 +7,7 @@ import "time"
 
 const (
 	// Version is the protocol version implemented by this package.
-	Version uint16 = 1
+	Version uint16 = 2
 
 	// DefaultPort is the default TCP port on which the Windows host listens.
 	DefaultPort uint16 = 47321
@@ -20,6 +20,15 @@ const (
 
 	// PINLength is the fixed number of ASCII decimal digits in a pairing PIN.
 	PINLength = 6
+
+	// MonitorListHeaderSize is the fixed byte length of MonitorList before its monitor entries.
+	MonitorListHeaderSize = 14
+
+	// MonitorEntrySize is the fixed byte length of one MonitorList monitor entry.
+	MonitorEntrySize = 16
+
+	// SourceComposite is the MonitorList/MonitorSelect source value for the composite of all monitors.
+	SourceComposite uint8 = 0
 
 	// TokenLength is the fixed byte length of a session reconnection token (256 bits).
 	TokenLength = 32
@@ -79,6 +88,8 @@ const (
 	MsgVideoState      MessageType = 0x34
 	MsgVideoPause      MessageType = 0x35
 	MsgVideoResume     MessageType = 0x36
+	MsgMonitorList     MessageType = 0x37
+	MsgMonitorSelect   MessageType = 0x38
 
 	// Input messages (0x40-0x4F).
 	MsgMouseMoveRelative MessageType = 0x40

@@ -72,6 +72,26 @@ class VectorsTest {
             "VideoState" -> VideoState(int("state"))
             "VideoPause" -> VideoPause
             "VideoResume" -> VideoResume
+            "MonitorList" -> MonitorList(
+                int("virtual_x"),
+                int("virtual_y"),
+                int("virtual_w"),
+                int("virtual_h"),
+                int("source"),
+                f.getValue("monitors").jsonArray.map {
+                    val m = it.jsonObject
+                    MonitorInfo(
+                        index = m.getValue("index").jsonPrimitive.int,
+                        x = m.getValue("x").jsonPrimitive.int,
+                        y = m.getValue("y").jsonPrimitive.int,
+                        w = m.getValue("w").jsonPrimitive.int,
+                        h = m.getValue("h").jsonPrimitive.int,
+                        scale = m.getValue("scale").jsonPrimitive.int,
+                        primary = m.getValue("primary").jsonPrimitive.boolean,
+                    )
+                },
+            )
+            "MonitorSelect" -> MonitorSelect(int("source"))
             "MouseMoveRelative" -> MouseMoveRelative(long("seq"), int("dx").toShort(), int("dy").toShort())
             "MouseMoveAbsolute" -> MouseMoveAbsolute(long("seq"), long("config_id"), int("x"), int("y"))
             "MouseButton" -> MouseButtonEvent(long("seq"), MouseButton.fromCode(int("button")), int("pressed") == 1)
@@ -96,7 +116,7 @@ class VectorsTest {
             assertContentEquals(bytes, encode(message), name)
             assertEquals(message, FrameReader(ByteArrayInputStream(bytes)).read(), name)
         }
-        assertEquals(24, types.size, "há um vetor para cada tipo de mensagem")
+        assertEquals(26, types.size, "há um vetor para cada tipo de mensagem")
     }
 
     @Test

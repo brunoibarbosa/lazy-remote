@@ -1,12 +1,12 @@
 {
-  "version": 1,
+  "version": 2,
   "vectors": [
     {
       "name": "hello_client",
       "type": "Hello",
-      "hex": "010000000006000102020201",
+      "hex": "010000000006000202020201",
       "fields": {
-        "version": 1,
+        "version": 2,
         "role": 2,
         "codecs": [2, 1]
       }
@@ -14,9 +14,9 @@
     {
       "name": "hello_host",
       "type": "Hello",
-      "hex": "0100000000050001010102",
+      "hex": "0100000000050002010102",
       "fields": {
-        "version": 1,
+        "version": 2,
         "role": 1,
         "codecs": [2]
       }
@@ -143,6 +143,77 @@
       "type": "VideoResume",
       "hex": "360000000000",
       "fields": {}
+    },
+    {
+      "name": "monitor_list_two_monitors_negative_origin",
+      "type": "MonitorList",
+      "hex": "37000000002efffffb00000000000c80043802000100000000000000000780043800640102fffffb000000003805000400007d00",
+      "fields": {
+        "virtual_x": -1280,
+        "virtual_y": 0,
+        "virtual_w": 3200,
+        "virtual_h": 1080,
+        "source": 0,
+        "monitors": [
+          {
+            "index": 1,
+            "x": 0,
+            "y": 0,
+            "w": 1920,
+            "h": 1080,
+            "scale": 100,
+            "primary": true
+          },
+          {
+            "index": 2,
+            "x": -1280,
+            "y": 56,
+            "w": 1280,
+            "h": 1024,
+            "scale": 125,
+            "primary": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "monitor_list_single_monitor_selected",
+      "type": "MonitorList",
+      "hex": "37000000001e000000000000000007800438010101000000000000000007800438006401",
+      "fields": {
+        "virtual_x": 0,
+        "virtual_y": 0,
+        "virtual_w": 1920,
+        "virtual_h": 1080,
+        "source": 1,
+        "monitors": [
+          {
+            "index": 1,
+            "x": 0,
+            "y": 0,
+            "w": 1920,
+            "h": 1080,
+            "scale": 100,
+            "primary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "monitor_select_monitor_2",
+      "type": "MonitorSelect",
+      "hex": "38000000000102",
+      "fields": {
+        "source": 2
+      }
+    },
+    {
+      "name": "monitor_select_composite",
+      "type": "MonitorSelect",
+      "hex": "38000000000100",
+      "fields": {
+        "source": 0
+      }
     },
     {
       "name": "mouse_move_relative",

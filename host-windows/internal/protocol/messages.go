@@ -151,6 +151,40 @@ type VideoResume struct{}
 // Type returns MsgVideoResume.
 func (VideoResume) Type() MessageType { return MsgVideoResume }
 
+// MonitorInfo describes one display in MonitorList, in physical pixels of the virtual desktop.
+type MonitorInfo struct {
+	Index   uint8
+	X       int32
+	Y       int32
+	W       uint16
+	H       uint16
+	Scale   uint16
+	Primary bool
+}
+
+// MonitorList announces the virtual desktop geometry, the displays, and the effective capture source.
+// Source is SourceComposite (0) or the Index of one entry in Monitors.
+type MonitorList struct {
+	VirtualX int32
+	VirtualY int32
+	VirtualW uint16
+	VirtualH uint16
+	Source   uint8
+	Monitors []MonitorInfo
+}
+
+// Type returns MsgMonitorList.
+func (MonitorList) Type() MessageType { return MsgMonitorList }
+
+// MonitorSelect asks the host to capture the composite (0) or one monitor index.
+// It is not an input event: it carries no sequence number and is never acknowledged by InputAck.
+type MonitorSelect struct {
+	Source uint8
+}
+
+// Type returns MsgMonitorSelect.
+func (MonitorSelect) Type() MessageType { return MsgMonitorSelect }
+
 // MouseMoveRelative conveys a relative trackpad cursor displacement in desktop pixels.
 type MouseMoveRelative struct {
 	Seq uint32
@@ -397,6 +431,34 @@ func EncodePayload(msg Message) ([]byte, error) {
 			return nil, wrapError(ErrInvalidFieldValue, "video state=%d", m.State)
 		}
 		return []byte{uint8(m.State)}, nil
+
+	case MonitorList:
+		if err := validateMonitorList(m); err != nil {
+			return nil, err
+		}
+		buf := make([]byte, MonitorListHeaderSize+MonitorEntrySize*len(m.Monitors))
+		binary.BigEndian.PutUint32(buf[0:4], uint32(m.VirtualX))
+		binary.BigEndian.PutUint32(buf[4:8], uint32(m.VirtualY))
+		binary.BigEndian.PutUint16(buf[8:10], m.VirtualW)
+		binary.BigEndian.PutUint16(buf[10:12], m.VirtualH)
+		buf[12] = uint8(len(m.Monitors))
+		buf[13] = m.Source
+		for i, mon := range m.Monitors {
+			e := buf[MonitorListHeaderSize+i*MonitorEntrySize:]
+			e[0] = mon.Index
+			binary.BigEndian.PutUint32(e[1:5], uint32(mon.X))
+			binary.BigEndian.PutUint32(e[5:9], uint32(mon.Y))
+			binary.BigEndian.PutUint16(e[9:11], mon.W)
+			binary.BigEndian.PutUint16(e[11:13], mon.H)
+			binary.BigEndian.PutUint16(e[13:15], mon.Scale)
+			if mon.Primary {
+				e[15] = 1
+			}
+		}
+		return buf, nil
+
+	case MonitorSelect:
+		return []byte{m.Source}, nil
 
 	case MouseMoveRelative:
 		buf := make([]byte, 8)
@@ -656,6 +718,49 @@ func DecodeFrame(f Frame) (Message, error) {
 		}
 		return VideoResume{}, nil
 
+	case MsgMonitorList:
+		if len(p) < MonitorListHeaderSize {
+			return nil, wrapError(ErrMalformedFrame, "monitor list len=%d < %d", len(p), MonitorListHeaderSize)
+		}
+		count := int(p[12])
+		if len(p) != MonitorListHeaderSize+MonitorEntrySize*count {
+			return nil, wrapError(ErrMalformedFrame, "monitor list monitor_count=%d payload len=%d", count, len(p))
+		}
+		ml := MonitorList{
+			VirtualX: int32(binary.BigEndian.Uint32(p[0:4])),
+			VirtualY: int32(binary.BigEndian.Uint32(p[4:8])),
+			VirtualW: binary.BigEndian.Uint16(p[8:10]),
+			VirtualH: binary.BigEndian.Uint16(p[10:12]),
+			Source:   p[13],
+			Monitors: make([]MonitorInfo, count),
+		}
+		for i := 0; i < count; i++ {
+			e := p[MonitorListHeaderSize+i*MonitorEntrySize:]
+			primary, ok := decodeBoolByte(e[15])
+			if !ok {
+				return nil, wrapError(ErrInvalidFieldValue, "monitor list primary=%d", e[15])
+			}
+			ml.Monitors[i] = MonitorInfo{
+				Index:   e[0],
+				X:       int32(binary.BigEndian.Uint32(e[1:5])),
+				Y:       int32(binary.BigEndian.Uint32(e[5:9])),
+				W:       binary.BigEndian.Uint16(e[9:11]),
+				H:       binary.BigEndian.Uint16(e[11:13]),
+				Scale:   binary.BigEndian.Uint16(e[13:15]),
+				Primary: primary,
+			}
+		}
+		if err := validateMonitorList(ml); err != nil {
+			return nil, err
+		}
+		return ml, nil
+
+	case MsgMonitorSelect:
+		if len(p) != 1 {
+			return nil, wrapError(ErrMalformedFrame, "monitor select len=%d want 1", len(p))
+		}
+		return MonitorSelect{Source: p[0]}, nil
+
 	case MsgMouseMoveRelative:
 		if len(p) != 8 {
 			return nil, wrapError(ErrMalformedFrame, "mouse move relative len=%d want 8", len(p))
@@ -769,6 +874,32 @@ func ValidateTextContent(s string) (InputRejectReason, bool) {
 		}
 	}
 	return 0, true
+}
+
+// validateMonitorList checks the MonitorList domain rules of SPEC-001: at least one and at most
+// 255 monitors, indices unique and within 1..monitor_count, and source 0 or an existing index.
+func validateMonitorList(m MonitorList) error {
+	count := len(m.Monitors)
+	if count == 0 {
+		return wrapError(ErrInvalidFieldValue, "monitor list monitor_count=0")
+	}
+	if count > math.MaxUint8 {
+		return wrapError(ErrInvalidFieldValue, "monitor list monitor_count=%d exceeds 255", count)
+	}
+	seen := make(map[uint8]bool, count)
+	for _, mon := range m.Monitors {
+		if mon.Index == 0 || int(mon.Index) > count {
+			return wrapError(ErrInvalidFieldValue, "monitor list index=%d outside 1..%d", mon.Index, count)
+		}
+		if seen[mon.Index] {
+			return wrapError(ErrInvalidFieldValue, "monitor list duplicate index=%d", mon.Index)
+		}
+		seen[mon.Index] = true
+	}
+	if int(m.Source) > count {
+		return wrapError(ErrInvalidFieldValue, "monitor list source=%d outside 0..%d", m.Source, count)
+	}
+	return nil
 }
 
 func isASCIIPIN(pin [PINLength]byte) bool {

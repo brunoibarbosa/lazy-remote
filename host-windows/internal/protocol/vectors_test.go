@@ -104,6 +104,8 @@ func TestValidVectorsContract(t *testing.T) {
 		protocol.MsgVideoState,
 		protocol.MsgVideoPause,
 		protocol.MsgVideoResume,
+		protocol.MsgMonitorList,
+		protocol.MsgMonitorSelect,
 		protocol.MsgMouseMoveRelative,
 		protocol.MsgMouseMoveAbsolute,
 		protocol.MsgMouseButton,
@@ -289,6 +291,31 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 		return protocol.VideoPause{}
 	case "VideoResume":
 		return protocol.VideoResume{}
+	case "MonitorList":
+		rawMonitors := fields["monitors"].([]any)
+		monitors := make([]protocol.MonitorInfo, len(rawMonitors))
+		for i, raw := range rawMonitors {
+			m := raw.(map[string]any)
+			monitors[i] = protocol.MonitorInfo{
+				Index:   uint8(m["index"].(float64)),
+				X:       int32(m["x"].(float64)),
+				Y:       int32(m["y"].(float64)),
+				W:       uint16(m["w"].(float64)),
+				H:       uint16(m["h"].(float64)),
+				Scale:   uint16(m["scale"].(float64)),
+				Primary: m["primary"].(bool),
+			}
+		}
+		return protocol.MonitorList{
+			VirtualX: int32(i64("virtual_x")),
+			VirtualY: int32(i64("virtual_y")),
+			VirtualW: uint16(u64("virtual_w")),
+			VirtualH: uint16(u64("virtual_h")),
+			Source:   uint8(u64("source")),
+			Monitors: monitors,
+		}
+	case "MonitorSelect":
+		return protocol.MonitorSelect{Source: uint8(u64("source"))}
 	case "MouseMoveRelative":
 		return protocol.MouseMoveRelative{
 			Seq: uint32(u64("seq")),
