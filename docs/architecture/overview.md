@@ -12,7 +12,7 @@ dispositivo Android na mesma rede local (LAN), sem infraestrutura externa. O pro
 As decisões estruturais do MVP estão aceitas nos ADRs 0001 a 0007 (aprovadas pelo mantenedor em 2026-12-09, commits
 `c0ce243` e `6a5f6b4`). O [ADR-0007](adr/ADR-0007-client-session-states.md) (`Accepted`) registra a revisão da
 decisão 4 de `ADR-0006` sobre os estados da sessão no cliente Android. O
-[ADR-0008](adr/ADR-0008-multi-monitor-capture.md) (`Proposed`) propõe a captura de todos os monitores, os modos
+[ADR-0008](adr/ADR-0008-multi-monitor-capture.md) (`Accepted`) propõe a captura de todos os monitores, os modos
 composto e monitor individual e o zoom do vídeo por pinça; enquanto não for aceito, a arquitetura em vigor continua
 a do ADR-0002 (um monitor). Esta visão descreve a arquitetura em vigor para o MVP e marca o que depende da aprovação.
 
@@ -40,7 +40,7 @@ a do ADR-0002 (um monitor). Esta visão descreve a arquitetura em vigor para o M
 - **Vídeo:** `Capturer` (DXGI Desktop Duplication por saída, alternativa GDI) → `Encoder` (H.264 via `ffmpeg`
   quando disponível, alternativa JPEG em Go puro), codec negociado no handshake. A região capturada é uma fonte
   selecionável: o desktop virtual inteiro (composto) ou um monitor
-  ([ADR-0008](adr/ADR-0008-multi-monitor-capture.md), proposto). ([ADR-0002](adr/ADR-0002-video-pipeline.md))
+  ([ADR-0008](adr/ADR-0008-multi-monitor-capture.md), aceito). ([ADR-0002](adr/ADR-0002-video-pipeline.md))
 - **Entrada:** eventos de baixo nível com sequência e confirmação; gestos interpretados no cliente; `Injector` como
   única saída para `SendInput`. ([ADR-0003](adr/ADR-0003-input-event-protocol.md))
 - **Isolamento de testes:** só o executável do host importa o adaptador real de `SendInput`; uma verificação em
