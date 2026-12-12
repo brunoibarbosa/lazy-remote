@@ -402,8 +402,8 @@ proposta, aguardando aprovação do mantenedor:**
 
 ## Interface
 
-> **Proposta aguardando aprovação do mantenedor.** Este design não vale até a aprovação ser registrada aqui, com data,
-> pelo mantenedor.
+> **Aprovado pelo mantenedor em 2026-12-11** (seletor de telas, selo da fonte, estado "Trocando de tela", aviso de
+> composto e botão "100%"). A implementação do T10 segue este design; a conferência contra ele fica no T11.
 
 **Tela de sessão** (`Active`): o vídeo ocupa toda a área útil, com barras neutras nas sobras de proporção. Uma barra de
 ferramentas compacta, recolhível, no topo, com (da esquerda para a direita):
@@ -435,8 +435,8 @@ A barra recolhida deixa uma alça pequena no topo para reabrir. O cursor é uma 
 sobre o vídeo, na posição transformada pelo zoom e pelo deslocamento. O aviso de composto abaixo do mínimo usa o selo
 de aviso com dica, sem depender só de cor.
 
-> **Mudança visual pendente de aprovação:** o seletor de telas, o selo da fonte, o estado "Trocando de tela" e o aviso
-> de composto são propostas e só valem depois de aprovadas pelo mantenedor na seção Interface, com data.
+> **Mudança visual aprovada em 2026-12-11:** o seletor de telas, o selo da fonte, o estado "Trocando de tela" e o aviso
+> de composto valem como descritos acima.
 
 ## Pendências
 
@@ -455,7 +455,7 @@ de aviso com dica, sem depender só de cor.
 | Latência do `MediaCodec` e `KEY_LOW_LATENCY` no aparelho do mantenedor | ADR-0002, ADR-0006 | Pesquisa (`RES`) |
 | Monitor em retrato: limite de 1920×1080 por eixo ou por área | FR-002, ADR-0002 | Escalada ao mantenedor |
 | Repetição de quadro com H.264 em tela estática: confirmar o custo de banda | ADR-0002 | Pesquisa (`RES`) |
-| Design do seletor de telas, do selo da fonte e do estado "Trocando de tela" | ADR-0008, [ui-standards](../governance/ui-standards.md) | Gate de mudança visual: aprovação do mantenedor |
+| Design do seletor de telas, do selo da fonte e do estado "Trocando de tela" | ADR-0008, [ui-standards](../governance/ui-standards.md) | Aprovado em 2026-12-11; falta a conferência da implementação (PLAN-001/T11) |
 | Troca automática de monitor ao cruzar a borda e zoom no composto acima de 4× | ADR-0008 | Evolução futura, se o uso justificar |
 
 ## Histórico

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -69,10 +70,11 @@ func newMultiHost(t *testing.T, layout video.Layout) multiHost {
 	}
 }
 
-// tick lets the capture loop register its timer, then fires one frame interval.
+// tick lets the capture loop register its timer, then fires one layout interval (a frame
+// tick that also re-reads the display layout).
 func (m multiHost) tick() {
 	time.Sleep(20 * time.Millisecond)
-	m.clock.Advance(time.Second / 30)
+	m.clock.Advance(layoutInterval)
 }
 
 // readUntil reads and discards cursor, video and video-state traffic until pick accepts a message.
@@ -363,4 +365,110 @@ func TestCursorMessageFollowsRegion(t *testing.T) {
 			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
+}
+
+// threeLayout: three 1920x1080 monitors in a row, the primary one in the middle.
+func threeLayout(primary int) video.Layout {
+	layout := video.Layout{Virtual: video.Rect{X: -1920, W: 5760, H: 1080}}
+	xs := []int{-1920, 0, 1920}
+	for i, x := range xs {
+		layout.Monitors = append(layout.Monitors, video.Monitor{
+			Index: i + 1, Bounds: video.Rect{X: x, W: 1920, H: 1080}, ScalePercent: 100, Primary: i == primary,
+		})
+	}
+	return layout
+}
+
+// ADR-0008 §9: the shown monitor is followed by rectangle. Removing monitor 2 renumbers monitor 3;
+// the host keeps showing the same screen, announcing only the new list.
+func TestShownMonitorFollowedByRectangleWhenIndicesShift(t *testing.T) {
+	m := newMultiHost(t, threeLayout(1))
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	p.nextStreamConfig()
+	p.send(protocol.MonitorSelect{Source: 3})
+	m.tick()
+	p.nextStreamConfig()
+
+	shifted := video.Layout{
+		Virtual: video.Rect{X: -1920, W: 5760, H: 1080},
+		Monitors: []video.Monitor{
+			{Index: 1, Bounds: video.Rect{X: -1920, W: 1920, H: 1080}, ScalePercent: 100, Primary: true},
+			{Index: 2, Bounds: video.Rect{X: 1920, W: 1920, H: 1080}, ScalePercent: 100},
+		},
+	}
+	m.displays.SetLayout(shifted)
+	m.tick()
+	if list := p.monitorList(); list.Source != 2 || list.Monitors[1].X != 1920 {
+		t.Fatalf("list = %+v, want the same screen as source 2", list)
+	}
+	p.expectNoConfigTraffic()
+}
+
+// The shown monitor disappears among three: back to the composite, with a new StreamConfig.
+func TestShownMonitorGoneAmongThreeFallsBackToComposite(t *testing.T) {
+	m := newMultiHost(t, threeLayout(1))
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	p.nextStreamConfig()
+	p.send(protocol.MonitorSelect{Source: 2})
+	m.tick()
+	selected := p.nextStreamConfig()
+
+	m.displays.SetLayout(video.Layout{
+		Virtual: video.Rect{X: -1920, W: 5760, H: 1080},
+		Monitors: []video.Monitor{
+			{Index: 1, Bounds: video.Rect{X: -1920, W: 1920, H: 1080}, ScalePercent: 100, Primary: true},
+			{Index: 2, Bounds: video.Rect{X: 1920, W: 1920, H: 1080}, ScalePercent: 100},
+		},
+	})
+	m.tick()
+	if list := p.monitorList(); list.Source != 0 {
+		t.Fatalf("list source = %d, want the composite", list.Source)
+	}
+	if config := p.nextStreamConfig(); config.ConfigID == selected.ConfigID || config.DesktopW != 5760 {
+		t.Fatalf("config = %+v", config)
+	}
+}
+
+// Changing the primary monitor reorders the indices without any disconnection.
+func TestPrimaryChangeKeepsShownMonitor(t *testing.T) {
+	m := newMultiHost(t, threeLayout(1))
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	p.nextStreamConfig()
+	p.send(protocol.MonitorSelect{Source: 3})
+	m.tick()
+	p.nextStreamConfig()
+
+	// Monitor 3 (x = 1920) becomes the primary: the adapter lists the primary first.
+	reordered := video.Layout{
+		Virtual: video.Rect{X: -1920, W: 5760, H: 1080},
+		Monitors: []video.Monitor{
+			{Index: 1, Bounds: video.Rect{X: 1920, W: 1920, H: 1080}, ScalePercent: 100, Primary: true},
+			{Index: 2, Bounds: video.Rect{X: -1920, W: 1920, H: 1080}, ScalePercent: 100},
+			{Index: 3, Bounds: video.Rect{W: 1920, H: 1080}, ScalePercent: 100},
+		},
+	}
+	m.displays.SetLayout(reordered)
+	m.tick()
+	if list := p.monitorList(); list.Source != 1 {
+		t.Fatalf("list source = %d, want 1 (same screen, new index)", list.Source)
+	}
+	p.expectNoConfigTraffic()
+}
+
+// A failed first reading is retried instead of leaving the session without a stream.
+func TestVideoStartsOnceTheLayoutBecomesAvailable(t *testing.T) {
+	m := newMultiHost(t, dualLayout)
+	m.displays.SetError(errors.New("no displays"))
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	m.displays.SetError(nil)
+	time.Sleep(20 * time.Millisecond)
+	m.clock.Advance(layoutInterval)
+	if list := p.monitorList(); len(list.Monitors) != 2 {
+		t.Fatalf("list = %+v", list)
+	}
+	p.nextStreamConfig()
 }

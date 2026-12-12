@@ -346,6 +346,11 @@ func (s *Server) runSession(conn net.Conn, out *outbound, id uint64, control <-c
 		cursor = s.cfg.Capturer.Cursor
 	}
 	layout, err := s.readLayout()
+	if err != nil && s.cfg.Capturer != nil {
+		// The video loop retries the reading; until it announces a geometry, input is
+		// clamped to a default desktop rather than ending the session.
+		layout, err = video.Layout{Virtual: video.Rect{W: 1920, H: 1080}}, nil
+	}
 	var st *inputState
 	if err == nil {
 		st, err = newInputState(s.cfg.Injector, stream, layout.Virtual, cursor)

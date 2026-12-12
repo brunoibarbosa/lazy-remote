@@ -37,9 +37,16 @@ data class ScreenSelection(
         // (índice obsoleto, pausa) e nenhum `StreamConfig` virá; para de esperar.
         val refused = requested != null && received.source != requested
         // A tela exibida sumiu: o host voltou ao composto sem que o usuário pedisse.
+        // O host segue a tela pelo retângulo: se a tela exibida ainda existe na lista nova (por
+        // exemplo, é a única que restou), ela não foi desconectada.
+        val shownBounds = list?.monitors?.firstOrNull { it.index == source }
+            ?.let { listOf(it.x, it.y, it.w, it.h) }
+        val stillThere = shownBounds != null &&
+            received.monitors.any { listOf(it.x, it.y, it.w, it.h) == shownBounds }
         val lostScreen = source != SOURCE_COMPOSITE &&
             received.source == SOURCE_COMPOSITE &&
-            requested != SOURCE_COMPOSITE
+            requested != SOURCE_COMPOSITE &&
+            !stillThere
         return copy(
             list = received,
             source = received.source,

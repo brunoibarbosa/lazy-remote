@@ -586,7 +586,7 @@ func TestGeometryChangeSendsNewStreamConfig(t *testing.T) {
 	displays.SetLayout(singleLayout(1280, 720))
 	clk := h.srv.cfg.Clock.(*fakes.FakeClock)
 	time.Sleep(20 * time.Millisecond) // let the capture loop register its timer
-	clk.Advance(time.Second / 30)
+	clk.Advance(layoutInterval)
 	second := p.streamConfig()
 	if second.ConfigID == first.ConfigID || second.FrameW != 1280 || second.DesktopH != 720 {
 		t.Fatalf("second config = %+v (first %+v)", second, first)

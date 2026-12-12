@@ -98,6 +98,14 @@ class ScreenSelectionTest {
     }
 
     @Test
+    fun `tela exibida que ainda existe na lista nova nao conta como desconectada`() {
+        // Duas telas, vendo a 2; a 1 sai e a 2 vira a única: o host mostra o composto, sem aviso.
+        val viewing = ScreenSelection().onMonitorList(list(2, monitor(1, 0), monitor(2, 1920)))
+        val after = viewing.onMonitorList(list(0, monitor(1, 1920, primary = true)))
+        assertFalse(after.disconnected)
+    }
+
+    @Test
     fun `voltar ao composto por escolha do usuario nao mostra aviso`() {
         val viewing = ScreenSelection().onMonitorList(list(2, monitor(1, 0), monitor(2, 1920)))
         val (pending, send) = viewing.request(0, enabled = true)

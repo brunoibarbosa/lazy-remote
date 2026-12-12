@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"log"
 	"sync"
 	"time"
 
@@ -117,6 +118,27 @@ func (s *Server) readLayout() (video.Layout, error) {
 	return layout, layout.Validate()
 }
 
+// layoutInterval is how often the display layout is read while streaming.
+const layoutInterval = 500 * time.Millisecond
+
+// followShown returns the source that keeps showing the monitor with the given bounds in
+// a new layout: its new index, or the composite when it is no longer there (the client
+// then tells the user the screen was disconnected). The composite stays the composite.
+func followShown(layout video.Layout, source uint8, shown video.Rect) uint8 {
+	if source == protocol.SourceComposite {
+		return source
+	}
+	for _, m := range layout.Monitors {
+		if m.Bounds == shown {
+			if len(layout.Monitors) == 1 {
+				return protocol.SourceComposite
+			}
+			return uint8(m.Index)
+		}
+	}
+	return protocol.SourceComposite
+}
+
 // resolveSource maps a requested source onto a layout. With a single monitor the
 // composite and the individual view are the same, so the source stays composite.
 func resolveSource(layout video.Layout, source uint8) (uint8, bool) {
@@ -136,10 +158,26 @@ func resolveSource(layout video.Layout, source uint8) (uint8, bool) {
 // region changes, a new StreamConfig followed by a keyframe (SPEC-003).
 func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamState, done <-chan struct{}) {
 	layout, err := s.readLayout()
-	if err != nil {
-		return
+	for logged := false; err != nil; {
+		// No geometry, no MonitorList and no StreamConfig: the client keeps loading, like
+		// any other capture failure (SPEC-003 "Erros"). Retry instead of ending silently.
+		if !logged {
+			log.Printf("server: display layout unavailable, video not started: %v", err)
+			logged = true
+		}
+		select {
+		case <-done:
+			return
+		case <-s.cfg.Clock.After(layoutInterval):
+		}
+		layout, err = s.readLayout()
 	}
 	source := protocol.SourceComposite
+	// shown is the bounds of the monitor being viewed. The monitor is followed by
+	// rectangle, not by index: indices are renumbered when a monitor leaves or the
+	// primary changes (ADR-0008 §9).
+	var shown video.Rect
+	lastLayoutUS := s.cfg.Clock.MonotonicMicros()
 	g, err := s.announce(out, stream, layout, source)
 	if err != nil {
 		return
@@ -177,6 +215,10 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 		region, err := next.Region(nextSource)
 		if err != nil {
 			return true
+		}
+		shown = video.Rect{}
+		if nextSource != protocol.SourceComposite {
+			shown = region
 		}
 		if region == g.region {
 			layout, source = next, nextSource
@@ -216,15 +258,14 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 				}
 			}
 
-			// A failed or invalid reading keeps the geometry in force.
-			if next, err := s.readLayout(); err == nil && !next.Equal(layout) {
-				nextSource, _ := resolveSource(next, source)
-				if int(source) > len(next.Monitors) {
-					// The monitor being shown is gone: back to the composite.
-					nextSource = protocol.SourceComposite
-				}
-				if !reconfigure(next, nextSource) {
-					return
+			// The layout is read twice a second, not per frame: enumerating monitors and
+			// their DPI is not free. A failed or invalid reading keeps the geometry in force.
+			if now := s.cfg.Clock.MonotonicMicros(); now-lastLayoutUS >= uint64(layoutInterval/time.Microsecond) {
+				lastLayoutUS = now
+				if next, err := s.readLayout(); err == nil && !next.Equal(layout) {
+					if !reconfigure(next, followShown(next, source, shown)) {
+						return
+					}
 				}
 			}
 			if requested, ok := vc.takeSelection(); ok {

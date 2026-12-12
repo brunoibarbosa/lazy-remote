@@ -81,9 +81,8 @@ O Gradle Wrapper está incluído (Gradle 8.11.1). O APK de debug sai em
   local (`1.6`) multiplicada pela escala do desktop virtual (1×–3×, faixa a definir na
   validação).
 - O seletor de telas, o selo da fonte, o estado "Trocando de tela…" e o aviso de composto
-  seguem a proposta da seção Interface da `SPEC-003`, **ainda sem aprovação do mantenedor**
-  (PLAN-001/T11): o código existe, mas o design aprovado e a conferência contra ele estão
-  pendentes. Nada disso foi visto em aparelho.
+  seguem o design aprovado pelo mantenedor em 2026-12-11 (seção Interface da `SPEC-003`); a
+  conferência contra o design (PLAN-001/T11) e a vista em aparelho continuam pendentes.
 - Ao trocar de tela o cliente confia em `MonitorList`/`StreamConfig` do host: se o host
   recusar a seleção (índice obsoleto ou pausa), o aviso "Trocando de tela…" some ao chegar a
   lista com a fonte antiga. Com o monitor exibido removido, a tela volta ao composto e mostra
