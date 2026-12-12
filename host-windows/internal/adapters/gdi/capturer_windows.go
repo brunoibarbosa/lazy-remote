@@ -73,15 +73,16 @@ type bitmapInfo struct {
 
 // Capturer implements video.Capturer using Windows GDI APIs.
 type Capturer struct {
-	mu        sync.Mutex
-	width     int
-	height    int
-	hdcScreen syscall.Handle
-	hdcMem    syscall.Handle
-	hBitmap   syscall.Handle
-	oldBitmap syscall.Handle
-	origin    time.Time
-	closed    bool
+	mu             sync.Mutex
+	width          int
+	height         int
+	hdcScreen      syscall.Handle
+	hdcMem         syscall.Handle
+	hBitmap        syscall.Handle
+	oldBitmap      syscall.Handle
+	bitmapSelected bool
+	origin         time.Time
+	closed         bool
 }
 
 // New returns a new GDI Capturer instance.
@@ -131,6 +132,12 @@ func (c *Capturer) Capture() (video.RawFrame, error) {
 		return video.RawFrame{}, fmt.Errorf("gdi: %w", err)
 	}
 
+	// GetDIBits requires the bitmap not to be selected into a device context, so
+	// the drawing selection is released around the read and restored for the next
+	// BitBlt. With the bitmap selected, GetDIBits fails with
+	// ERROR_INVALID_PARAMETER and every capture would be lost.
+	c.deselectBitmapLocked()
+
 	stride := w * 4
 	pixels := make([]byte, stride*h)
 	bi := bitmapInfo{header: bitmapInfoHeader{
@@ -142,14 +149,18 @@ func (c *Capturer) Capture() (video.RawFrame, error) {
 		biCompression: 0, // BI_RGB
 	}}
 	lines, _, err := procGetDIBits.Call(
-		uintptr(c.hdcScreen), uintptr(c.hBitmap), 0, uintptr(h),
+		uintptr(c.hdcMem), uintptr(c.hBitmap), 0, uintptr(h),
 		uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&bi)), dibRGBColors,
 	)
+	selectErr := c.selectBitmapLocked()
 	if lines == 0 {
 		if err == syscall.Errno(0) {
 			err = errors.New("GetDIBits failed")
 		}
 		return video.RawFrame{}, fmt.Errorf("gdi: %w", err)
+	}
+	if selectErr != nil {
+		return video.RawFrame{}, selectErr
 	}
 
 	return video.RawFrame{
@@ -197,7 +208,7 @@ func (c *Capturer) ensureLocked(w, h int) error {
 		c.hdcScreen = syscall.Handle(hdc)
 	}
 	if c.width == w && c.height == h && c.hBitmap != 0 {
-		return nil
+		return c.selectBitmapLocked()
 	}
 	c.releaseBitmapLocked()
 
@@ -213,16 +224,45 @@ func (c *Capturer) ensureLocked(w, h int) error {
 	}
 	c.hBitmap = syscall.Handle(hBitmap)
 
-	old, _, _ := procSelectObject.Call(uintptr(c.hdcMem), uintptr(c.hBitmap))
-	c.oldBitmap = syscall.Handle(old)
+	if err := c.selectBitmapLocked(); err != nil {
+		return err
+	}
 	c.width, c.height = w, h
 	return nil
 }
 
-func (c *Capturer) releaseBitmapLocked() {
-	if c.hdcMem != 0 && c.oldBitmap != 0 {
-		procSelectObject.Call(uintptr(c.hdcMem), uintptr(c.oldBitmap))
+// deselectBitmapLocked releases the bitmap from the memory DC, as GetDIBits
+// requires, and keeps the previous object for a later reselect.
+func (c *Capturer) deselectBitmapLocked() {
+	if c.hdcMem == 0 || !c.bitmapSelected {
+		return
 	}
+	procSelectObject.Call(uintptr(c.hdcMem), uintptr(c.oldBitmap))
+	c.bitmapSelected = false
+}
+
+// selectBitmapLocked selects the capture bitmap into the memory DC for BitBlt.
+func (c *Capturer) selectBitmapLocked() error {
+	if c.hdcMem == 0 || c.hBitmap == 0 {
+		return errors.New("gdi: bitmap not created")
+	}
+	if c.bitmapSelected {
+		return nil
+	}
+	old, _, err := procSelectObject.Call(uintptr(c.hdcMem), uintptr(c.hBitmap))
+	if old == 0 {
+		if err == syscall.Errno(0) {
+			err = errors.New("SelectObject failed")
+		}
+		return fmt.Errorf("gdi: %w", err)
+	}
+	c.oldBitmap = syscall.Handle(old)
+	c.bitmapSelected = true
+	return nil
+}
+
+func (c *Capturer) releaseBitmapLocked() {
+	c.deselectBitmapLocked()
 	if c.hBitmap != 0 {
 		procDeleteObject.Call(uintptr(c.hBitmap))
 	}
@@ -232,6 +272,7 @@ func (c *Capturer) releaseBitmapLocked() {
 	c.hBitmap = 0
 	c.hdcMem = 0
 	c.oldBitmap = 0
+	c.bitmapSelected = false
 	c.width, c.height = 0, 0
 }
 

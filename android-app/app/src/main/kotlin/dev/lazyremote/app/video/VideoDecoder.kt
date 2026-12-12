@@ -17,11 +17,13 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * Toda a decodificação acontece em uma thread própria, nunca na thread da interface.
  * Somente o quadro mais recente é exibido: quadros que chegam durante uma decodificação
- * substituem o pendente (SPEC-003).
+ * substituem o pendente (SPEC-003). Um quadro que chega antes de `configure` fica retido
+ * e é desenhado assim que o codec existir, em vez de ser perdido.
  */
 class VideoDecoder(
     private val surfaceView: SurfaceView,
     private val onError: () -> Unit = {},
+    private val onRendered: () -> Unit = {},
 ) {
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "lazy-remote-video")
@@ -53,6 +55,8 @@ class VideoDecoder(
             if (codec == Codec.H264) {
                 runCatching { startH264() }.onFailure { onError() }
             }
+            // Desenha um quadro que tenha chegado antes do codec ficar pronto.
+            scheduleDrain()
         }
     }
 
@@ -67,27 +71,32 @@ class VideoDecoder(
         if (!draining.compareAndSet(false, true)) return
         executor.execute {
             try {
-                while (true) {
+                // Sem codec configurado, o quadro mais recente fica retido para o
+                // `configure` seguinte; descartá-lo perderia o primeiro quadro-chave.
+                while (kind != null && active && !released) {
                     val frame = latest.getAndSet(null) ?: break
-                    try {
+                    val rendered = try {
                         render(frame)
                     } catch (e: Exception) {
                         if (active) onError()
+                        false
                     }
+                    if (rendered) onRendered()
                 }
             } finally {
                 draining.set(false)
-                if (latest.get() != null) scheduleDrain()
+                if (latest.get() != null && kind != null && active && !released) scheduleDrain()
             }
         }
     }
 
-    private fun render(frame: Frame) {
-        if (released) return
-        when (kind) {
+    /** Devolve true somente quando um quadro foi realmente desenhado. */
+    private fun render(frame: Frame): Boolean {
+        if (released || !active) return false
+        return when (kind) {
             Codec.H264 -> decodeH264(frame)
             Codec.JPEG -> drawJpeg(frame.data)
-            null -> Unit
+            null -> false
         }
     }
 
@@ -102,10 +111,10 @@ class VideoDecoder(
         mediaCodec = decoder
     }
 
-    private fun decodeH264(frame: Frame) {
+    private fun decodeH264(frame: Frame): Boolean {
         val decoder = mediaCodec ?: run {
-            startH264()
-            return
+            runCatching { startH264() }.onFailure { onError() }
+            return false
         }
         val inputIndex = decoder.dequeueInputBuffer(10_000)
         if (inputIndex >= 0) {
@@ -118,28 +127,36 @@ class VideoDecoder(
                 decoder.queueInputBuffer(inputIndex, 0, frame.data.size, frame.captureUs(), 0)
             }
         }
+        var rendered = false
         val info = MediaCodec.BufferInfo()
         while (true) {
             when (val outputIndex = decoder.dequeueOutputBuffer(info, 0)) {
                 MediaCodec.INFO_TRY_AGAIN_LATER -> break
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
-                else -> if (outputIndex >= 0) decoder.releaseOutputBuffer(outputIndex, true)
+                else -> if (outputIndex >= 0) {
+                    decoder.releaseOutputBuffer(outputIndex, true)
+                    rendered = true
+                }
             }
         }
+        return rendered
     }
 
-    private fun drawJpeg(data: ByteArray) {
+    private fun drawJpeg(data: ByteArray): Boolean {
         val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size)
-            ?: throw IllegalStateException("quadro JPEG inválido")
+            ?: throw IllegalStateException("invalid JPEG frame")
         try {
             val holder = surfaceView.holder
-            val canvas = holder.lockCanvas() ?: return
+            // `lockCanvas` devolve null quando a superfície não está pronta: é erro, não
+            // um quadro exibido; o chamador pede um quadro-chave e mantém o carregamento.
+            val canvas = holder.lockCanvas() ?: throw IllegalStateException("video surface unavailable")
             try {
                 // A superfície já tem a proporção do quadro; desenhar nela inteira mantém a escala.
                 canvas.drawBitmap(bitmap, null, Rect(0, 0, canvas.width, canvas.height), null)
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }
+            return true
         } finally {
             bitmap.recycle()
         }

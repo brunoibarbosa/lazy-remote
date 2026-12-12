@@ -32,9 +32,11 @@ O Gradle Wrapper está incluído (Gradle 8.11.1). O APK de debug sai em
 - `:protocol`: contrato e testes JVM escritos.
 - `:client-core`: máquina de estados, `ReconnectPolicy` (5 tentativas, esperas de
   0,5/1/2/4/7 s, 3 s por tentativa, teto de 30 s), fila de entrada, tabela fechada de teclas,
-  estado dos modificadores, captura de texto do IME com blocos UTF-8 de até 1024 bytes,
-  geometria do modo Toque Direto (retângulo útil, zoom 1×–4×, pan limitado, cursor→tela) e
-  testes JVM.
+  estado dos modificadores (o segundo toque em `Win` solta a tecla e abre o Menu Iniciar;
+  travar `Win` é só pelo toque longo), redutor do fluxo de vídeo (primeiro quadro-chave de
+  cada configuração e confirmação de que o quadro foi exibido), captura de texto do IME com
+  blocos UTF-8 de até 1024 bytes, geometria do modo Toque Direto (retângulo útil, zoom
+  1×–4×, pan limitado, cursor→tela) e testes JVM.
 - `:app`: telas de Conectar, PIN, Conectando, Sessão e Sessão encerrada; leitura de QR Code
   com CameraX + ML Kit aceitando somente `IP:porta`; conexão TLS 1.3 com fixação de
   impressão digital por endereço e aviso de computador diferente; vídeo H.264/JPEG em thread

@@ -78,6 +78,29 @@ class ModifierBarTest {
     }
 
     @Test
+    fun `win sozinho solta no segundo toque e abre o menu Iniciar`() {
+        val bar = ModifierBar()
+        assertEquals(listOf(ClientInput.Key(KeyCodes.WIN, true)), bar.tap(KeyModifier.WIN, 0L))
+        assertEquals(ModifierMode.ONE_SHOT, bar.mode(KeyModifier.WIN))
+
+        // O segundo toque rápido solta `Win`; se travasse, a soltura que abre o Menu
+        // Iniciar nunca chegaria ao host (SPEC-005, "Win sozinho").
+        assertEquals(listOf(ClientInput.Key(KeyCodes.WIN, false)), bar.tap(KeyModifier.WIN, 120L))
+        assertEquals(ModifierMode.INACTIVE, bar.mode(KeyModifier.WIN))
+        assertTrue(!bar.commandPressed())
+    }
+
+    @Test
+    fun `win ainda trava por toque longo`() {
+        val bar = ModifierBar()
+        assertEquals(listOf(ClientInput.Key(KeyCodes.WIN, true)), bar.longPress(KeyModifier.WIN))
+        assertEquals(ModifierMode.LOCKED, bar.mode(KeyModifier.WIN))
+
+        assertEquals(listOf(ClientInput.Key(KeyCodes.WIN, false)), bar.tap(KeyModifier.WIN, 5_000L))
+        assertEquals(ModifierMode.INACTIVE, bar.mode(KeyModifier.WIN))
+    }
+
+    @Test
     fun `toque longo trava e uma vez travado nao pressiona de novo`() {
         val bar = ModifierBar()
         assertEquals(listOf(ClientInput.Key(KeyCodes.WIN, true)), bar.longPress(KeyModifier.WIN))
@@ -191,6 +214,26 @@ class KeyboardControllerTest {
             listOf(ClientInput.Key(KeyCodes.ALT, false), ClientInput.TypedText("á")),
             outcome.events,
         )
+    }
+
+    @Test
+    fun `win mais D envia a tecla e solta win depois`() {
+        val bar = ModifierBar()
+        val controller = KeyboardController(bar)
+        bar.tap(KeyModifier.WIN, 0L)
+
+        val outcome = controller.commitText("d")
+        // Ordem exigida pela SPEC-005: `Win` continua pressionado durante a tecla e só
+        // é solto depois que ela é solta, formando `Win+D` no Windows.
+        assertEquals(
+            listOf(
+                ClientInput.Key(0x0044, true),
+                ClientInput.Key(0x0044, false),
+                ClientInput.Key(KeyCodes.WIN, false),
+            ),
+            outcome.events,
+        )
+        assertEquals(ModifierMode.INACTIVE, bar.mode(KeyModifier.WIN))
     }
 
     @Test

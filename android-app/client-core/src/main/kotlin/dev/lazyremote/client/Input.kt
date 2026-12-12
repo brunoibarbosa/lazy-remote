@@ -54,7 +54,11 @@ class ModifierBar(private val doubleTapMs: Long = 350L) {
                 listOf(release(modifier))
             }
             ModifierMode.ONE_SHOT -> {
-                if (doubleTap) {
+                // O segundo toque solta o modificador. `Win` nunca trava por duplo
+                // toque: é a soltura de `VK_LWIN` que abre o Menu Iniciar, então o
+                // segundo toque precisa soltar de verdade (SPEC-005, "Win sozinho").
+                // Travar `Win` continua possível pelo toque longo.
+                if (doubleTap && modifier != KeyModifier.WIN) {
                     modes[modifier] = ModifierMode.LOCKED
                     emptyList()
                 } else {
@@ -64,7 +68,11 @@ class ModifierBar(private val doubleTapMs: Long = 350L) {
                 }
             }
             ModifierMode.INACTIVE -> {
-                modes[modifier] = if (doubleTap) ModifierMode.LOCKED else ModifierMode.ONE_SHOT
+                modes[modifier] = if (doubleTap && modifier != KeyModifier.WIN) {
+                    ModifierMode.LOCKED
+                } else {
+                    ModifierMode.ONE_SHOT
+                }
                 listOf(press(modifier))
             }
         }

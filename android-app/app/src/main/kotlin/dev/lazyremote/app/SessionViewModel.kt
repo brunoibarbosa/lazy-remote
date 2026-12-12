@@ -24,6 +24,8 @@ import dev.lazyremote.client.Reconnector
 import dev.lazyremote.client.SessionEvent
 import dev.lazyremote.client.SessionMachine
 import dev.lazyremote.client.SessionState
+import dev.lazyremote.client.VideoFrameDecision
+import dev.lazyremote.client.VideoStreamReducer
 import dev.lazyremote.client.WheelAccumulator
 import dev.lazyremote.client.abortable
 import dev.lazyremote.client.followCursor
@@ -74,13 +76,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -211,12 +209,16 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private val _ui = MutableStateFlow(UiState(knownHosts = loadKnownHosts()))
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
-    private val _frames = MutableSharedFlow<VideoFrame>(
-        replay = 0,
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-    val frames: SharedFlow<VideoFrame> = _frames.asSharedFlow()
+    /**
+     * Último quadro aceito pelo redutor. É um `StateFlow` para que um coletor que surja
+     * depois (superfície criada, rotação, reconexão) receba o quadro atual em vez de
+     * perder os primeiros quadros — o decodificador sempre mostra o mais recente.
+     */
+    private val _frames = MutableStateFlow<VideoFrame?>(null)
+    val frames: StateFlow<VideoFrame?> = _frames.asStateFlow()
+
+    /** Decide quais quadros podem ir ao decodificador e quando o primeiro foi exibido. */
+    private val video = VideoStreamReducer()
 
     /** Conexão autenticada; tentativas em andamento não passam por aqui. */
     private var connection: HostConnection? = null
@@ -575,6 +577,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private fun onHostChanged() {
         machine.on(SessionEvent.FingerprintMismatch)
         closeAll()
+        video.reset()
+        _frames.value = null
         _ui.update {
             it.copy(
                 screen = Screen.CONNECT,
@@ -639,18 +643,29 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onIncoming(message: Message) {
         when (message) {
-            is StreamConfig -> _ui.update {
-                it.copy(streamConfig = message, hasFrame = false, camera = Camera(), cursor = null, recovering = false)
+            is StreamConfig -> {
+                video.onStreamConfig(message.configId)
+                _frames.value = null
+                _ui.update {
+                    it.copy(
+                        streamConfig = message,
+                        hasFrame = false,
+                        camera = Camera(),
+                        cursor = null,
+                        recovering = false,
+                    )
+                }
             }
             is VideoFrame -> {
-                _frames.tryEmit(message)
                 if (message.keyframe) {
                     keyframeCount += 1
                     recoveryJob?.cancel()
                     recoveryJob = null
-                    _ui.update { it.copy(hasFrame = true, recovering = false) }
-                } else if (!_ui.value.hasFrame) {
-                    _ui.update { it.copy(hasFrame = true) }
+                }
+                // Só entrega ao decodificador o primeiro quadro-chave de cada configuração;
+                // `hasFrame` muda quando o decodificador confirma que desenhou o quadro.
+                if (video.onFrame(message.configId, message.keyframe) == VideoFrameDecision.DELIVER) {
+                    _frames.value = message
                 }
             }
             is CursorPosition -> {
@@ -709,6 +724,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         closeTransport()
         modifiers.clear()
         imeCapture.reset()
+        video.reset()
+        _frames.value = null
         _ui.update {
             it.copy(
                 state = machine.state,
@@ -1022,9 +1039,22 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(paused = paused, protectedScreen = false) }
     }
 
+    /** Chamado pela thread de vídeo quando o decodificador desenhou um quadro. */
+    fun onFrameRendered() {
+        if (_ui.value.hasFrame) return
+        viewModelScope.launch {
+            if (video.onRendered()) {
+                _ui.update { it.copy(hasFrame = true, recovering = false) }
+            }
+        }
+    }
+
     fun onVideoDecodeError() {
         // Chamado pela thread de vídeo.
-        viewModelScope.launch { recoverVideo() }
+        viewModelScope.launch {
+            video.onDecodeError()
+            recoverVideo()
+        }
     }
 
     private fun recoverVideo() {
@@ -1145,6 +1175,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         scrollHorizontal.reset()
         modifiers.clear()
         imeCapture.reset()
+        video.reset()
+        _frames.value = null
         closeAll()
     }
 
@@ -1154,6 +1186,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         machine.reset()
         modifiers.clear()
         imeCapture.reset()
+        video.reset()
+        _frames.value = null
         val address = if (reconnectAgain) _ui.value.address else ""
         _ui.value = UiState(address = address, knownHosts = loadKnownHosts())
     }

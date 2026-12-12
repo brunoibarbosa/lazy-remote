@@ -663,7 +663,11 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect) {
     val surfaceView = remember { SurfaceView(context) }
     var surfaceReady by remember { mutableStateOf(false) }
     val decoder = remember(surfaceView) {
-        VideoDecoder(surfaceView, onError = { vm.onVideoDecodeError() })
+        VideoDecoder(
+            surfaceView,
+            onError = { vm.onVideoDecodeError() },
+            onRendered = { vm.onFrameRendered() },
+        )
     }
 
     DisposableEffect(surfaceView) {
@@ -692,8 +696,11 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect) {
             vm.requestKeyframe()
         }
     }
-    LaunchedEffect(decoder) {
-        vm.frames.collect { frame -> decoder.decode(frame.data, frame.keyframe) }
+    // Só coleta depois que a superfície existe. O `StateFlow` de quadros guarda o último
+    // quadro aceito, então este coletor o recebe ao começar em vez de perder o primeiro.
+    LaunchedEffect(decoder, surfaceReady) {
+        if (!surfaceReady) return@LaunchedEffect
+        vm.frames.collect { frame -> frame?.let { decoder.decode(it.data, it.keyframe) } }
     }
 
     val density = LocalDensity.current
