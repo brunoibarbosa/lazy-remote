@@ -3,8 +3,8 @@ id: SPEC-001
 title: Protocolo de comunicação entre host e cliente
 status: Approved
 created: 2026-12-09
-updated: 2026-12-09
-related: [FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006]
+updated: 2026-12-11
+related: [FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0008, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006]
 superseded_by:
 ---
 
@@ -134,13 +134,22 @@ Direção: H→C (host para cliente), C→H (cliente para host), ↔ (ambos).
 | `0x34` | `VideoState` | H→C | `state u8` (1 = transmitindo, 2 = pausado, 3 = tela protegida indisponível) | Mudança de estado do fluxo |
 | `0x35` | `VideoPause` | C→H | vazio | Usuário interrompe a visualização ([SPEC-003](SPEC-003-screen-streaming.md)) |
 | `0x36` | `VideoResume` | C→H | vazio | Usuário retoma a visualização |
+| `0x37` | `MonitorList` | H→C | `virtual_x i32`, `virtual_y i32`, `virtual_w u16`, `virtual_h u16`, `monitor_count u8`, `source u8`, e `monitor_count` entradas | Depois de `SessionAccepted` e sempre que a geometria de exibição mudar |
+| `0x38` | `MonitorSelect` | C→H | `source u8` | Cliente escolhe a fonte de captura (composto ou monitor) |
+
+Cada entrada de monitor em `MonitorList` tem, nesta ordem: `index u8` (1 a `monitor_count`), `x i32`, `y i32`,
+`w u16`, `h u16`, `scale u16` (percentual, ex.: 100, 150), `primary u8` (0/1). O `virtual_*` descreve o retângulo do
+desktop virtual em pixels físicos; a origem pode ser negativa. Em `MonitorList` e `MonitorSelect`, `source = 0`
+significa o modo composto (todas as telas) e `source = n`, com `1 ≤ n ≤ monitor_count`, o monitor de índice `n`.
+`monitor_count` é sempre ≥ 1; uma lista sem monitores é erro de protocolo.
 
 Codecs (`codec`, `codecs[]`): `1` = H.264 Annex B (uma unidade de acesso por `VideoFrame`), `2` = JPEG (uma imagem
 completa por `VideoFrame`).
 
 #### Entrada (`0x40`–`0x4F`)
 
-Todo evento C→H começa com `seq u32`.
+Todo evento C→H começa com `seq u32`, exceto `MonitorSelect`, que não é evento de entrada (ver
+[SPEC-003](SPEC-003-screen-streaming.md)).
 
 | Tipo | Nome | Dir. | Payload depois de `seq` | Limites |
 |---|---|---|---|---|
@@ -156,9 +165,12 @@ Todo evento C→H começa com `seq u32`.
 
 ### Handshake de versão
 
-- Versão deste documento: **1**.
+- Versão deste documento: **2**.
 - O cliente envia `Hello` logo após o handshake TLS (e, no primeiro pareamento, depois da conferência de certificado
   de [SPEC-002](SPEC-002-connection-pairing-and-session.md)). O host responde com o seu `Hello`.
+- Cada lado declara em `Hello.version` a maior versão que implementa. **Não há negociação para baixo:** versões
+  diferentes resultam em `Close(version_incompatible)` e fechamento, antes de qualquer pareamento. Um cliente v2 não
+  fala com um host v1, e vice-versa; a atualização dos dois lados é coordenada.
 - O cliente lista os codecs que aceita; o host lista os que pode usar naquele momento (H.264 só quando o caminho
   `ffmpeg` estiver confirmado e disponível, ver [SPEC-003](SPEC-003-screen-streaming.md)). O codec usado é informado em
   `StreamConfig`.
@@ -177,13 +189,15 @@ Cliente                                   Host
    |---- TCP connect ----------------------->|  origem não local: fecha
    |<=== TLS 1.3 handshake ================>|
    |  (cliente confere impressão digital)    |
-   |---- Hello(v1, cliente, [JPEG,H264]) --->|
-   |<--- Hello(v1, host, [JPEG]) ------------|
+   |---- Hello(v2, cliente, [JPEG,H264]) --->|
+   |<--- Hello(v2, host, [JPEG]) ------------|
    |---- PairRequest(PIN) ou ResumeRequest ->|
    |<--- SessionAccepted(token, tempos) -----|  ou AuthRejected(motivo) + fechamento
+   |<--- MonitorList ------------------------|
    |<--- StreamConfig -----------------------|
    |<--- VideoFrame(keyframe) ---------------|
    |<--- CursorPosition ---------------------|
+   |---- MonitorSelect --------------------->|  opcional, a qualquer momento após SessionAccepted
    |---- eventos de entrada (seq 1, 2, ...) >|
    |<--- InputAck(last_seq) -----------------|
    |<--> Ping / Pong ----------------------->|
@@ -214,6 +228,8 @@ Cliente                                   Host
 - Movimentos consecutivos podem ser agrupados pelo cliente; botões, rolagem, teclas, texto e `ReleaseAll` nunca são
   agrupados nem descartados ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)).
 - Depois de `Close`, revogação ou queda detectada, nenhum evento recebido é aplicado.
+- `MonitorSelect` não é um evento de entrada: não tem `seq`, não entra na ordem de `seq` nem é confirmado por
+  `InputAck`. Sua validação e os efeitos da seleção estão em [SPEC-003](SPEC-003-screen-streaming.md).
 
 ### Heartbeat e queda
 
@@ -303,16 +319,16 @@ Valores propostos ([ADR-0001](../architecture/adr/ADR-0001-transport-and-session
 ### Cenário 1 — Sessão nova com PIN
 
 - **Dado** um host sem sessão ativa e com PIN válido `482913`
-- **Quando** o cliente conecta, troca `Hello` v1 e envia `PairRequest("482913")`
+- **Quando** o cliente conecta, troca `Hello` v2 e envia `PairRequest("482913")`
 - **Então** o host responde `SessionAccepted` com token de 32 bytes, `heartbeat_ms = 1000`, `timeout_ms = 3000`,
-  `reconnect_window_ms = 30000`, seguido de `StreamConfig` e de um `VideoFrame` com `keyframe = 1`
+  `reconnect_window_ms = 30000`, seguido de `MonitorList`, de `StreamConfig` e de um `VideoFrame` com `keyframe = 1`
 
 ### Cenário 2 — Versão incompatível
 
-- **Dado** um cliente que envia `Hello` com `version = 2`
+- **Dado** um cliente que envia `Hello` com `version = 3`
 - **Quando** o host recebe o `Hello`
 - **Então** o host envia `Close(version_incompatible)` e fecha a conexão, sem avaliar PIN nem alterar o contador de
-  falhas do IP
+  falhas do IP. O mesmo acontece com um cliente v1 diante de um host v2.
 
 ### Cenário 3 — Quadro acima do máximo
 
@@ -341,6 +357,20 @@ Valores propostos ([ADR-0001](../architecture/adr/ADR-0001-transport-and-session
 - **Quando** chega nova conexão com `ResumeRequest` contendo o token válido
 - **Então** o host executa `ReleaseAll` interno, envia `Close(replaced)` à conexão antiga, fecha-a e aceita a nova
 
+### Cenário 7 — Seleção de fonte válida
+
+- **Dado** uma sessão ativa no modo composto com `MonitorList` de dois monitores, `source = 0`
+- **Quando** o cliente envia `MonitorSelect(source = 2)`
+- **Então** o host mantém a sessão, passa a capturar o retângulo do monitor 2 e envia nova `StreamConfig` com
+  `config_id` novo, `desktop_w × desktop_h` iguais ao retângulo do monitor e quadro-chave
+
+### Cenário 8 — Seleção de fonte inexistente
+
+- **Dado** uma sessão ativa com `MonitorList` de `monitor_count = 2`
+- **Quando** o cliente envia `MonitorSelect(source = 5)`
+- **Então** o host ignora a seleção, mantém a fonte atual e reenvia `MonitorList`; a sessão continua e nenhum
+  `StreamConfig` é gerado pela seleção inválida
+
 ## Critérios de aceite
 
 | ID | Critério | Requisitos | Verificação |
@@ -360,6 +390,8 @@ Valores propostos ([ADR-0001](../architecture/adr/ADR-0001-transport-and-session
 | AC-13 | Após `Close` enviado ou recebido por qualquer lado, o token é recusado com `token_invalid`. | FR-005, RULE-001, ADR-0001, ADR-0004 | Teste de integração |
 | AC-14 | Conexão cuja origem não esteja nas faixas privadas ou locais listadas é fechada antes do handshake TLS. | FR-001, ADR-0004 | Teste de unidade do filtro de origem com endereços de referência |
 | AC-15 | Nenhum teste deste contrato abre socket de rede real nem usa o `Injector` real. | RULE-002, ADR-0005 | Verificação automática de dependências de teste em `scripts/verify.sh` ([ADR-0005](../architecture/adr/ADR-0005-host-boundaries-and-packages.md)) e revisão |
+| AC-16 | `MonitorList` e `MonitorSelect` codificam e decodificam os valores de referência exatamente nos bytes de referência; uma `MonitorList` com `monitor_count = 0`, contagem diferente das entradas ou payload truncado é erro de protocolo. | ADR-0008, SPEC-003 | Teste de contrato com dados de referência compartilhados (host e `:protocol`) |
+| AC-17 | `MonitorSelect` não consome `seq` e não é confirmado por `InputAck`; seleção igual à fonte atual não gera `StreamConfig`, e seleção de índice inexistente mantém a fonte e reenvia `MonitorList` sem encerrar a sessão. | ADR-0008, SPEC-003 | Teste de integração com servidor e fonte de exibição simulados e teste de unidade do `:protocol` |
 
 ## Casos-limite
 
@@ -375,6 +407,12 @@ Valores propostos ([ADR-0001](../architecture/adr/ADR-0001-transport-and-session
 - `seq` chegando a `2³² − 1`: o cliente encerra a sessão com `Close(protocol_error)` antes de reutilizar um número.
   Na taxa de NFR-001 isso não acontece em uso real; o caso existe para não haver comportamento indefinido.
 - Reconexão com `codecs` diferentes do `Hello` anterior: o host escolhe o codec de novo e envia novo `StreamConfig`.
+- Desktop virtual com origem negativa: `MonitorList.virtual_x`/`virtual_y` e `MonitorList` de cada monitor podem ser
+  negativos; a codificação é `i32` e os índices continuam válidos apenas para a lista mais recente.
+- `MonitorSelect` recebido durante a pausa do vídeo, com índice inexistente ou antes de a primeira `MonitorList` ser
+  enviada: o host mantém a fonte atual e reenvia `MonitorList`; não é erro de protocolo e não encerra a sessão.
+- `MonitorList` com mais de 255 monitores: não ocorre em uso real; a contagem é `u8` e o host limita a lista ao
+  domínio válido antes de enviar.
 
 ## Erros
 
@@ -385,6 +423,8 @@ Valores propostos ([ADR-0001](../architecture/adr/ADR-0001-transport-and-session
 | Nenhum codec em comum | `Close(no_common_codec)` | Nenhum PIN consumido; cliente em `Ended` |
 | Handshake não termina em 10 s | Host fecha sem resposta | Cliente vê falha de conexão |
 | Evento fora dos limites | `InputRejected`; sessão continua | Nada aplicado no Windows |
+| `MonitorSelect` com índice inexistente, durante a pausa ou antes da primeira lista | Ignorado; host mantém a fonte e reenvia `MonitorList` | Sessão continua; nenhum `StreamConfig` gerado pela seleção |
+| `MonitorList` malformada recebida pelo cliente | Erro de protocolo (`Close(protocol_error)` quando possível) | Igual a quadro malformado |
 | Origem fora da LAN | Socket fechado antes do TLS | Nada registrado além de log local sem dados pessoais |
 | Escrita no socket falha | Tratado como queda | Igual a [Heartbeat e queda](#heartbeat-e-queda) |
 
@@ -402,3 +442,9 @@ Não se aplica: o protocolo não tem parte visível. Os textos exibidos para cad
 | Valores de heartbeat (1 s), timeout (3 s), janela de reconexão (30 s), prazo de handshake (10 s), porta padrão (47321) e payload máximo (4 MiB) | ADR-0001 | Confirmação do mantenedor na aprovação; ajuste após validação de NFR-001 |
 | Payload truncado (`truncated_payload`: a conexão acaba no meio de um quadro): o host trata como erro de protocolo (`Close(protocol_error)` quando possível, token invalidado) e o cliente Android trata como queda (reconexão com o token). O fim do fluxo no meio de um quadro é, na prática, uma queda de rede; alinhar exige escolher um dos dois comportamentos | Revisão final (PLAN-001/T7), sugestão 4 | Decisão do mantenedor; proposta: o host também tratar como queda (preserva o token); não alterado |
 | Custo do TLS na latência com o fluxo de vídeo | ADR-0004 | Medição na validação de NFR-001 |
+
+## Histórico
+
+| Data | Mudança | Motivo |
+|---|---|---|
+| 2026-12-11 | Versão 2 do protocolo com `MonitorList` (0x37) e `MonitorSelect` (0x38); ordem `SessionAccepted` → `MonitorList` → `StreamConfig`; versões diferentes continuam incompatíveis, sem negociação para baixo | Multitelas e seleção de fonte aprovadas no [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) |

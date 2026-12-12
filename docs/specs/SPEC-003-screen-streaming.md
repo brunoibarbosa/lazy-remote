@@ -79,10 +79,8 @@ em [SPEC-001](SPEC-001-session-protocol.md); a decisão estrutural que acrescent
 
 ### Lista e seleção de monitores
 
-O protocolo da [SPEC-001](SPEC-001-session-protocol.md) **ainda não tem** as mensagens abaixo; elas são a extensão
-necessária (versão 2 do protocolo), registrada em
-[ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) e pendente de atualização da SPEC-001. O
-comportamento desta SPEC pressupõe essa extensão.
+O protocolo da [SPEC-001](SPEC-001-session-protocol.md) define as mensagens abaixo na versão 2, conforme
+[ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md). Esta SPEC descreve o comportamento que as usa.
 
 - **`MonitorList` (H→C):** `virtual_x i32`, `virtual_y i32`, `virtual_w u16`, `virtual_h u16`,
   `monitor_count u8`, `source u8` (0 = composto; 1–`monitor_count` = índice do monitor de mesmo valor) e, para cada
@@ -444,10 +442,6 @@ de aviso com dica, sem depender só de cor.
 
 | Pendência | Origem | Encaminhamento |
 |---|---|---|
-| Aceitação do [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) e revisão desta SPEC | ADR-0008, FR-002, FR-003 | Revisão por outro contribuidor e aprovação do mantenedor |
-| `MonitorList` e `MonitorSelect` ainda não existem na [SPEC-001](SPEC-001-session-protocol.md); a versão 2 do protocolo precisa ser especificada | ADR-0008 | Tarefa de atualização da SPEC-001 antes da implementação |
-| FR-003 aprovado só prevê pinça no modo Toque Direto; a pinça nos dois modos exige ampliar o requisito | FR-003, ADR-0008 | Aprovação do mantenedor (o requisito não foi editado) |
-| FR-002 não distingue monitores; confirmar que 1280×720/1920×1080 e a legibilidade de 12 pt valem por monitor no modo individual e que o composto é visão geral | FR-002, ADR-0008 | Aprovação do mantenedor (o requisito não foi editado) |
 | Condição de medição de ≥ 20 fps e estatística da latência (proposta acima), agora no modo individual; condições adicionais para composto e outros monitores | [ADR-0002](../architecture/adr/ADR-0002-video-pipeline.md), NFR-001, ADR-0008 | Aprovação do mantenedor |
 | Interpretação de "100% de zoom" como quadro ajustado à área (fit), e faixa de pinça de 1,0×–4,0× | FR-002, FR-003, ADR-0008 | Confirmação do mantenedor |
 | Interpretação de "12 pt a 100% de zoom" (proposta: escala do Windows 100%, modo monitor individual de 1920×1080 e ajuste base) | FR-002 | Escalada ao mantenedor |
