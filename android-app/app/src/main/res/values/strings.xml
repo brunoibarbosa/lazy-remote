@@ -64,6 +64,16 @@
     <string name="zoom_reset">100%</string>
     <string name="zoom_reset_description">Redefinir zoom para 100%</string>
 
+    <!-- Telas do computador (SPEC-003) -->
+    <string name="screens_all">Todas as telas</string>
+    <string name="screens_n">Tela %1$d</string>
+    <string name="screens_primary_suffix"> (principal)</string>
+    <string name="screens_description_all">Mostrar todas as telas. Toque para escolher a tela.</string>
+    <string name="screens_description_n">Mostrar tela %1$d de %2$d. Toque para escolher a tela.</string>
+    <string name="screens_switching">Trocando de tela…</string>
+    <string name="screens_composite_warning">O modo todas as telas é uma visão geral. Para ler com nitidez, escolha uma tela.</string>
+    <string name="screen_disconnected">A tela selecionada foi desconectada. Mostrando todas as telas.</string>
+
     <!-- Vídeo -->
     <string name="video_loading">Recebendo a tela do computador…</string>
     <string name="video_paused">Vídeo pausado. O controle continua ativo.</string>

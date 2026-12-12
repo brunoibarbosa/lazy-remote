@@ -21,6 +21,7 @@ import dev.lazyremote.client.ModifierBar
 import dev.lazyremote.client.ModifierMode
 import dev.lazyremote.client.ReconnectPolicy
 import dev.lazyremote.client.Reconnector
+import dev.lazyremote.client.ScreenSelection
 import dev.lazyremote.client.SessionEvent
 import dev.lazyremote.client.SessionMachine
 import dev.lazyremote.client.SessionState
@@ -45,6 +46,8 @@ import dev.lazyremote.protocol.InputRejected
 import dev.lazyremote.protocol.KeyEvent
 import dev.lazyremote.protocol.KeyframeRequest
 import dev.lazyremote.protocol.Message
+import dev.lazyremote.protocol.MonitorList
+import dev.lazyremote.protocol.MonitorSelect
 import dev.lazyremote.protocol.MouseButton
 import dev.lazyremote.protocol.MouseButtonEvent
 import dev.lazyremote.protocol.MouseMoveAbsolute
@@ -129,6 +132,8 @@ data class UiState(
     val endedReason: EndReason? = null,
     val cursor: CursorUi? = null,
     val camera: Camera = Camera(),
+    /** Telas do computador, fonte exibida e troca em andamento (SPEC-003). */
+    val screens: ScreenSelection = ScreenSelection(),
     val dragging: Boolean = false,
     val keyboardVisible: Boolean = false,
     val modifierModes: Map<KeyModifier, ModifierMode> =
@@ -491,6 +496,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 streamConfig = if (resumed) it.streamConfig else null,
                 hasFrame = resumed && it.hasFrame,
                 camera = if (resumed) it.camera else Camera(),
+                // O host reenvia `MonitorList` e começa de novo pelo composto.
+                screens = ScreenSelection(),
                 paused = false,
                 protectedScreen = false,
                 recovering = false,
@@ -596,6 +603,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 streamConfig = null,
                 hasFrame = false,
                 camera = Camera(),
+                screens = ScreenSelection(),
                 cursor = null,
                 connectingAddress = "",
             )
@@ -650,6 +658,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         streamConfig = message,
                         hasFrame = false,
+                        // Nova região, nova geometria: zoom em 100% e centralizado (SPEC-003).
                         camera = Camera(),
                         cursor = null,
                         recovering = false,
@@ -668,6 +677,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     _frames.value = message
                 }
             }
+            is MonitorList -> onMonitorList(message)
             is CursorPosition -> {
                 val config = _ui.value.streamConfig
                 if (config != null && message.configId == config.configId) {
@@ -699,6 +709,21 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             is Pong -> Unit
             is Close -> finishEnded(endReasonOf(message.reason))
             else -> Unit
+        }
+    }
+
+    /** Lista de telas do host; avisa quando a tela exibida foi desconectada (SPEC-003). */
+    private fun onMonitorList(message: MonitorList) {
+        _ui.update {
+            val next = it.screens.onMonitorList(message)
+            it.copy(
+                screens = next.dismissDisconnected(),
+                notice = if (next.disconnected && !it.screens.disconnected) {
+                    getApplication<Application>().getString(R.string.screen_disconnected)
+                } else {
+                    it.notice
+                },
+            )
         }
     }
 
@@ -734,6 +759,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 reconnectTotal = reconnectPolicy.delaysMs.size,
                 notice = null,
                 cursor = null,
+                screens = it.screens.copy(pending = null),
                 paused = false,
                 protectedScreen = false,
                 recovering = false,
@@ -819,8 +845,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deslizar um dedo no modo Trackpad move o cursor de forma relativa. */
     fun trackpadMove(dx: Float, dy: Float) {
-        val scaledX = (dx * TRACKPAD_SENSITIVITY).coerceIn(-MAX_RELATIVE.toFloat(), MAX_RELATIVE.toFloat())
-        val scaledY = (dy * TRACKPAD_SENSITIVITY).coerceIn(-MAX_RELATIVE.toFloat(), MAX_RELATIVE.toFloat())
+        // O deslize escala com o desktop virtual para continuar atravessando todas as telas.
+        val sensitivity = TRACKPAD_SENSITIVITY * _ui.value.screens.trackpadScale()
+        val scaledX = (dx * sensitivity).coerceIn(-MAX_RELATIVE.toFloat(), MAX_RELATIVE.toFloat())
+        val scaledY = (dy * sensitivity).coerceIn(-MAX_RELATIVE.toFloat(), MAX_RELATIVE.toFloat())
         if (scaledX.toInt() == 0 && scaledY.toInt() == 0) return
         sendInput { MouseMoveRelative(it, scaledX.toInt().toShort(), scaledY.toInt().toShort()) }
     }
@@ -920,6 +948,26 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             ControlMode.DIRECT -> ControlMode.TRACKPAD
         }
         _ui.update { it.copy(controlMode = next) }
+    }
+
+    // ---------------------------------------------------------------- telas
+
+    /**
+     * Escolhe a fonte de captura: 0 = todas as telas, n = tela n da última lista. Um arrastar
+     * em andamento é encerrado antes, para não atravessar a troca de `config_id` com o botão
+     * pressionado (SPEC-004). `MonitorSelect` não é evento de entrada: sem `seq`.
+     */
+    fun selectScreen(source: Int) {
+        val state = _ui.value
+        val (next, send) = state.screens.request(source, enabled = state.inputEnabled && !state.paused)
+        if (send == null) return
+        if (state.dragging) {
+            _ui.update { it.copy(dragging = false) }
+            sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
+            sendEvents(keyboard.commandClick())
+        }
+        _ui.update { it.copy(screens = next) }
+        sendQuietly(MonitorSelect(send))
     }
 
     // ---------------------------------------------------------------- zoom e câmera
@@ -1044,7 +1092,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.hasFrame) return
         viewModelScope.launch {
             if (video.onRendered()) {
-                _ui.update { it.copy(hasFrame = true, recovering = false) }
+                _ui.update {
+                    it.copy(hasFrame = true, recovering = false, screens = it.screens.onFrameRendered())
+                }
             }
         }
     }
@@ -1157,6 +1207,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 notice = null,
                 pin = "",
                 camera = Camera(),
+                screens = ScreenSelection(),
                 cursor = null,
                 dragging = false,
                 keyboardVisible = false,
