@@ -227,6 +227,12 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private var lockoutJob: Job? = null
     private var recoveryJob: Job? = null
 
+    /** O app está em segundo plano (`onStop` até `onStart`). */
+    private var inBackground = false
+
+    /** O vídeo foi pausado pelo app ao ir para segundo plano, não pelo usuário (SPEC-006). */
+    private var backgroundPaused = false
+
     /** Quadros-chave recebidos, para detectar se a recuperação de vídeo respondeu em 1 s. */
     private var keyframeCount: Int = 0
 
@@ -497,6 +503,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         if (resumed) {
             sendQuietly(KeyframeRequest)
         }
+        // A conexão pode voltar com o app em segundo plano: ninguém decodifica o vídeo.
+        if (inBackground) pauseForBackground()
     }
 
     private fun onRejected(message: AuthRejected) {
@@ -694,6 +702,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         if (machine.state != SessionState.ACTIVE) return
         val detectedAt = SystemClock.elapsedRealtime()
         machine.on(SessionEvent.ConnectionLost)
+        backgroundPaused = false
         inputQueue.discardUnconfirmed()
         recoveryJob?.cancel()
         recoveryJob = null
@@ -1048,8 +1057,15 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         if (link != null) farewell(link, Close(CloseReason.ENDED_BY_CLIENT))
     }
 
-    /** App em segundo plano: solta botões e modificadores presos (SPEC-004 e SPEC-005). */
+    /**
+     * App em segundo plano (`onStop`): solta botões e modificadores presos e pausa o vídeo,
+     * mantendo o canal de controle (SPEC-006, SPEC-003, SPEC-004 e SPEC-005). O decodificador
+     * é liberado pela interface quando a superfície some. Chamado só pela thread principal;
+     * `ReleaseAll` e `VideoPause` saem na ordem pela fila única de envio.
+     */
     fun onAppBackground() {
+        if (inBackground) return
+        inBackground = true
         if (!_ui.value.inputEnabled) return
         if (_ui.value.dragging) {
             sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
@@ -1057,12 +1073,50 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
         hideKeyboard()
         sendInput { ReleaseAll(it) }
+        pauseForBackground()
+    }
+
+    /** Pausa o vídeo por causa do segundo plano, sem mexer numa pausa feita pelo usuário. */
+    private fun pauseForBackground() {
+        if (_ui.value.paused || backgroundPaused) return
+        backgroundPaused = true
+        sendQuietly(VideoPause)
+        _ui.update { it.copy(paused = true, protectedScreen = false) }
+    }
+
+    /**
+     * App de volta ao primeiro plano (`onStart`): retoma o vídeo que o app pausou e pede um
+     * quadro-chave. Sem sessão ativa (por exemplo, durante uma reconexão), não envia nada: o
+     * fluxo de reconexão já pede o quadro-chave.
+     */
+    fun onAppForeground() {
+        if (!inBackground) return
+        inBackground = false
+        if (!backgroundPaused) return
+        backgroundPaused = false
+        _ui.update { it.copy(paused = false) }
+        if (_ui.value.inputEnabled) {
+            sendQuietly(VideoResume)
+            sendQuietly(KeyframeRequest)
+        }
+    }
+
+    /**
+     * Activity sendo finalizada (inclusive pela lista de recentes): `Close(ended_by_client)`
+     * com prazo e socket fechado, sem esperar `onCleared` (SPEC-006).
+     */
+    fun onAppClosing() {
+        val link = connection ?: return
+        connection = null
+        closeAll()
+        farewell(link, Close(CloseReason.ENDED_BY_CLIENT))
     }
 
     private fun finishEnded(reason: EndReason) {
         // Um encerramento atrasado não pode aparecer por cima da tela de conexão, e a
         // primeira decisão vence.
         if (_ui.value.screen == Screen.CONNECT || machine.state == SessionState.ENDED) return
+        backgroundPaused = false
         machine.on(SessionEvent.Ended(closeReasonOf(reason)))
         _ui.update {
             it.copy(
@@ -1166,11 +1220,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        // `Close` em melhor esforço antes de fechar (SPEC-006, app encerrado).
-        val link = connection
-        connection = null
+        // `Close` em melhor esforço antes de fechar (SPEC-006, app encerrado); some se
+        // `onAppClosing` já enviou.
+        onAppClosing()
         closeAll()
-        if (link != null) farewell(link, Close(CloseReason.ENDED_BY_CLIENT))
         // A despedida já enfileirada ainda é executada.
         sendExecutor.shutdown()
         super.onCleared()

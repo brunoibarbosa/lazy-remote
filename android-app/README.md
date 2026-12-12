@@ -69,8 +69,11 @@ conferidas ao sincronizar com o SDK.
   local (`1.6`).
 - O alternador de modo usa só o rótulo: o ícone distinto do design aprovado depende de um
   pacote de ícones que não foi adicionado.
-- Em segundo plano (`onStop`) o app solta botões e modificadores, mas ainda não pausa o
-  vídeo (`VideoPause`) como propõe `SPEC-006`.
+- Ciclo de vida (proposta de `SPEC-006`, ainda sem decisão do mantenedor): em `onStop` o
+  app solta botões e modificadores, envia `VideoPause` e libera o `MediaCodec` quando a
+  superfície some; em `onStart` retoma com `VideoResume` e `KeyframeRequest`; em `onDestroy`
+  (activity finalizando) envia `Close(ended_by_client)` com prazo. Nada disso foi compilado
+  nem exercitado em aparelho (`VAL`); a lógica fica no `SessionViewModel`, sem teste.
 - Um stream cortado no meio de um quadro é tratado como queda, não como `protocol_error`.
 - A lógica do `SessionViewModel` não tem testes: só o que está em `:client-core` e
   `:protocol` é testável sem Android.

@@ -674,6 +674,7 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect) {
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 surfaceReady = false
+                decoder.suspendOutput()
             }
         }
         surfaceView.holder.addCallback(callback)

@@ -31,6 +31,10 @@ class VideoDecoder(
 
     @Volatile
     private var released = false
+
+    /** Falso enquanto a superfície não existe: quadros são descartados e erros ignorados. */
+    @Volatile
+    private var active = true
     private var kind: Codec? = null
     private var frameW = 0
     private var frameH = 0
@@ -39,6 +43,7 @@ class VideoDecoder(
     /** Configura o codec e o tamanho do quadro; reaplica quando a superfície ainda não existe. */
     fun configure(codec: Codec, frameWidth: Int, frameHeight: Int) {
         if (released) return
+        active = true
         executor.execute {
             if (released) return@execute
             kind = codec
@@ -53,7 +58,7 @@ class VideoDecoder(
 
     /** Enfileira um quadro; só o mais recente sobrevive. */
     fun decode(data: ByteArray, keyframe: Boolean) {
-        if (released) return
+        if (released || !active) return
         latest.set(Frame(data, keyframe))
         scheduleDrain()
     }
@@ -67,7 +72,7 @@ class VideoDecoder(
                     try {
                         render(frame)
                     } catch (e: Exception) {
-                        onError()
+                        if (active) onError()
                     }
                 }
             } finally {
@@ -146,6 +151,17 @@ class VideoDecoder(
             runCatching { it.release() }
         }
         mediaCodec = null
+    }
+
+    /**
+     * A superfície foi destruída (app em segundo plano): libera o `MediaCodec` e descarta
+     * quadros até o próximo [configure], que recria o codec na nova superfície.
+     */
+    fun suspendOutput() {
+        if (released) return
+        active = false
+        latest.set(null)
+        executor.execute { releaseCodec() }
     }
 
     /** Libera codec e thread de decodificação. */
