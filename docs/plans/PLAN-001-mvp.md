@@ -43,7 +43,7 @@ SDK/Gradle), então ele é entregue como código-fonte e os testes JVM ficam pro
 - [x] **T4** — Android: módulos `:protocol` e `:client-core` (estados, reconexão, gestos, coordenadas, fila de eventos) com testes JVM. Conclusão: código-fonte completo e testes escritos; execução pendente do SDK.
 - [x] **T5** — Android: `:app` Compose (telas da Interface aprovada, `MediaCodec`/`SurfaceView`, QR Code, teclado). Conclusão: código-fonte completo e coerente com a SPEC.
 - [x] **T6** — Integração e documentação: `scripts/verify.sh`, `project-profile.md`, README de cada módulo, conferência final de rastreabilidade. Conclusão: `scripts/verify.sh` passa para o host e `check-docs.sh` código 0.
-- [ ] **T7** — Revisão final por contribuidor diferente do autor e correção dos achados. Conclusão: revisão aprovada.
+- [x] **T7** — Revisão final por contribuidor diferente do autor e correção dos achados. Conclusão: revisão aprovada.
 
 ## Riscos
 
@@ -67,10 +67,10 @@ Em modo automático, delegado pelo mantenedor em 2026-12-09.
 - T4 concluída como código-fonte Android (`:protocol`, `:client-core`, `:app` mínimo), sem build por falta de SDK/Gradle.
 - T5 concluída como código-fonte (commits `43f9935` e `ee240be`), sem build por falta de SDK/Gradle. O ciclo de vida
   do app (`onStop`/`onDestroy`) continua pendente (SPEC-006).
-- T7: a revisão final de 2026-12-10 reprovou o trabalho (3 bloqueios e achados "deve corrigir"). Os achados do host
-  foram corrigidos em `d308fce` (T7-corr1) e os do Android em `2d1268a` (T7-corr2). A 2ª revisão de 2026-12-10
-  aprovou com ressalvas: nenhum bloqueio; restam pendências documentadas (QR Code no terminal, IPv6 /64, DXGI,
-  ciclo de vida e compilação do Android) que o mantenedor precisa aceitar para fechar a T7.
+- T7: a revisão final de 2026-12-10 reprovou o trabalho (3 bloqueios e achados "deve corrigir"). Correções:
+  `d308fce` (host), `2d1268a` (Android), `fdf3f2a` (QR Code, VideoState, cursor, coordenadas) e `954c81f` (ciclo de
+  vida Android). A revisão de confirmação de 2026-12-11 aprovou sem bloqueios; restam pendências dependentes do
+  mantenedor (biblioteca de QR, `truncated_payload`, IPv6 /64, DXGI, propostas das SPECs, build Android e VAL).
 
 ## Pendências do host
 
