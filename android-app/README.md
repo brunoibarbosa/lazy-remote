@@ -8,7 +8,7 @@ Cliente Android do Lazy Remote (Kotlin + Jetpack Compose). Consome o host Window
 | Módulo | Tipo | Conteúdo |
 |---|---|---|
 | `:protocol` | Kotlin/JVM | Contrato binário da `SPEC-001` (quadros e mensagens). |
-| `:client-core` | Kotlin/JVM | Máquina de estados (`ADR-0007`), política de reconexão, coordenadas e modo direto, teclas e modificadores (`SPEC-005`), captura do IME, fila de entrada. |
+| `:client-core` | Kotlin/JVM | Máquina de estados (`ADR-0007`), política de reconexão, coordenadas, zoom/pan do vídeo e reconhecimento de dois dedos, seleção de telas (`ADR-0008`), teclas e modificadores (`SPEC-005`), captura do IME, fila de entrada. |
 | `:app` | Android | Telas Compose, câmera/QR, decodificação de vídeo e adaptadores Android. |
 
 Toda a lógica testável sem aparelho fica em `:client-core`, que não depende do Android SDK.
@@ -36,7 +36,10 @@ O Gradle Wrapper está incluído (Gradle 8.11.1). O APK de debug sai em
   travar `Win` é só pelo toque longo), redutor do fluxo de vídeo (primeiro quadro-chave de
   cada configuração e confirmação de que o quadro foi exibido), captura de texto do IME com
   blocos UTF-8 de até 1024 bytes, geometria do modo Toque Direto (retângulo útil, zoom
-  1×–4×, pan limitado, cursor→tela) e testes JVM.
+  1×–4×, pan limitado, cursor→tela), seleção de telas (`ScreenSelection`: lista de monitores,
+  fonte efetiva, troca em andamento, tela desconectada, aviso de composto e escala do trackpad
+  pelo desktop virtual), desambiguação de dois dedos (`TwoFingerGesture`: pinça, deslocamento
+  paralelo ou toque) e testes JVM.
 - `:app`: telas de Conectar, PIN, Conectando, Sessão e Sessão encerrada; leitura de QR Code
   com CameraX + ML Kit aceitando somente `IP:porta`; conexão TLS 1.3 com fixação de
   impressão digital por endereço e aviso de computador diferente; vídeo H.264/JPEG em thread
@@ -44,8 +47,12 @@ O Gradle Wrapper está incluído (Gradle 8.11.1). O APK de debug sai em
   teclas especiais com `Ctrl`/`Alt`/`Shift`/`Win` (one-shot e travado), `Esc`, `Tab`, `Del`,
   `Backspace`, `Enter`, setas, espaço e `F1`–`F12`, com o toque longo de 350 ms de `SPEC-005`
   e aviso de `Ctrl+Alt+Del`; modos Trackpad e Toque Direto com toque→quadro, duplo toque que
-  reaproveita o ponto (SPEC-004), pinça 1×–4×, pan com dois dedos, botão `"100%"` e
-  deslocamento automático de borda; faixa de reconexão com contagem; diálogo de encerramento;
+  reaproveita o ponto (SPEC-004), pinça 1×–4× nos **dois** modos de controle (nenhum evento de
+  entrada durante a pinça), pan com dois dedos no Toque Direto, rolagem com dois dedos no
+  Trackpad (a visualização ampliada acompanha o cursor), botão `"100%"` e deslocamento
+  automático de borda; seletor de telas na barra (só com mais de um monitor, desabilitado na
+  pausa e na reconexão), selo da fonte, estado "Trocando de tela…", aviso de que o composto é
+  visão geral e aviso de tela desconectada (o arrastar é solto antes de `MonitorSelect`); faixa de reconexão com contagem; diálogo de encerramento;
   tela final por motivo com as ações de `SPEC-006`.
 - Escritas no socket saem de uma thread própria (`lazy-remote-send`): eventos de entrada
   nascem na thread da interface e não podem bloquear nem violar a política de rede do Android.
@@ -69,9 +76,18 @@ O Gradle Wrapper está incluído (Gradle 8.11.1). O APK de debug sai em
 - O protocolo atual não sinaliza "sem captura": a tela mostra carregamento/recuperação, e o
   estado "Não foi possível capturar a tela do computador" de `SPEC-003` fica pendente de um
   sinal definido na `SPEC-001`; o cliente não o deduz por tempo.
-- Os limiares de gesto (350 ms, 8/10/24 dp), a direção da rolagem e o pan com dois dedos são
-  propostas de `SPEC-004` ainda em aprovação; a sensibilidade do trackpad é uma constante
-  local (`1.6`).
+- Os limiares de gesto (350 ms, 8/10/12/24 dp), a direção da rolagem e o pan com dois dedos
+  são propostas de `SPEC-004` ainda em aprovação; a sensibilidade do trackpad é uma constante
+  local (`1.6`) multiplicada pela escala do desktop virtual (1×–3×, faixa a definir na
+  validação).
+- O seletor de telas, o selo da fonte, o estado "Trocando de tela…" e o aviso de composto
+  seguem a proposta da seção Interface da `SPEC-003`, **ainda sem aprovação do mantenedor**
+  (PLAN-001/T11): o código existe, mas o design aprovado e a conferência contra ele estão
+  pendentes. Nada disso foi visto em aparelho.
+- Ao trocar de tela o cliente confia em `MonitorList`/`StreamConfig` do host: se o host
+  recusar a seleção (índice obsoleto ou pausa), o aviso "Trocando de tela…" some ao chegar a
+  lista com a fonte antiga. Com o monitor exibido removido, a tela volta ao composto e mostra
+  "A tela selecionada foi desconectada…".
 - O alternador de modo usa só o rótulo: o ícone distinto do design aprovado depende de um
   pacote de ícones que não foi adicionado.
 - Ciclo de vida (proposta de `SPEC-006`, ainda sem decisão do mantenedor): em `onStop` o

@@ -16,11 +16,12 @@ host-windows/
     server/                   TLS, handshake, sessão autenticada, fila de envio e vídeo
     console/                  Interface de terminal
     security/                 Certificado do host
-    video/                    Portas Capturer e Encoder e geometria de quadro
+    video/                    Portas Capturer, DisplaySource e Encoder, geometria de quadro e do desktop virtual
     input/                    Porta Injector e tabela fechada de teclas do protocolo
     fakes/                    Implementações simuladas das portas para testes
     adapters/
-      gdi/                    Adaptador de captura GDI (//go:build windows)
+      display/                Enumeração de monitores, EnumDisplayMonitors (//go:build windows)
+      gdi/                    Adaptador de captura GDI de uma região do desktop virtual (//go:build windows)
       sendinput/              Adaptador real SendInput (//go:build windows; nunca importado em testes)
       winconsole/             Modo do console e DPI awareness (//go:build windows)
 ```

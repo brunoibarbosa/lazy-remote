@@ -3,7 +3,7 @@ id: PLAN-001
 title: MVP do Lazy Remote
 status: Approved
 created: 2026-12-09
-updated: 2026-12-11
+updated: 2026-12-12
 related: [SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008]
 ---
 
@@ -94,14 +94,21 @@ Proposta a partir do pedido do mantenedor de 2026-12-11. **Não pode começar an
   `go test ./...` passa. Feito em 2026-12-11: codecs Go e Kotlin, vetores em `testdata/protocol/`; versões
   diferentes terminam em `Close(version_incompatible)`, sem negociação para baixo (SPEC-001). O envio de
   `MonitorList` pelo servidor e o tratamento de `MonitorSelect` (AC-17) ficam no T9.
-- [ ] **T9** — Host: enumeração de monitores e geometria do desktop virtual atrás de porta, `Capturer` por região
+- [x] **T9** — Host: enumeração de monitores e geometria do desktop virtual atrás de porta, `Capturer` por região
   (GDI com origem negativa e, quando aprovado, DXGI por saída com composição), dimensionamento do composto e do
   monitor individual, conversão de cursor e de entrada sobre o desktop virtual com `MOUSEEVENTF_VIRTUALDESK`,
   tratamento de conexão/desconexão de monitor. Conclusão: testes com fontes de exibição e `Injector` simulados; `go
-  vet ./...` limpo.
-- [ ] **T10** — Android: seletor de telas, modos composto e monitor individual, transformação de zoom/pan
+  vet ./...` limpo. Feito em 2026-12-12 (`0311568`): porta `DisplaySource` e adaptador `EnumDisplayMonitors` por
+  syscall, `Capturer.Capture(region)` com GDI de origem negativa, `MonitorList` antes de `StreamConfig`,
+  `MonitorSelect` (igual é inócua; índice inexistente ou pausa reenviam a lista), volta ao composto quando o monitor
+  exibido some, cursor e entrada no desktop virtual. **Só GDI**: DXGI por saída continua sem implementação
+  (exige `RES` e gate); nada foi executado no Windows real (`VAL` em T12).
+- [x] **T10** — Android: seletor de telas, modos composto e monitor individual, transformação de zoom/pan
   compartilhada pelos dois modos de controle, cursor transformado, pinça e desambiguação no Trackpad, soltura de botão
-  na troca de tela. Conclusão: testes JVM em `:client-core`.
+  na troca de tela. Conclusão: testes JVM em `:client-core`. Feito em 2026-12-12: `ScreenSelection` e
+  `TwoFingerGesture` em `:client-core` com testes JVM; `:app` com seletor, selo, "Trocando de tela…", aviso do
+  composto e pinça nos dois modos. A câmera (zoom/pan/`touchToFrame`) já existia e vale para os dois modos; a
+  interface segue a proposta da SPEC-003 sem design aprovado (T11).
 - [ ] **T11** — Design da mudança visual (seletor de telas, selo da fonte, estado "Trocando de tela", aviso de
   composto e botão "100%" nos dois modos), aprovação do mantenedor e conferência da implementação contra o design.
   Conclusão: design aprovado com data registrado nas SPEC-003 e SPEC-004.
