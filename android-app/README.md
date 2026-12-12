@@ -16,13 +16,16 @@ Os testes são JVM e nunca abrem rede real nem enviam entrada real (RULE-002).
 
 ## Como abrir
 
-1. Instale o Android SDK e o Android Studio.
-2. Abra a pasta `android-app/` no Android Studio e sincronize o Gradle.
-3. Rode os testes JVM com `./gradlew :protocol:test :client-core:test`.
+1. Instale o JDK 17 e o Android SDK (platform 35 e build-tools).
+2. Abra a pasta `android-app/` no Android Studio ou aponte o SDK em `local.properties`.
+3. Rode os testes JVM e gere o APK:
 
-O repositório não inclui o Gradle Wrapper. Gere-o com `gradle wrapper` em `android-app/`
-antes do primeiro uso; as versões de dependência estão no `build.gradle.kts` e precisam ser
-conferidas ao sincronizar com o SDK.
+```sh
+./gradlew :protocol:test :client-core:test :app:assembleDebug
+```
+
+O Gradle Wrapper está incluído (Gradle 8.11.1). O APK de debug sai em
+`app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Estado atual
 
@@ -55,9 +58,9 @@ conferidas ao sincronizar com o SDK.
 
 ## Limitações e pendências conhecidas
 
-- Nada deste módulo foi compilado ou executado neste ambiente (sem Android SDK, Gradle ou
-  `kotlinc`). `scripts/verify.sh` cobre apenas o host Go. As versões de CameraX, ML Kit,
-  Compose e lifecycle no `build.gradle.kts` não foram validadas.
+- Compilado e testado em 2026-12-11 com JDK 17, Android SDK 35 e Gradle 8.11.1
+  (`./gradlew :protocol:test :client-core:test :app:assembleDebug`). O APK de debug é gerado
+  em `app/build/outputs/apk/debug/`. Nada foi executado em aparelho real.
 - O QR Code depende de câmera e do ML Kit; sem câmera o usuário digita o endereço.
 - O caminho H.264 existe no cliente, mas o host em `host-windows/` só implementa JPEG hoje;
   esse caminho (`MediaCodec`, `csd`/Annex B) nunca foi exercitado.

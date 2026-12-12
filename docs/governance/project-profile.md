@@ -19,12 +19,12 @@ repetir fatos do projeto. Substitua todos os placeholders {{...}}. -->
 
 | Uso | Comando |
 |---|---|
-| Build | `cd host-windows && go build ./...` (Android: pendente de SDK/Gradle) |
-| Execução local | `cd host-windows && go run ./cmd/lazyremote-host` (Android: pendente de SDK) |
+| Build | `cd host-windows && go build ./...` e `cd android-app && ./gradlew :app:assembleDebug` |
+| Execução local | `cd host-windows && go run ./cmd/lazyremote-host` (Android: instalar o APK em um aparelho) |
 | Formatação | `test -z "$(gofmt -l host-windows)"` (Android Gradle pendente) |
-| Lint | `cd host-windows && go vet ./...` (Android Lint pendente) |
-| Testes | `cd host-windows && go test ./...` (Android Gradle pendente) |
-| Teste focado | `cd host-windows && go test ./internal/protocol` (Android Gradle pendente) |
+| Lint | `cd host-windows && go vet ./...` e `cd android-app && ./gradlew :app:lintDebug` |
+| Testes | `cd host-windows && go test ./...` e `cd android-app && ./gradlew :protocol:test :client-core:test` |
+| Teste focado | `cd host-windows && go test ./internal/protocol` ou `cd android-app && ./gradlew :client-core:test --tests "*"` |
 | Verificação completa | `scripts/verify.sh` |
 
 ## Branches

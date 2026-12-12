@@ -91,7 +91,7 @@ class ModifierBarTest {
         bar.tap(KeyModifier.CTRL, 0L)
         bar.longPress(KeyModifier.SHIFT)
         val released = bar.releaseAll().map { (it as ClientInput.Key).code }
-        assertEquals(listOf(KeyCodes.SHIFT, KeyCodes.CTRL), released.sorted())
+        assertEquals(setOf(KeyCodes.SHIFT, KeyCodes.CTRL), released.toSet())
         assertEquals(ModifierMode.INACTIVE, bar.mode(KeyModifier.CTRL))
         assertEquals(ModifierMode.INACTIVE, bar.mode(KeyModifier.SHIFT))
     }

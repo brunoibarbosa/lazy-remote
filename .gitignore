@@ -16,5 +16,11 @@ desktop.ini
 # Saída de build (descomente o que se aplica)
 # /target/
 # /node_modules/
-# /dist/
+/dist/
 # /build/
+
+# Android
+android-app/.gradle/
+android-app/build/
+android-app/*/build/
+android-app/local.properties

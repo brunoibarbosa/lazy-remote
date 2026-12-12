@@ -1,5 +1,7 @@
 package dev.lazyremote.app.ui
 
+import dev.lazyremote.app.R
+
 import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -1043,21 +1045,24 @@ private fun Modifier.sessionGestures(
         var lastFrame = frameAt(down.position)
         var lastCentroid = Offset.Unspecified
 
-        coroutineScope {
-            val hold = launch {
-                delay(LONG_PRESS_MS)
-                if (!moved && !multi) {
-                    dragging = true
-                    onLongPressStart(frameAt(lastPosition))
-                }
-            }
-            try {
+        var holdTriggered = false
+        try {
                 while (true) {
-                    val event = awaitPointerEvent()
+                    val heldMs = SystemClock.uptimeMillis() - down.uptimeMillis
+                    val event = if (!moved && !multi && !holdTriggered && heldMs < LONG_PRESS_MS) {
+                        withTimeoutOrNull(LONG_PRESS_MS - heldMs) { awaitPointerEvent() }
+                    } else {
+                        awaitPointerEvent()
+                    }
+                    if (event == null) {
+                        holdTriggered = true
+                        dragging = true
+                        onLongPressStart(frameAt(lastPosition))
+                        continue
+                    }
                     val pressed = event.changes.filter { it.pressed }
                     if (!multi && pressed.size >= 2) {
                         multi = true
-                        hold.cancel()
                     }
                     if (multi) {
                         val zoomChange = event.calculateZoom()
@@ -1086,7 +1091,6 @@ private fun Modifier.sessionGestures(
                             lastPosition = change.position
                             if (!moved && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                                 moved = true
-                                hold.cancel()
                             }
                             if (dragging) {
                                 lastFrame = frameAt(change.position)
@@ -1115,12 +1119,10 @@ private fun Modifier.sessionGestures(
                         break
                     }
                 }
-            } finally {
-                hold.cancel()
-                if (dragging) {
-                    dragging = false
-                    onDragEnd(lastFrame)
-                }
+        } finally {
+            if (dragging) {
+                dragging = false
+                onDragEnd(lastFrame)
             }
         }
     }
