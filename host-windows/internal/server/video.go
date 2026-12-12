@@ -39,6 +39,12 @@ func (v *videoController) RequestKeyframe() {
 	v.mu.Unlock()
 }
 
+func (v *videoController) isPaused() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.paused
+}
+
 func (v *videoController) take() (paused, keyframe bool) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -46,6 +52,10 @@ func (v *videoController) take() (paused, keyframe bool) {
 	v.keyframe = false
 	return paused, keyframe
 }
+
+// cursorInterval is how often the cursor is polled between video frames and
+// while the video is paused (SPEC-003): slow enough not to compete with video.
+const cursorInterval = 100 * time.Millisecond
 
 // announce publishes a new StreamConfig for a desktop of the given size.
 func (s *Server) announce(out *outbound, stream *streamState, desktopW, desktopH int) (geometry, error) {
@@ -88,21 +98,55 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 	interval := time.Second / time.Duration(s.cfg.TargetFPS)
 	timer := s.cfg.Clock.NewTimer(interval)
 	defer timer.Stop()
+	cursorTimer := s.cfg.Clock.NewTimer(cursorInterval)
+	defer cursorTimer.Stop()
 	protected := false
+	wasPaused := false
+	var lastCursor protocol.CursorPosition
+	cursorSent := false
+
+	// sendCursor queues the cursor position only when it changed since the last
+	// one sent, so a still cursor costs nothing.
+	sendCursor := func() {
+		cursor, err := s.cfg.Capturer.Cursor()
+		if err != nil {
+			return
+		}
+		msg := cursorMessage(g, cursor)
+		if cursorSent && msg == lastCursor {
+			return
+		}
+		lastCursor, cursorSent = msg, true
+		out.send(msg)
+	}
 
 	for {
 		select {
 		case <-done:
 			return
+		case <-cursorTimer.C():
+			cursorTimer.Reset(cursorInterval)
+			sendCursor()
 		case <-timer.C():
 			timer.Reset(interval)
+			if paused := vc.isPaused(); paused != wasPaused {
+				wasPaused = paused
+				if paused {
+					out.send(protocol.VideoState{State: protocol.VideoStatePaused})
+				} else {
+					// The capture error below announces a protected screen again.
+					protected = false
+					out.send(protocol.VideoState{State: protocol.VideoStateStreaming})
+				}
+			}
+			if wasPaused {
+				sendCursor()
+				continue
+			}
 			if out.queue.HasPendingVideo() {
 				continue
 			}
-			paused, force := vc.take()
-			if paused {
-				continue
-			}
+			_, force := vc.take()
 			frame, err := s.cfg.Capturer.Capture()
 			if err != nil {
 				if errors.Is(err, video.ErrProtectedScreen) && !protected {
@@ -138,9 +182,7 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 			}); errors.Is(err, protocol.ErrWriterClosed) {
 				return
 			}
-			if cursor, err := s.cfg.Capturer.Cursor(); err == nil {
-				out.send(cursorMessage(g, cursor))
-			}
+			sendCursor()
 		}
 	}
 }

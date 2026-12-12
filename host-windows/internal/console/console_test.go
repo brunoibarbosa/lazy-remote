@@ -3,10 +3,13 @@ package console
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	qrcode "github.com/skip2/go-qrcode"
 
 	"lazy-remote/host-windows/internal/fakes"
 	"lazy-remote/host-windows/internal/pairing"
@@ -137,4 +140,89 @@ func TestReadCommandsRevokesWithoutEnter(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("revoke calls = %d, want 2", calls)
 	}
+}
+
+// decodeQR rebuilds the module matrix from the half blocks drawn on screen.
+func decodeQR(t *testing.T, lines []string) [][]bool {
+	t.Helper()
+	var matrix [][]bool
+	for _, line := range lines {
+		line = strings.TrimPrefix(line, qrIndent+qrColors)
+		line = strings.TrimSuffix(line, qrReset)
+		var top, bottom []bool
+		for _, r := range line {
+			switch r {
+			case '█':
+				top, bottom = append(top, true), append(bottom, true)
+			case '▀':
+				top, bottom = append(top, true), append(bottom, false)
+			case '▄':
+				top, bottom = append(top, false), append(bottom, true)
+			case ' ':
+				top, bottom = append(top, false), append(bottom, false)
+			default:
+				t.Fatalf("unexpected rune %q in QR line", r)
+			}
+		}
+		matrix = append(matrix, top, bottom)
+	}
+	return matrix
+}
+
+// SPEC-002 AC-2: the QR Code of the Waiting screen encodes exactly the main
+// "IP:port", without the PIN, and nothing is drawn without a LAN address.
+func TestWaitingScreenQRCodeEncodesOnlyMainAddress(t *testing.T) {
+	const address = "192.168.0.10:47321"
+	term := New(&output{}, Info{Addresses: []string{address, "10.0.0.5:47321"}})
+	screen := term.render(session.Snapshot{State: session.Waiting, HasPIN: true,
+		PIN: pairing.PINInfo{Digits: "482913", Remaining: time.Minute}})
+
+	var qrLines []string
+	for _, line := range strings.Split(screen, "\n") {
+		if strings.HasPrefix(line, qrIndent+qrColors) {
+			qrLines = append(qrLines, line)
+		}
+	}
+	if len(qrLines) == 0 {
+		t.Fatalf("screen has no QR Code:\n%s", screen)
+	}
+	got := decodeQR(t, qrLines)
+
+	want := func(content string) [][]bool {
+		code, err := qrcode.New(content, qrcode.Medium)
+		if err != nil {
+			t.Fatalf("qrcode.New: %v", err)
+		}
+		return code.Bitmap()
+	}
+	if !matrixEqual(got, want(address)) {
+		t.Error("QR Code does not encode the main address")
+	}
+	if matrixEqual(got, want(address+" 482913")) || matrixEqual(got, want("10.0.0.5:47321")) {
+		t.Error("QR Code matches the wrong content")
+	}
+
+	none := New(&output{}, Info{}).render(session.Snapshot{State: session.Waiting})
+	if strings.Contains(none, qrColors) {
+		t.Errorf("QR Code drawn without address:\n%s", none)
+	}
+}
+
+// matrixEqual compares two matrices; got may carry one padding row when the
+// module count is odd.
+func matrixEqual(got, want [][]bool) bool {
+	if len(got) != len(want) && len(got) != len(want)+1 {
+		return false
+	}
+	for y := range want {
+		if len(got[y]) != len(want[y]) {
+			return false
+		}
+		for x := range want[y] {
+			if got[y][x] != want[y][x] {
+				return false
+			}
+		}
+	}
+	return len(got) == len(want) || !slices.Contains(got[len(want)], true)
 }

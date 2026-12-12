@@ -106,16 +106,16 @@ func metric(index uintptr) int {
 	return int(int32(v))
 }
 
-// MoveAbsolute injects a pointer movement normalized (0..65535) over the primary
-// monitor, remapped to the virtual desktop that SendInput then addresses.
-func (*Injector) MoveAbsolute(normX, normY int32) error {
-	w, h := metric(smCXScreen), metric(smCYScreen)
+// MoveAbsolute injects a pointer movement to a pixel of the primary monitor. The
+// pixel is normalized once, directly over the virtual desktop that SendInput
+// addresses with MOUSEEVENTF_VIRTUALDESK (SPEC-004).
+func (*Injector) MoveAbsolute(px, py int) error {
 	vw, vh := metric(smCXVirtualScreen), metric(smCYVirtualScreen)
-	if w <= 0 || h <= 0 || vw <= 0 || vh <= 0 {
+	if vw <= 0 || vh <= 0 {
 		return fmt.Errorf("sendinput: screen metrics unavailable")
 	}
-	x := input.ToVirtualDesk(normX, w, metric(smXVirtualScreen), vw)
-	y := input.ToVirtualDesk(normY, h, metric(smYVirtualScreen), vh)
+	x := input.VirtualDeskNormalize(px, metric(smXVirtualScreen), vw)
+	y := input.VirtualDeskNormalize(py, metric(smYVirtualScreen), vh)
 	return send(mouseEvent(mouseMove|mouseAbsolute|mouseVirtual, x, y, 0))
 }
 

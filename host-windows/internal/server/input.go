@@ -170,10 +170,7 @@ func (st *inputState) handle(msg protocol.Message, out *outbound, nowUS uint64) 
 func (st *inputState) moveTo(x, y int) error {
 	st.posX = min(max(x, 0), st.desktopW-1)
 	st.posY = min(max(y, 0), st.desktopH-1)
-	return st.injector.MoveAbsolute(
-		input.Normalize(st.posX, st.desktopW),
-		input.Normalize(st.posY, st.desktopH),
-	)
+	return st.injector.MoveAbsolute(st.posX, st.posY)
 }
 
 func (st *inputState) releaseAll() {

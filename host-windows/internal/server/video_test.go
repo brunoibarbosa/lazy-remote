@@ -77,6 +77,9 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 
 	vc.Pause()
 	c.Advance(time.Second / 30)
+	if state, ok := readMsg(t, clientConn).(protocol.VideoState); !ok || state.State != protocol.VideoStatePaused {
+		t.Fatalf("expected VideoState(paused) after pause, got %#v", state)
+	}
 	_ = clientConn.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
 	if msg, err := protocol.ReadMessage(clientConn); err == nil {
 		t.Fatalf("paused pipeline should send nothing, got %T", msg)
@@ -85,6 +88,9 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	vc.Resume()
 	c.Advance(time.Second / 30)
 	_ = clientConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if state, ok := readMsg(t, clientConn).(protocol.VideoState); !ok || state.State != protocol.VideoStateStreaming {
+		t.Fatalf("expected VideoState(streaming) after resume, got %#v", state)
+	}
 	msg, err := protocol.ReadMessage(clientConn)
 	for err == nil {
 		if _, cursor := msg.(protocol.CursorPosition); !cursor {
@@ -98,5 +104,77 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	frame, ok := msg.(protocol.VideoFrame)
 	if !ok || !frame.Keyframe {
 		t.Fatalf("expected keyframe VideoFrame after resume, got %#v", msg)
+	}
+}
+
+// SPEC-003: the cursor keeps flowing while the video is paused, only when it
+// changes, at the slow cursor cadence.
+func TestRunVideoSendsCursorChangesWhilePaused(t *testing.T) {
+	c := fakes.NewFakeClock(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
+	pm, err := pairing.New(c, &repeatingReader{b: 0x21})
+	if err != nil {
+		t.Fatalf("pairing.New: %v", err)
+	}
+	sm, err := session.New(c, pm, 30*time.Second, nopObserver{})
+	if err != nil {
+		t.Fatalf("session.New: %v", err)
+	}
+	capturer := &fakes.FakeCapturer{
+		Width: 1920, Height: 1080,
+		Frame: video.RawFrame{
+			Width: 1920, Height: 1080, Stride: 1920 * 4,
+			Pixels: make([]byte, 1920*4*1080), CaptureUS: 1, Changed: true,
+		},
+		CursorState: video.CursorState{X: 10, Y: 20, Visible: true},
+	}
+	srv, err := New(Config{
+		Listener: &fakesListener{}, Pairing: pm, Session: sm,
+		Injector: &fakes.FakeInjector{}, Clock: c, Capturer: capturer,
+		Encoder: &fakes.FakeEncoder{CodecID: protocol.CodecJPEG, Payload: []byte{1}},
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+	out := newOutbound(serverConn, serverConn, time.Second)
+	defer out.close(nil)
+	vc := &videoController{}
+	vc.Pause()
+	done := make(chan struct{})
+	defer close(done)
+	go srv.runVideo(out, vc, &streamState{}, done)
+
+	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
+		t.Fatal("expected StreamConfig")
+	}
+	time.Sleep(20 * time.Millisecond)
+	c.Advance(time.Second / 30)
+	var gotPaused, gotCursor bool
+	for range 2 {
+		switch m := readMsg(t, clientConn).(type) {
+		case protocol.VideoState:
+			gotPaused = m.State == protocol.VideoStatePaused
+		case protocol.CursorPosition:
+			gotCursor = m.X == 10 && m.Y == 20
+		}
+	}
+	if !gotPaused || !gotCursor {
+		t.Fatalf("paused=%v cursor=%v, want both", gotPaused, gotCursor)
+	}
+
+	// Unchanged cursor: nothing is sent.
+	c.Advance(cursorInterval)
+	_ = clientConn.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+	if msg, err := protocol.ReadMessage(clientConn); err == nil {
+		t.Fatalf("still cursor sent %T", msg)
+	}
+
+	capturer.SetCursor(video.CursorState{X: 30, Y: 40, Visible: true})
+	c.Advance(cursorInterval)
+	got, ok := readMsg(t, clientConn).(protocol.CursorPosition)
+	if !ok || got.X != 30 || got.Y != 40 || !got.Visible {
+		t.Fatalf("cursor after move = %#v", got)
 	}
 }

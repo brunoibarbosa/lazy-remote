@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	qrcode "github.com/skip2/go-qrcode"
+
 	"lazy-remote/host-windows/internal/clock"
 	"lazy-remote/host-windows/internal/session"
 )
@@ -139,6 +141,10 @@ func (c *Console) render(s session.Snapshot) string {
 			}
 		}
 		line("")
+		if qr := c.qrLines(); qr != "" {
+			b.WriteString(qr)
+			line("")
+		}
 		if s.HasPIN && len(s.PIN.Digits) == 6 {
 			line("  PIN:       %s %s      válido por %s\n", s.PIN.Digits[:3], s.PIN.Digits[3:], minutes(s.PIN.Remaining))
 		}
@@ -157,6 +163,51 @@ func (c *Console) render(s session.Snapshot) string {
 		line("Conexão com %s perdida. Aguardando reconexão por %s. R encerra agora.\n",
 			s.Peer, minutes(s.ReconnectRemaining))
 		line("  Ctrl+C  sair (encerra a sessão)")
+	}
+	return b.String()
+}
+
+// qrLines renders the QR Code of the main address, which holds only "IP:port"
+// (SPEC-002 AC-2). It is empty without a LAN address or when encoding fails.
+func (c *Console) qrLines() string {
+	if len(c.info.Addresses) == 0 {
+		return ""
+	}
+	code, err := qrcode.New(c.info.Addresses[0], qrcode.Medium)
+	if err != nil {
+		return ""
+	}
+	return renderQR(code.Bitmap())
+}
+
+// Terminal colors that keep the code readable on any theme: black modules on a
+// white background, which includes the quiet zone of the bitmap.
+const (
+	qrColors = "\x1b[30;47m"
+	qrReset  = "\x1b[0m"
+	qrIndent = "  "
+)
+
+// renderQR draws two matrix rows per text line with half blocks.
+func renderQR(matrix [][]bool) string {
+	var b strings.Builder
+	for y := 0; y < len(matrix); y += 2 {
+		b.WriteString(qrIndent + qrColors)
+		for x := range matrix[y] {
+			top := matrix[y][x]
+			bottom := y+1 < len(matrix) && matrix[y+1][x]
+			switch {
+			case top && bottom:
+				b.WriteString("█")
+			case top:
+				b.WriteString("▀")
+			case bottom:
+				b.WriteString("▄")
+			default:
+				b.WriteString(" ")
+			}
+		}
+		b.WriteString(qrReset + "\n")
 	}
 	return b.String()
 }

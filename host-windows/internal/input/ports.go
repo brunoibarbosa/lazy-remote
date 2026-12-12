@@ -9,7 +9,9 @@ import "lazy-remote/host-windows/internal/protocol"
 // Only the executable binary may wire the real Windows SendInput implementation;
 // automated tests must use simulated implementations.
 type Injector interface {
-	MoveAbsolute(normX, normY int32) error
+	// MoveAbsolute moves the pointer to a pixel of the primary monitor (desktop
+	// pixels, origin at the top-left corner of the monitor).
+	MoveAbsolute(x, y int) error
 	MouseButton(button protocol.MouseButtonCode, pressed bool) error
 	MouseWheel(axis protocol.WheelAxis, delta int16) error
 	Key(vk uint16, extended bool, pressed bool) error

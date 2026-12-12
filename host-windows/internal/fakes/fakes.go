@@ -111,8 +111,8 @@ func (t *fakeTimer) Reset(d time.Duration) bool {
 // RecordedInputEvent captures one simulated call made to FakeInjector.
 type RecordedInputEvent struct {
 	Kind     string
-	NormX    int32
-	NormY    int32
+	X        int
+	Y        int
 	Button   protocol.MouseButtonCode
 	Axis     protocol.WheelAxis
 	Delta    int16
@@ -128,11 +128,11 @@ type FakeInjector struct {
 	Events []RecordedInputEvent
 }
 
-// MoveAbsolute records a normalized absolute pointer move.
-func (f *FakeInjector) MoveAbsolute(normX, normY int32) error {
+// MoveAbsolute records an absolute pointer move in desktop pixels.
+func (f *FakeInjector) MoveAbsolute(x, y int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Events = append(f.Events, RecordedInputEvent{Kind: "move_abs", NormX: normX, NormY: normY})
+	f.Events = append(f.Events, RecordedInputEvent{Kind: "move_abs", X: x, Y: y})
 	return nil
 }
 
@@ -179,6 +179,7 @@ func (f *FakeInjector) Snapshot() []RecordedInputEvent {
 
 // FakeCapturer returns preconfigured frames and cursor states in memory.
 type FakeCapturer struct {
+	mu          sync.Mutex
 	Width       int
 	Height      int
 	Frame       video.RawFrame
@@ -189,6 +190,8 @@ type FakeCapturer struct {
 
 // Capture returns the configured synthetic frame or error.
 func (c *FakeCapturer) Capture() (video.RawFrame, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.CaptureErr != nil {
 		return video.RawFrame{}, c.CaptureErr
 	}
@@ -202,7 +205,16 @@ func (c *FakeCapturer) DesktopSize() (int, int, error) {
 
 // Cursor returns the configured synthetic cursor state.
 func (c *FakeCapturer) Cursor() (video.CursorState, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.CursorState, nil
+}
+
+// SetCursor changes the synthetic cursor state while a pipeline is running.
+func (c *FakeCapturer) SetCursor(state video.CursorState) {
+	c.mu.Lock()
+	c.CursorState = state
+	c.mu.Unlock()
 }
 
 // Close marks the fake capturer closed.

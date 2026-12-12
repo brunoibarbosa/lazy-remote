@@ -15,13 +15,10 @@ func Normalize(pos, size int) int32 {
 	return int32(((2*int64(pos)+1)*65535 + int64(size)) / (2 * int64(size)))
 }
 
-// ToVirtualDesk converts one axis normalized over the primary monitor into the
-// range of the whole virtual desktop, which MOUSEEVENTF_VIRTUALDESK expects.
-// origin and size describe the virtual desktop; the primary monitor starts at 0.
-func ToVirtualDesk(norm int32, primary, origin, size int) int32 {
-	if origin == 0 && size == primary {
-		return norm
-	}
-	pixel := int(int64(norm) * int64(primary) / 65535)
-	return Normalize(min(pixel, primary-1)-origin, size)
+// VirtualDeskNormalize normalizes one axis of a desktop pixel over the whole
+// virtual desktop, as MOUSEEVENTF_VIRTUALDESK expects. origin and size describe
+// the virtual desktop on that axis (origin is negative when a monitor lies to
+// the left of or above the primary one). The pixel is rounded only once.
+func VirtualDeskNormalize(pos, origin, size int) int32 {
+	return Normalize(min(max(pos-origin, 0), size-1), size)
 }

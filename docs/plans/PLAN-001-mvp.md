@@ -74,8 +74,12 @@ Em modo automático, delegado pelo mantenedor em 2026-12-09.
 
 ## Pendências do host
 
-- QR Code no terminal (SPEC-002 AC-2): não implementado; depende de decidir a biblioteca ou um codificador próprio
-  (SPEC-002, Pendências).
+- QR Code no terminal (SPEC-002 AC-2): implementado em T7-corr3 com `github.com/skip2/go-qrcode` (Go puro, MIT);
+  a escolha da biblioteca aguarda aceite do mantenedor (SPEC-002, Pendências). O teste confere a matriz desenhada
+  contra a do endereço principal, sem decodificador independente; a leitura real fica para a validação (`VAL`).
 - Bloqueio por IP em IPv6: agrupar por /64 depende de decisão do mantenedor (SPEC-002, Pendências).
-- SPEC-001/SPEC-003 ainda sem implementação no host: `VideoState(2)` em `VideoPause`, `CursorPosition` durante a pausa
-  e entre quadros, captura DXGI e recriação da captura a cada 1 s.
+- `VideoState(2)` em `VideoPause` (e `VideoState(1)` ao retomar) e `CursorPosition` durante a pausa e entre quadros
+  (a cada 100 ms, só quando a posição muda): implementados em T7-corr3.
+- Captura DXGI e recriação da captura a cada 1 s (SPEC-003): sem implementação; exigem pesquisa e gate.
+- `truncated_payload`: o host trata como erro de protocolo e o cliente Android, como queda; decisão do mantenedor
+  registrada nas pendências da SPEC-001.

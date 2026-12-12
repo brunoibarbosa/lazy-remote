@@ -366,7 +366,7 @@ de toque de no mínimo 48 dp.
 | Caminho, algoritmo e regeneração do certificado (proposta acima) | ADR-0004 | Decisão do mantenedor |
 | Política de reconexão do cliente (5 tentativas, esperas de 0,5 a 7 s, prazo de 3 s por tentativa, teto global de 30 s) | [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md) | Decisão do mantenedor |
 | TLS 1.3 nativo só a partir da API 29: `minSdk = 29` ou provedor de terceiros (Conscrypt) | ADR-0004, ADR-0006 | Escalada ao mantenedor; recomendação desta SPEC: `minSdk = 29`, sem dependência nova. Registrar no perfil do projeto quando `android-app/` for criado |
-| Biblioteca de QR Code no terminal do host e de leitura no Android | [ADR-0005](../architecture/adr/ADR-0005-host-boundaries-and-packages.md), ADR-0006 | Escolha e avaliação no plano, conforme os padrões de código |
+| Biblioteca de QR Code no terminal do host e de leitura no Android | [ADR-0005](../architecture/adr/ADR-0005-host-boundaries-and-packages.md), ADR-0006 | Host: `github.com/skip2/go-qrcode` (Go puro, sem CGO, licença MIT, sem dependências), usada só no adaptador `console`; a manutenção é esparsa (última versão de 2020), o que o mantenedor deve aceitar ou trocar. Android: pendente |
 | Quais falhas contam para o bloqueio (proposta: só PIN errado) | FR-001 | Confirmação do mantenedor |
 | Em IPv6 (`fe80::/10`, `fc00::/7`), um atacante na LAN troca de endereço e escapa do bloqueio por IP, e o registro de IPs não tem limite; agrupar por /64 é uma opção | Revisão final (PLAN-001/T7) | Decisão do mantenedor; não implementado |
 | Comportamento do aviso de firewall do Windows na primeira execução | ADR-0001 | Registrar na validação (`VAL`) |

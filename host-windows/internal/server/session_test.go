@@ -565,7 +565,7 @@ func TestAbsoluteMoveUsesFrameCoordinates(t *testing.T) {
 
 	p.send(protocol.MouseMoveAbsolute{Seq: 3, ConfigID: config.ConfigID, X: 960, Y: 540})
 	p.expect(protocol.InputAck{LastSeq: 3})
-	want := fakes.RecordedInputEvent{Kind: "move_abs", NormX: input.Normalize(1280, 2560), NormY: input.Normalize(720, 1440)}
+	want := fakes.RecordedInputEvent{Kind: "move_abs", X: 1280, Y: 720}
 	if events := h.inj.Snapshot(); len(events) != 1 || events[0] != want {
 		t.Fatalf("events = %+v, want %+v", events, want)
 	}
