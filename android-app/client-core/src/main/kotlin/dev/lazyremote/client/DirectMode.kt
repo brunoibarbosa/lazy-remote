@@ -3,6 +3,7 @@ package dev.lazyremote.client
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** Ponto em coordenadas da tela do celular, em pixels. */
 data class ScreenPoint(val x: Float, val y: Float)
@@ -19,6 +20,38 @@ fun videoViewport(containerW: Float, containerH: Float, frameW: Int, frameH: Int
     val width = frameW * scale
     val height = frameH * scale
     return Rect((containerW - width) / 2f, (containerH - height) / 2f, width, height)
+}
+
+/**
+ * Tamanho e posição, em pixels da tela, da superfície que projeta o quadro inteiro.
+ * No zoom ampliado ela é maior que o [viewport]; a área visível recorta a superfície.
+ */
+data class SurfaceLayout(val left: Int, val top: Int, val width: Int, val height: Int)
+
+/**
+ * Projeta o quadro inteiro no [viewport] aplicando o zoom e o deslocamento da câmera
+ * (SPEC-004). O resultado **não** é limitado ao tamanho do contêiner: reduzir o tamanho
+ * ao viewport faria o zoom virar apenas um deslocamento da imagem (defeito do zoom
+ * tremendo e arrastado para a esquerda). O tamanho é projetado em pixels e arredondado
+ * uma única vez, para que passos sucessivos da pinça não oscilem.
+ */
+fun surfaceLayout(viewport: Rect, camera: Camera, frameW: Int, frameH: Int): SurfaceLayout {
+    if (frameW <= 0 || frameH <= 0 || viewport.w <= 0f || viewport.h <= 0f) {
+        return SurfaceLayout(
+            left = viewport.x.roundToInt(),
+            top = viewport.y.roundToInt(),
+            width = 0,
+            height = 0,
+        )
+    }
+    val current = clampCamera(camera, frameW, frameH)
+    val scale = viewport.w / frameW * current.zoom
+    return SurfaceLayout(
+        left = (viewport.x - current.panX * scale).roundToInt(),
+        top = (viewport.y - current.panY * scale).roundToInt(),
+        width = (frameW * scale).roundToInt(),
+        height = (frameH * scale).roundToInt(),
+    )
 }
 
 /** Limita o zoom e o deslocamento da câmera aos limites do quadro (SPEC-004). */

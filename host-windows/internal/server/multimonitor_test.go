@@ -472,3 +472,31 @@ func TestVideoStartsOnceTheLayoutBecomesAvailable(t *testing.T) {
 	}
 	p.nextStreamConfig()
 }
+
+// SPEC-003 AC-18/AC-19: in the composite with a negative origin the host announces
+// 1920x540 and captures the whole virtual desktop, including the area left of zero.
+// A region clipped at (0, 0) would lose the negative monitor and leave the client
+// without video.
+func TestCompositeCaptureCoversNegativeVirtualOrigin(t *testing.T) {
+	m := newMultiHost(t, leftLayout)
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	config := p.nextStreamConfig()
+	if config.DesktopW != 3840 || config.DesktopH != 1080 || config.FrameW != 1920 || config.FrameH != 540 {
+		t.Fatalf("config = %+v, want 3840x1080 desktop and 1920x540 frame", config)
+	}
+
+	m.tick()
+	frame := p.readUntil(func(msg protocol.Message) bool {
+		f, ok := msg.(protocol.VideoFrame)
+		return ok && f.ConfigID == config.ConfigID
+	}).(protocol.VideoFrame)
+	if len(frame.Data) == 0 {
+		t.Fatalf("first composite frame = %+v, want data", frame)
+	}
+
+	regions := m.capturer.Regions()
+	if len(regions) == 0 || regions[0] != leftLayout.Virtual {
+		t.Fatalf("captured regions = %+v, want the virtual desktop %+v first", regions, leftLayout.Virtual)
+	}
+}

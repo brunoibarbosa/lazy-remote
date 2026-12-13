@@ -22,10 +22,10 @@ var (
 	procReleaseDC          = user32.NewProc("ReleaseDC")
 	procGetCursorInfo      = user32.NewProc("GetCursorInfo")
 	procCreateCompatibleDC = gdi32.NewProc("CreateCompatibleDC")
-	procCreateCompatibleBM = gdi32.NewProc("CreateCompatibleBitmap")
+	procCreateDIBSection   = gdi32.NewProc("CreateDIBSection")
 	procSelectObject       = gdi32.NewProc("SelectObject")
 	procBitBlt             = gdi32.NewProc("BitBlt")
-	procGetDIBits          = gdi32.NewProc("GetDIBits")
+	procGdiFlush           = gdi32.NewProc("GdiFlush")
 	procDeleteObject       = gdi32.NewProc("DeleteObject")
 	procDeleteDC           = gdi32.NewProc("DeleteDC")
 )
@@ -69,16 +69,16 @@ type bitmapInfo struct {
 
 // Capturer implements video.Capturer using Windows GDI APIs.
 type Capturer struct {
-	mu             sync.Mutex
-	width          int
-	height         int
-	hdcScreen      syscall.Handle
-	hdcMem         syscall.Handle
-	hBitmap        syscall.Handle
-	oldBitmap      syscall.Handle
-	bitmapSelected bool
-	origin         time.Time
-	closed         bool
+	mu        sync.Mutex
+	width     int
+	height    int
+	hdcScreen syscall.Handle
+	hdcMem    syscall.Handle
+	hBitmap   syscall.Handle
+	oldBitmap syscall.Handle
+	bits      unsafe.Pointer
+	origin    time.Time
+	closed    bool
 }
 
 // New returns a new GDI Capturer instance.
@@ -96,17 +96,39 @@ func (c *Capturer) Capture(region video.Rect) (video.RawFrame, error) {
 	if c.closed {
 		return video.RawFrame{}, errors.New("gdi: capturer closed")
 	}
-	w, h := region.W, region.H
 	if region.Empty() {
 		return video.RawFrame{}, errors.New("gdi: empty capture region")
 	}
-	if err := c.ensureLocked(w, h); err != nil {
+	if c.hdcScreen == 0 {
+		hdc, _, err := procGetDC.Call(0)
+		if hdc == 0 {
+			return video.RawFrame{}, fmt.Errorf("gdi: GetDC: %w", err)
+		}
+		c.hdcScreen = syscall.Handle(hdc)
+	}
+	return c.captureLocked(c.hdcScreen, region)
+}
+
+// captureLocked copies region of src into a top-down BGRA frame. The caller holds the
+// mutex. The source is a parameter so the BitBlt and the pixel layout stay in one small
+// function; the adapter is exercised only by manual validation (ADR-0005 regra 6).
+//
+// The destination is a DIB section, not a CreateCompatibleBitmap DDB read back with
+// GetDIBits: on the reference Windows machine GetDIBits returns 0 lines for the DDB
+// (even with the bitmap deselected), so every capture was lost and the client stayed
+// on the loading screen forever. BitBlt writes straight into the section's pixels,
+// which also saves a full copy per frame.
+func (c *Capturer) captureLocked(src syscall.Handle, region video.Rect) (video.RawFrame, error) {
+	if region.Empty() {
+		return video.RawFrame{}, errors.New("gdi: empty capture region")
+	}
+	if err := c.ensureLocked(src, region.W, region.H); err != nil {
 		return video.RawFrame{}, err
 	}
 
 	ok, _, err := procBitBlt.Call(
-		uintptr(c.hdcMem), 0, 0, uintptr(w), uintptr(h),
-		uintptr(c.hdcScreen), uintptr(int32(region.X)), uintptr(int32(region.Y)), srcCopy,
+		uintptr(c.hdcMem), 0, 0, uintptr(region.W), uintptr(region.H),
+		uintptr(src), uintptr(int32(region.X)), uintptr(int32(region.Y)), srcCopy,
 	)
 	if ok == 0 {
 		if err == syscall.Errno(0) {
@@ -114,41 +136,16 @@ func (c *Capturer) Capture(region video.Rect) (video.RawFrame, error) {
 		}
 		return video.RawFrame{}, fmt.Errorf("gdi: %w", err)
 	}
+	// BitBlt into a memory DC is synchronous, but GdiFlush guarantees the pixels are
+	// visible before they are copied out of the section.
+	procGdiFlush.Call()
 
-	// GetDIBits requires the bitmap not to be selected into a device context, so
-	// the drawing selection is released around the read and restored for the next
-	// BitBlt. With the bitmap selected, GetDIBits fails with
-	// ERROR_INVALID_PARAMETER and every capture would be lost.
-	c.deselectBitmapLocked()
-
-	stride := w * 4
-	pixels := make([]byte, stride*h)
-	bi := bitmapInfo{header: bitmapInfoHeader{
-		biSize:        uint32(unsafe.Sizeof(bitmapInfoHeader{})),
-		biWidth:       int32(w),
-		biHeight:      int32(-h), // top-down
-		biPlanes:      1,
-		biBitCount:    32,
-		biCompression: 0, // BI_RGB
-	}}
-	lines, _, err := procGetDIBits.Call(
-		uintptr(c.hdcMem), uintptr(c.hBitmap), 0, uintptr(h),
-		uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&bi)), dibRGBColors,
-	)
-	selectErr := c.selectBitmapLocked()
-	if lines == 0 {
-		if err == syscall.Errno(0) {
-			err = errors.New("GetDIBits failed")
-		}
-		return video.RawFrame{}, fmt.Errorf("gdi: %w", err)
-	}
-	if selectErr != nil {
-		return video.RawFrame{}, selectErr
-	}
-
+	stride := region.W * 4
+	pixels := make([]byte, stride*region.H)
+	copy(pixels, unsafe.Slice((*byte)(c.bits), len(pixels)))
 	return video.RawFrame{
-		Width:     w,
-		Height:    h,
+		Width:     region.W,
+		Height:    region.H,
 		Stride:    stride,
 		CaptureUS: uint64(time.Since(c.origin) / time.Microsecond),
 		Pixels:    pixels,
@@ -183,70 +180,58 @@ func (c *Capturer) Close() error {
 	return nil
 }
 
-func (c *Capturer) ensureLocked(w, h int) error {
-	if c.hdcScreen == 0 {
-		hdc, _, err := procGetDC.Call(0)
-		if hdc == 0 {
-			return fmt.Errorf("gdi: GetDC: %w", err)
-		}
-		c.hdcScreen = syscall.Handle(hdc)
-	}
+func (c *Capturer) ensureLocked(src syscall.Handle, w, h int) error {
 	if c.width == w && c.height == h && c.hBitmap != 0 {
-		return c.selectBitmapLocked()
+		return nil
 	}
 	c.releaseBitmapLocked()
 
-	hdcMem, _, err := procCreateCompatibleDC.Call(uintptr(c.hdcScreen))
+	hdcMem, _, err := procCreateCompatibleDC.Call(uintptr(src))
 	if hdcMem == 0 {
 		return fmt.Errorf("gdi: CreateCompatibleDC: %w", err)
 	}
 	c.hdcMem = syscall.Handle(hdcMem)
 
-	hBitmap, _, err := procCreateCompatibleBM.Call(uintptr(c.hdcScreen), uintptr(w), uintptr(h))
-	if hBitmap == 0 {
-		return fmt.Errorf("gdi: CreateCompatibleBitmap: %w", err)
+	bi := bitmapInfo{header: bitmapInfoHeader{
+		biSize:        uint32(unsafe.Sizeof(bitmapInfoHeader{})),
+		biWidth:       int32(w),
+		biHeight:      int32(-h), // top-down BGRA
+		biPlanes:      1,
+		biBitCount:    32,
+		biCompression: 0, // BI_RGB
+	}}
+	var bits unsafe.Pointer
+	hBitmap, _, err := procCreateDIBSection.Call(
+		uintptr(src), uintptr(unsafe.Pointer(&bi)), dibRGBColors,
+		uintptr(unsafe.Pointer(&bits)), 0, 0,
+	)
+	if hBitmap == 0 || bits == nil {
+		c.releaseBitmapLocked()
+		if err == syscall.Errno(0) {
+			err = errors.New("CreateDIBSection failed")
+		}
+		return fmt.Errorf("gdi: %w", err)
 	}
 	c.hBitmap = syscall.Handle(hBitmap)
+	c.bits = bits
 
-	if err := c.selectBitmapLocked(); err != nil {
-		return err
-	}
-	c.width, c.height = w, h
-	return nil
-}
-
-// deselectBitmapLocked releases the bitmap from the memory DC, as GetDIBits
-// requires, and keeps the previous object for a later reselect.
-func (c *Capturer) deselectBitmapLocked() {
-	if c.hdcMem == 0 || !c.bitmapSelected {
-		return
-	}
-	procSelectObject.Call(uintptr(c.hdcMem), uintptr(c.oldBitmap))
-	c.bitmapSelected = false
-}
-
-// selectBitmapLocked selects the capture bitmap into the memory DC for BitBlt.
-func (c *Capturer) selectBitmapLocked() error {
-	if c.hdcMem == 0 || c.hBitmap == 0 {
-		return errors.New("gdi: bitmap not created")
-	}
-	if c.bitmapSelected {
-		return nil
-	}
 	old, _, err := procSelectObject.Call(uintptr(c.hdcMem), uintptr(c.hBitmap))
 	if old == 0 {
+		c.releaseBitmapLocked()
 		if err == syscall.Errno(0) {
 			err = errors.New("SelectObject failed")
 		}
 		return fmt.Errorf("gdi: %w", err)
 	}
 	c.oldBitmap = syscall.Handle(old)
-	c.bitmapSelected = true
+	c.width, c.height = w, h
 	return nil
 }
 
 func (c *Capturer) releaseBitmapLocked() {
-	c.deselectBitmapLocked()
+	if c.hdcMem != 0 && c.hBitmap != 0 && c.oldBitmap != 0 {
+		procSelectObject.Call(uintptr(c.hdcMem), uintptr(c.oldBitmap))
+	}
 	if c.hBitmap != 0 {
 		procDeleteObject.Call(uintptr(c.hBitmap))
 	}
@@ -256,7 +241,7 @@ func (c *Capturer) releaseBitmapLocked() {
 	c.hBitmap = 0
 	c.hdcMem = 0
 	c.oldBitmap = 0
-	c.bitmapSelected = false
+	c.bits = nil
 	c.width, c.height = 0, 0
 }
 

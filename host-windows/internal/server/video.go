@@ -191,6 +191,11 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 	protected := false
 	wasPaused := false
 	needKeyframe := false
+	// A repeated capture, encode or enqueue failure would otherwise stall the video in
+	// silence: the client keeps loading and the terminal shows nothing. Log the first
+	// failure of each streak and reset when a frame gets through (SPEC-003 "Erros").
+	captureErrLogged := false
+	frameErrLogged := false
 	var lastCursor protocol.CursorPosition
 	cursorSent := false
 
@@ -293,12 +298,18 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 			force = force || needKeyframe
 			frame, err := s.cfg.Capturer.Capture(g.region)
 			if err != nil {
-				if errors.Is(err, video.ErrProtectedScreen) && !protected {
-					protected = true
-					out.send(protocol.VideoState{State: protocol.VideoStateProtectedScreen})
+				if errors.Is(err, video.ErrProtectedScreen) {
+					if !protected {
+						protected = true
+						out.send(protocol.VideoState{State: protocol.VideoStateProtectedScreen})
+					}
+				} else if !captureErrLogged {
+					log.Printf("server: capture failed, video not sent: %v", err)
+					captureErrLogged = true
 				}
 				continue
 			}
+			captureErrLogged = false
 			if protected {
 				protected = false
 				force = true
@@ -310,17 +321,32 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 			}
 			data, keyframe, err := s.cfg.Encoder.Encode(scaled, force)
 			if err != nil {
+				// The frame, and any forced keyframe, will be retried on the next tick.
+				needKeyframe = true
+				if !frameErrLogged {
+					log.Printf("server: video encoding failed: %v", err)
+					frameErrLogged = true
+				}
 				continue
 			}
-			needKeyframe = false
 			if _, err := out.queue.EnqueueVideo(protocol.VideoFrame{
 				ConfigID:  g.configID,
 				CaptureUS: frame.CaptureUS,
 				Keyframe:  keyframe,
 				Data:      data,
-			}); errors.Is(err, protocol.ErrWriterClosed) {
-				return
+			}); err != nil {
+				if errors.Is(err, protocol.ErrWriterClosed) {
+					return
+				}
+				needKeyframe = true
+				if !frameErrLogged {
+					log.Printf("server: video frame dropped: %v", err)
+					frameErrLogged = true
+				}
+				continue
 			}
+			frameErrLogged = false
+			needKeyframe = false
 			sendCursor()
 		}
 	}

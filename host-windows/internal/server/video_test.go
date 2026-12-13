@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -179,5 +180,80 @@ func TestRunVideoSendsCursorChangesWhilePaused(t *testing.T) {
 	got, ok := readMsg(t, clientConn).(protocol.CursorPosition)
 	if !ok || got.X != 30 || got.Y != 40 || !got.Visible {
 		t.Fatalf("cursor after move = %#v", got)
+	}
+}
+
+// SPEC-003 "Erros": a capture failure keeps the session alive and the video resumes,
+// with the same StreamConfig, as soon as the capturer recovers. Before the DIB section
+// fix the failure was silent and the client stayed on the loading screen forever.
+func TestRunVideoRecoversAfterCaptureFailure(t *testing.T) {
+	c := fakes.NewFakeClock(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
+	pm, err := pairing.New(c, &repeatingReader{b: 0x21})
+	if err != nil {
+		t.Fatalf("pairing.New: %v", err)
+	}
+	sm, err := session.New(c, pm, 30*time.Second, nopObserver{})
+	if err != nil {
+		t.Fatalf("session.New: %v", err)
+	}
+	capturer := &fakes.FakeCapturer{CaptureErr: errors.New("gdi: GetDIBits failed")}
+	srv, err := New(Config{
+		Listener: &fakesListener{},
+		Pairing:  pm,
+		Session:  sm,
+		Injector: &fakes.FakeInjector{},
+		Clock:    c,
+		Capturer: capturer,
+		Encoder:  &fakes.FakeEncoder{CodecID: protocol.CodecJPEG, Payload: []byte{0xaa, 0xbb}},
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+	out := newOutbound(serverConn, serverConn, time.Second)
+	defer out.close(nil)
+	done := make(chan struct{})
+	defer close(done)
+	go srv.runVideo(out, &videoController{}, &streamState{}, done)
+
+	if _, ok := readMsg(t, clientConn).(protocol.MonitorList); !ok {
+		t.Fatal("expected MonitorList before StreamConfig")
+	}
+	config, ok := readMsg(t, clientConn).(protocol.StreamConfig)
+	if !ok {
+		t.Fatal("expected StreamConfig")
+	}
+	// Let the capture loop register its timer before advancing the fake clock.
+	time.Sleep(20 * time.Millisecond)
+	c.Advance(time.Second / 30)
+
+	_ = clientConn.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+	if msg, err := protocol.ReadMessage(clientConn); err == nil {
+		t.Fatalf("failed capture sent %T, want nothing", msg)
+	}
+
+	capturer.SetCaptureErr(nil)
+	c.Advance(time.Second / 30)
+	_ = clientConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	var frame protocol.VideoFrame
+	for {
+		switch msg := readMsg(t, clientConn).(type) {
+		case protocol.VideoFrame:
+			frame = msg
+		case protocol.CursorPosition:
+			continue
+		default:
+			t.Fatalf("unexpected message %T while waiting for the recovered frame", msg)
+		}
+		break
+	}
+	if frame.ConfigID != config.ConfigID {
+		t.Fatalf("recovered frame config_id = %d, want %d", frame.ConfigID, config.ConfigID)
+	}
+	if len(frame.Data) == 0 {
+		t.Fatal("recovered frame has no payload")
 	}
 }

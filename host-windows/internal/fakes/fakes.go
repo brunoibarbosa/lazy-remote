@@ -226,6 +226,13 @@ func (c *FakeCapturer) SetCursor(state video.CursorState) {
 	c.mu.Unlock()
 }
 
+// SetCaptureErr changes the synthetic capture failure while a pipeline is running.
+func (c *FakeCapturer) SetCaptureErr(err error) {
+	c.mu.Lock()
+	c.CaptureErr = err
+	c.mu.Unlock()
+}
+
 // Close marks the fake capturer closed.
 func (c *FakeCapturer) Close() error {
 	c.Closed = true

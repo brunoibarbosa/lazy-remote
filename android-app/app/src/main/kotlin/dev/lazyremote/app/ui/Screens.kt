@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -100,6 +100,7 @@ import dev.lazyremote.client.SessionState
 import dev.lazyremote.client.TwoFingerGesture
 import dev.lazyremote.protocol.SOURCE_COMPOSITE
 import dev.lazyremote.client.frameToScreen
+import dev.lazyremote.client.surfaceLayout
 import dev.lazyremote.client.touchToFrame
 import dev.lazyremote.client.videoViewport
 import kotlin.math.roundToInt
@@ -781,19 +782,19 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect) {
     }
 
     val density = LocalDensity.current
-    val scale = viewport.w / config.frameW * ui.camera.zoom
-    val widthPx = (config.frameW * scale).roundToInt()
-    val heightPx = (config.frameH * scale).roundToInt()
-    val leftPx = (viewport.x - ui.camera.panX * scale).roundToInt()
-    val topPx = (viewport.y - ui.camera.panY * scale).roundToInt()
+    val layout = surfaceLayout(viewport, ui.camera, config.frameW, config.frameH)
 
+    // `requiredSize`, não `size`: o zoom amplia a superfície além da área de vídeo e a
+    // área visível recorta o resultado (SPEC-004). `size` coage o filho às restrições do
+    // pai, então a superfície nunca crescia e a pinça só deslocava a imagem para a
+    // esquerda, tremendo a cada evento.
     AndroidView(
         factory = { surfaceView },
         modifier = Modifier
-            .offset { IntOffset(leftPx, topPx) }
-            .size(
-                width = with(density) { widthPx.toDp() },
-                height = with(density) { heightPx.toDp() },
+            .offset { IntOffset(layout.left, layout.top) }
+            .requiredSize(
+                width = with(density) { layout.width.toDp() },
+                height = with(density) { layout.height.toDp() },
             ),
     )
 }
