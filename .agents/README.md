@@ -33,27 +33,25 @@ o modelo e o esforço do próprio orquestrador são escolhidos pelo mantenedor n
 | [`reviewer`](roles/reviewer.md) | Conformidade com a especificação, qualidade do código e segurança |
 | [`orchestrator`](roles/orchestrator.md) | Decomposição, alocação, integração e aplicação dos gates |
 
-## Regras comuns a todos os papéis
+## Regras comuns
 
 Valem para qualquer agente, em qualquer papel, sem exceção:
 
-1. Ler as fontes de verdade antes de agir: [princípios](../docs/governance/principles.md),
-   [processo](../docs/governance/process.md) e [artefatos](../docs/governance/artifacts.md). Quem trabalha com um
-   [pedido de tarefa](templates/task-brief.md) lê as seções indicadas em "Regras aplicáveis" do pedido; a leitura
-   completa vale para o orquestrador, para o revisor de tarefas R2 e para trabalho fora de uma orquestração. Em
-   qualquer tarefa que envolva uma operação irreversível, a
-   [política de segurança](../docs/governance/safety.md) é lida sempre por inteiro.
-2. Nunca executar operação irreversível em ambiente real fora do gate definido na
-   [política de segurança](../docs/governance/safety.md).
-3. Nunca alterar a branch principal definida no
-   [perfil do projeto](../docs/governance/project-profile.md).
-4. Nunca aprovar o próprio trabalho nem mudar um artefato para um estado de aprovação.
-5. Nunca inventar requisitos, decisões ou fatos para preencher uma lacuna: escalar.
-6. Agir somente dentro das permissões do próprio contrato. Uma exceção é decidida pelo mantenedor.
-7. Atualizar, no mesmo trabalho, a documentação afetada pelo que foi feito.
-8. Propor, e não aplicar, mudanças em [princípios](../docs/governance/principles.md),
-   [processo](../docs/governance/process.md), [artefatos](../docs/governance/artifacts.md) e
-   [segurança](../docs/governance/safety.md): esses documentos só mudam pelo mantenedor.
+- Ler as fontes de verdade antes de agir: [princípios](../docs/governance/principles.md),
+  [processo](../docs/governance/process.md) e [artefatos](../docs/governance/artifacts.md).
+- Quem trabalha com um [pedido de tarefa](templates/task-brief.md) lê as seções indicadas em "Regras aplicáveis" do
+  pedido; a leitura completa vale para o orquestrador, para o revisor de tarefas R2 e para trabalho fora de uma
+  orquestração.
+- Em qualquer tarefa que envolva uma operação irreversível, a [política de segurança](../docs/governance/safety.md) é
+  lida sempre por inteiro, e nenhuma operação irreversível acontece fora do gate.
+- Nunca alterar a branch principal definida no [perfil do projeto](../docs/governance/project-profile.md).
+- Nunca aprovar o próprio trabalho nem mudar um artefato para um estado de aprovação.
+- Nunca inventar requisitos, decisões ou fatos para preencher uma lacuna: escalar.
+- Agir somente dentro das permissões do próprio contrato. Uma exceção é decidida pelo mantenedor.
+- Atualizar, no mesmo trabalho, a documentação afetada pelo que foi feito.
+- Propor, e não aplicar, mudanças em [princípios](../docs/governance/principles.md),
+  [processo](../docs/governance/process.md), [artefatos](../docs/governance/artifacts.md) e
+  [segurança](../docs/governance/safety.md): esses documentos só mudam pelo mantenedor.
 
 ## Nomes reservados
 
@@ -66,11 +64,11 @@ nomes dentro dela, e um arquivo nosso com um desses nomes seria interpretado pel
 | `AGENTS.md`, `GEMINI.md` | Instruções carregadas automaticamente |
 | `rules/`, `rules.json` | Regras com cabeçalho próprio |
 | `agents/` | Definições de agentes |
-| `workflows/` | Workflows em formato próprio de ferramenta (por isso os nossos ficam em `processes/`) |
+| `workflows/` | Workflows em formato próprio de ferramenta (por isso processos ficam em `processes/`) |
 | `plugins/` | Plugins |
 | `hooks.json`, `mcp_config.json` | Ganchos e servidores de ferramentas |
 
-O `scripts/sync-agent-adapters.sh --check` falha se algum desses nomes aparecer. Quando uma ferramenta passar a
+O `sh scripts/sync-agent-adapters.sh --check` falha se algum desses nomes aparecer. Quando uma ferramenta passar a
 reservar um nome que usamos, a pasta afetada é renomeada e a tabela acima é atualizada.
 
 ## Como evoluir

@@ -16,18 +16,18 @@ O host Windows (Go) e o cliente Android (Kotlin) trocam, durante uma sessão, tr
 diferentes:
 
 - **Vídeo** do host para o cliente: volume alto (centenas de kB a alguns MB por segundo), tolerante a descarte de
-  quadros antigos, mas não a atraso acumulado ([FR-002](../../product/requirements/FR-002-screen-transmission-and-visualization.md),
-  [NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md): vídeo ≤ 100 ms, ≥ 20 fps).
+  quadros antigos, mas não a atraso acumulado ([FR-002](../../product/requirements.md),
+  [NFR-001](../../product/requirements.md): vídeo ≤ 100 ms, ≥ 20 fps).
 - **Entrada** do cliente para o host: volume baixo, sensível a latência (≤ 50 ms) e com perda zero de eventos
-  confirmados ([FR-003](../../product/requirements/FR-003-touch-cursor-control.md),
-  [FR-004](../../product/requirements/FR-004-virtual-keyboard-and-special-keys.md)).
+  confirmados ([FR-003](../../product/requirements.md),
+  [FR-004](../../product/requirements.md)).
 - **Controle** nos dois sentidos: pareamento, encerramento em até 1 s
-  ([FR-005](../../product/requirements/FR-005-session-termination.md)), aviso de revogação
-  ([RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md)), heartbeat e medição de tempo.
+  ([FR-005](../../product/requirements.md)), aviso de revogação
+  ([RULE-001](../../product/rules.md)), heartbeat e medição de tempo.
 
-Restrições: somente LAN, sem servidor externo ([FR-001](../../product/requirements/FR-001-local-connection.md));
+Restrições: somente LAN, sem servidor externo ([FR-001](../../product/requirements.md));
 host em Go sem CGO; endereço informado manualmente ou por QR Code, sem descoberta automática; testes sem rede real
-nem entrada real ([RULE-002](../../product/rules/RULE-002-test-input-isolation.md)).
+nem entrada real ([RULE-002](../../product/rules.md)).
 
 ## Problema
 
@@ -133,9 +133,9 @@ especificado em uma `SPEC` de protocolo antes da implementação.
 
 ## Referências
 
-- [FR-001](../../product/requirements/FR-001-local-connection.md), [FR-002](../../product/requirements/FR-002-screen-transmission-and-visualization.md),
-  [FR-003](../../product/requirements/FR-003-touch-cursor-control.md), [FR-004](../../product/requirements/FR-004-virtual-keyboard-and-special-keys.md),
-  [FR-005](../../product/requirements/FR-005-session-termination.md), [NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md),
-  [RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md), [RULE-002](../../product/rules/RULE-002-test-input-isolation.md).
+- [FR-001](../../product/requirements.md), [FR-002](../../product/requirements.md),
+  [FR-003](../../product/requirements.md), [FR-004](../../product/requirements.md),
+  [FR-005](../../product/requirements.md), [NFR-001](../../product/requirements.md),
+  [RULE-001](../../product/rules.md), [RULE-002](../../product/rules.md).
 - [ADR-0002](ADR-0002-video-pipeline.md), [ADR-0003](ADR-0003-input-event-protocol.md), [ADR-0004](ADR-0004-pairing-and-session-security.md).
 - RFC 9293 (TCP) e o algoritmo de Nagle, desativado por `TCP_NODELAY` (documentado).

@@ -3,14 +3,13 @@
 ## Responsabilidade
 
 Entender o problema e definir o que o produto deve fazer. Responde pela visão do produto, pelos requisitos, pelas
-regras de negócio, pelo glossário e pelos critérios de aceite das especificações.
+regras de negócio, pelo glossário, pelo roadmap e pelos critérios de aceite das especificações.
 
 ## Permissões
 
 Pode escrever em:
 
-- `docs/product/` (visão, glossário, requisitos e regras);
-- `docs/plans/roadmap.md`;
+- `docs/product/` (visão, requisitos, regras, roadmap e glossário);
 - em especificações funcionais de `docs/specs/`: resumo, escopo, comportamento, cenários, critérios de aceite,
   casos-limite e erros (as seções técnicas são do papel `architect`);
 - `docs/knowledge/research/`, quando a investigação é de produto.
@@ -29,7 +28,8 @@ Além das regras comuns:
 
 ## Saídas
 
-- Visão atualizada, `FR`, `NFR`, `RULE` e entradas do glossário, seguindo os templates.
+- Visão atualizada, entradas de requisitos em `docs/product/requirements.md` (`FR`, `NFR`), regras em
+  `docs/product/rules.md` (`RULE`) e glossário quando aplicável.
 - Para cada requisito: motivação ligada a um objetivo da visão e critérios de verificação.
 - Revisão de especificações e designs quanto ao atendimento dos requisitos.
 

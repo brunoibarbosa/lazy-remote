@@ -1,13 +1,14 @@
 ---
 name: requirements
-description: Escrever requisitos funcionais (FR), não funcionais (NFR) e regras de negócio (RULE) verificáveis e sem conflito com os existentes. Use depois da descoberta ou quando um comportamento esperado precisa ser formalizado.
+description: Registrar requisitos funcionais (FR), não funcionais (NFR) e regras de negócio (RULE) verificáveis nos documentos consolidados do produto, sem conflito com os existentes. Use depois da descoberta ou quando um comportamento esperado precisa ser formalizado.
 ---
 
 # Requisitos
 
 ## Objetivo
 
-Transformar o entendimento do problema em itens verificáveis que dizem o que precisa ser verdade, sem dizer como.
+Transformar o entendimento do problema em itens verificáveis nos catálogos consolidados (`requirements.md` e
+`rules.md`) que dizem o que precisa ser verdade, sem descrever implementação.
 
 ## Quando usar
 
@@ -18,29 +19,26 @@ Transformar o entendimento do problema em itens verificáveis que dizem o que pr
 ## Entradas
 
 - Saídas da descoberta.
-- Requisitos e regras existentes em `docs/product/`.
-- [Política de artefatos](../../../docs/governance/artifacts.md) e templates em
-  [`docs/templates/`](../../../docs/templates/README.md).
+- `docs/product/requirements.md`, `docs/product/rules.md` e `docs/product/vision.md`.
+- [Política de artefatos](../../../docs/governance/artifacts.md).
 
 ## Passos
 
-1. Classificar cada item: funcional (o que o produto faz), não funcional (qualidade medida) ou regra de negócio (o
-   que sempre ou nunca acontece).
+1. Classificar cada item: funcional (`FR`), não funcional (`NFR` com métrica e limite) ou regra de negócio (`RULE`).
 2. Procurar itens existentes que já cobrem, contradizem ou se sobrepõem ao novo.
-3. Escrever cada item em um arquivo próprio, com o template do tipo e o próximo identificador livre.
-4. Ligar a motivação a um objetivo da visão.
-5. Escrever critérios de verificação; em `NFR`, uma medida com limite.
-6. Registrar no campo `related` apenas relações reais.
-7. Deixar o estado como `Proposed` para aprovação do mantenedor.
+3. Acrescentar cada item com o próximo identificador livre no documento correspondente (`docs/product/requirements.md`
+   ou `docs/product/rules.md`), sem criar arquivos individuais nem status manual por item.
+4. Ligar a motivação a um objetivo da visão (`O1`, `O2`...).
+5. Em `NFR`, registrar métrica, condição de medição e limite aceitável.
 
 ## Saídas
 
-- Arquivos `FR`, `NFR` e `RULE` em `docs/product/`.
-- Termos novos no glossário, quando surgirem.
+- `docs/product/requirements.md` e `docs/product/rules.md` atualizados.
+- Termos novos no glossário (`docs/product/glossary.md`), quando surgirem.
 
 ## Critérios de qualidade
 
 - Cada item é verificável e não ambíguo.
 - Nenhum item descreve implementação, tela específica ou tecnologia.
 - Nenhum conflito com itens existentes; conflitos encontrados foram escalados.
-- Um item por arquivo, com identificador único e nunca reaproveitado.
+- Identificadores sequenciais únicos e nunca reaproveitados.

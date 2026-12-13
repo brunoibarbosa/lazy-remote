@@ -1,174 +1,120 @@
 # Artefatos
 
 Este documento define quais artefatos o projeto usa, onde cada um vive, como é identificado, quais estados pode ter
-e como os artefatos se relacionam. O momento em que cada artefato é produzido está em [process.md](process.md).
+e como se relacionam. O fluxo de trabalho está em [process.md](process.md).
 
 ## Catálogo
 
-| Artefato | Prefixo | Local | Granularidade |
+### Documentos vivos (sem cabeçalho YAML)
+
+| Artefato | Local | Conteúdo |
+|---|---|---|
+| Visão do produto | `docs/product/vision.md` | Problema, visão, objetivos (`O1`, `O2`...), escopo e métricas |
+| Requisitos | `docs/product/requirements.md` | Catálogo consolidado de `FR-xxx` e `NFR-xxx`, sem status manual por item |
+| Regras de negócio | `docs/product/rules.md` | Catálogo consolidado de `RULE-xxx`, sem status manual por item |
+| Roadmap | `docs/product/roadmap.md` | Prioridades e próximos passos |
+| Glossário | `docs/product/glossary.md` | Termos de domínio (criado sob demanda) |
+| Visão da arquitetura | `docs/architecture/overview.md` | Contexto, componentes, contratos e decisões aceitas |
+
+### Artefatos numerados (com cabeçalho YAML)
+
+| Artefato | Prefixo | Local | Finalidade |
 |---|---|---|---|
-| Visão do produto | — | `docs/product/vision.md` | Um documento vivo |
-| Glossário | — | `docs/product/glossary.md` | Um documento vivo |
-| Requisito funcional | `FR` | `docs/product/requirements/` | Um arquivo por requisito |
-| Requisito não funcional | `NFR` | `docs/product/requirements/` | Um arquivo por requisito |
-| Regra de negócio | `RULE` | `docs/product/rules/` | Um arquivo por regra |
-| Visão geral da arquitetura | — | `docs/architecture/overview.md` | Um documento vivo |
-| Architecture Decision Record | `ADR` | `docs/architecture/adr/` | Um arquivo por decisão |
-| Especificação | `SPEC` | `docs/specs/` | Um arquivo por funcionalidade ou integração |
-| Roadmap | — | `docs/plans/roadmap.md` | Um documento vivo |
-| Plano de implementação | `PLAN` | `docs/plans/` | Um arquivo por especificação ou grupo pequeno de especificações |
-| Tarefa | `PLAN-xxx/Tn` | Dentro do plano | Um item do plano |
-| Pesquisa | `RES` | `docs/knowledge/research/` | Um arquivo por investigação |
-| Relatório de validação | `VAL` | `docs/quality/validations/` | Um arquivo por conferência |
-| Design | — | Não versionado; decisão visual e textos ficam na seção Interface da especificação | Um por mudança visual |
+| Architecture Decision Record | `ADR` | `docs/architecture/adr/` | Decisões estruturais duráveis (`ADR-001`) |
+| Especificação | `SPEC` | `docs/specs/` | Comportamento esperado, cenários e critérios de aceite (`SPEC-001`) |
+| Pesquisa | `RES` | `docs/knowledge/research/` | Investigações técnicas e evidências (`RES-001`) |
+| Plano de execução | `PLAN` | `docs/plans/active/` -> `completed/` | Plano temporário de execução (`PLAN-001`), arquivado ao concluir |
+| Relatório de validação | `VAL` | `docs/quality/validations/` | Conferência registrada em ambiente real (`VAL-001`) |
 
-Documentos de governança, qualidade e operação não têm identificador: são políticas vivas, versionadas pelo git.
-
-Uma pasta só é criada quando recebe o seu primeiro artefato.
+Uma pasta de artefatos só é criada quando recebe o seu primeiro arquivo.
 
 ## Identificação
 
-- O identificador é o prefixo seguido de um número sequencial: `FR-001`, `RULE-012`, `SPEC-003`, `PLAN-003`,
-  `RES-002`, `VAL-001`. ADRs usam quatro dígitos: `ADR-0001`.
-- O nome do arquivo é o identificador seguido de um título curto em inglês, em minúsculas e separado por hífens:
-  `SPEC-003-verified-write.md`.
+- Prefixos numerados por arquivo: `ADR-001`, `SPEC-001` e `RES-001` (três dígitos; projetos existentes com quatro dígitos como `ADR-0001` continuam aceitos). Referências (`related`, `superseded_by`, `Especificações`) devem usar o identificador literal do arquivo (por exemplo, `ADR-001` e `ADR-0001` são tratados como IDs distintos).
+- Planos de execução usam `PLAN-001`.
+- Relatórios de validação usam `VAL-001`.
+- Requisitos e regras usam `FR-001`, `NFR-001` e `RULE-001` dentro de `docs/product/requirements.md` e `docs/product/rules.md`.
+- O nome do arquivo numerado é `<ID>-<titulo-curto-em-ingles>.md` (ex.: `SPEC-001-user-login.md`), em minúsculas e separado por hífens.
 - O número nunca é reaproveitado, mesmo quando o artefato é descontinuado.
 - O título dentro do documento é escrito em português.
 
 ## Cabeçalho
 
-Todo artefato com identificador começa com um cabeçalho YAML:
+Todo artefato numerado começa na linha 1 com um cabeçalho YAML delimitado por `---`:
 
 ```yaml
 ---
-id: SPEC-003
-title: Gravação conferida
+id: SPEC-001
+title: Título em português
 status: Draft
 created: 2026-11-15
 updated: 2026-11-15
-related: [FR-004, RULE-002, ADR-0003]
+related: [FR-001, ADR-001]
 ---
 ```
 
 | Campo | Regra |
 |---|---|
-| `id` | Igual ao prefixo do nome do arquivo |
-| `title` | Título em português |
-| `status` | Um dos estados válidos para o tipo do artefato; ausente apenas em `VAL`, que não tem estado |
-| `created` | Data de criação, no formato `AAAA-MM-DD` |
-| `updated` | Data da última mudança de conteúdo ou de estado |
-| `related` | Identificadores com relação real e verificável; pode ser vazio |
+| `id` | Obrigatório; igual ao prefixo do nome do arquivo e único no repositório |
+| `title` | Obrigatório; título em português, sem placeholder |
+| `status` | Obrigatório nos tipos com estado (ausente apenas em `VAL`); um dos valores válidos abaixo |
+| `created` | Obrigatório; data de criação no formato `AAAA-MM-DD` |
+| `updated` | Obrigatório; data da última mudança no formato `AAAA-MM-DD` |
+| `related` | Identificadores citados em `related:` devem existir no repositório (pode ser `[]`) |
+| `superseded_by` | Obrigatório quando `status` for `Superseded`; deve apontar para um identificador existente |
 
-Campos adicionais podem existir quando o template do artefato os define (por exemplo, `superseded_by` em ADRs).
+O script `sh scripts/check-docs.sh` valida automaticamente esses campos, formatos, estados e referências.
 
-## Estados
+## Estados válidos
 
-Os estados são escritos em inglês porque são valores de campo, lidos por pessoas e por ferramentas.
-
-### Requisitos e regras (`FR`, `NFR`, `RULE`)
-
-```
-Proposed -> Approved -> Implemented
-     \           \            \
-      +-----------+------------+--> Deprecated
-```
-
-| Estado | Significado |
-|---|---|
-| `Proposed` | Escrito, aguardando aprovação |
-| `Approved` | Aceito pelo mantenedor; pode ser especificado e implementado |
-| `Implemented` | Atendido pelo produto e verificado |
-| `Deprecated` | Não vale mais; o motivo é registrado no próprio arquivo |
+Os valores são escritos em inglês porque são validados por ferramentas.
 
 ### Decisões (`ADR`)
 
-| Estado | Significado |
-|---|---|
-| `Proposed` | Em discussão |
-| `Accepted` | Decisão em vigor |
-| `Superseded` | Substituída por outro ADR, indicado em `superseded_by` |
-| `Deprecated` | Deixou de se aplicar sem substituta |
-
-Depois de aceito, o conteúdo de um ADR não muda; apenas o estado. Uma nova decisão gera um novo ADR.
+- `Proposed`: em discussão
+- `Accepted`: decisão em vigor (após aceito, o conteúdo não muda; nova decisão gera novo ADR)
+- `Superseded`: substituída por outro ADR (`superseded_by` obrigatório)
+- `Deprecated`: deixou de se aplicar sem substituta
 
 ### Especificações (`SPEC`)
 
-```
-Draft -> In Review -> Approved -> Implemented
-             ^                          |
-             +---- mudança de comportamento
+- `Draft`: em escrita
+- `In Review`: completa, aguardando revisão e aprovação
+- `Approved`: aprovada para implementação
+- `Implemented`: todos os critérios de aceite verificados
+- `Deprecated`: comportamento removido do produto
+- `Superseded`: substituída por outra especificação (`superseded_by` obrigatório)
 
-De qualquer estado: -> Deprecated  |  -> Superseded (com superseded_by)
-```
+Uma especificação `Implemented` cujo comportamento precisa mudar volta para `In Review`.
 
-| Estado | Significado |
-|---|---|
-| `Draft` | Em escrita |
-| `In Review` | Completa, aguardando revisão e aprovação |
-| `Approved` | Pode ser planejada e implementada |
-| `Implemented` | Todos os critérios de aceite verificados |
-| `Deprecated` | O comportamento deixou de existir no produto |
-| `Superseded` | Substituída por outra especificação, indicada em `superseded_by` |
+### Planos de execução (`PLAN`)
 
-Uma especificação `Implemented` que precisa mudar de comportamento volta para `In Review`.
+- Em `docs/plans/active/`: `Draft` (em elaboração) ou `Active` (em execução).
+- Em `docs/plans/completed/`: `Done` (entrega concluída) ou `Cancelled` (abandonado com motivo registrado).
 
-### Planos (`PLAN`)
-
-| Estado | Significado |
-|---|---|
-| `Draft` | Em escrita |
-| `Approved` | Pode ser executado |
-| `In Progress` | Execução iniciada |
-| `Done` | Todas as tarefas concluídas |
-| `Cancelled` | Abandonado; o motivo é registrado no próprio arquivo |
+Planos não substituem especificações nem ADRs e não devem ser mantidos como documentação permanente de produto.
 
 ### Pesquisas (`RES`)
 
-| Estado | Significado |
-|---|---|
-| `In Progress` | Investigação em andamento |
-| `Done` | Concluída; as conclusões estão registradas |
+- `In Progress`: investigação em andamento
+- `Done`: concluída, com resultados registrados
 
-Relatórios de validação (`VAL`) não têm estado: registram uma conferência feita em uma data.
-
-## Versionamento e mudanças
-
-- O git é o versionamento de todos os artefatos. Não há número de versão dentro dos documentos.
-- O campo `updated` muda a cada alteração de conteúdo ou de estado.
-- Especificações mantêm uma seção **Histórico** apenas para mudanças de comportamento, com data e motivo.
-- Quando o produto muda, todos os artefatos afetados são atualizados no mesmo trabalho; um artefato desatualizado é
-  tratado como defeito.
-- Artefatos descontinuados ou substituídos permanecem no repositório. Eles registram por que algo deixou de valer.
-
-## Revisão e aprovação
-
-- Todo artefato é revisado por um contribuidor diferente do autor antes de mudar para um estado de aprovação.
-- A aprovação é feita pelo mantenedor, alterando o estado em um commit (ver [process.md](process.md#aprovação)).
-- Revisões que encontram problemas registram o que precisa mudar; o artefato permanece no estado anterior até a
-  correção.
+Relatórios de validação (`VAL`) não possuem campo `status`: registram uma conferência feita em uma data.
 
 ## Rastreabilidade
 
-A cadeia de rastreabilidade do projeto é:
-
 ```
-Visão -> FR / NFR / RULE -> ADR -> SPEC -> PLAN / Tarefa -> Commit -> Teste -> VAL
+Visão -> FR / NFR / RULE -> ADR -> SPEC -> Commit / Teste
 ```
 
 | Relação | Onde é registrada |
 |---|---|
-| Requisito -> objetivo da visão | Corpo do requisito |
-| Especificação -> requisitos, regras e ADRs | Campo `related` da especificação |
-| ADR -> requisitos e especificações afetados | Campo `related` do ADR |
-| Plano -> especificações | Campo `related` do plano |
-| Commit -> tarefa | Rodapé `Refs: PLAN-xxx/Tn` da mensagem de commit |
-| Teste -> critério de aceite | Comentário no teste de aceite, no formato `SPEC-xxx AC-n` |
-| Validação -> especificação | Campo `related` do relatório de validação |
+| Requisito -> objetivo da visão | Coluna Objetivo em `docs/product/requirements.md` |
+| Especificação -> requisitos, regras e ADRs | Campo `related` da `SPEC` |
+| ADR -> especificações e requisitos afetados | Campo `related` do `ADR` |
+| Plano -> especificações entregues | Campo `related` do `PLAN` |
+| Commit -> tarefa ou artefato | Rodapé `Refs: SPEC-xxx` ou `Refs: PLAN-xxx` |
+| Teste -> critério de aceite | Comentário ou nome no teste de aceite: `SPEC-xxx AC-n` |
+| Validação -> especificação | Campo `related` do `VAL` |
 
-Regras:
-
-- Registrar apenas relações reais e verificáveis. Nem todo artefato precisa de todos os elos da cadeia.
-- O identificador citado deve existir.
-- Uma especificação `Implemented` precisa de pelo menos um teste ou relatório de validação para cada critério de
-  aceite.
-- Código de produção não carrega identificadores de artefatos; a relação fica nos testes e nos commits.
+Código de produção não carrega identificadores de artefatos; a relação fica nos testes e nos commits.

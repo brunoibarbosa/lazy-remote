@@ -15,16 +15,16 @@ Regras de apresentação comuns a todas as telas do projeto. Toda mudança visua
 
 - No idioma definido no [perfil do projeto](project-profile.md).
 - Frases curtas, que explicam o efeito da opção.
-- Botões com só a primeira letra maiúscula ("Aplicar", "Salvar macro").
-- Mensagens de erro dizem o que aconteceu e o que fazer ("Mexa o mouse ou clique um botão e tente de novo").
+- Botões com só a primeira letra maiúscula ("Aplicar", "Salvar alterações").
+- Mensagens de erro dizem o que aconteceu e o que fazer ("Não foi possível salvar; verifique a conexão e tente novamente").
 - Nada de jargão interno, sigla não explicada ou mensagem genérica de falha.
 
 ## Estados e situações
 
 - Todo componente que muda de estado é desenhado em todos eles: normal, passando o mouse, apertado, desabilitado e,
   quando se aplica, vazio, carregando, erro e somente leitura.
-- Selos de situação (por exemplo, somente leitura) são um ícone de aviso com dica, nunca texto solto.
-- Um controle somente leitura mostra o valor lido esmaecido, com o selo ao lado e fora da parte esmaecida.
+- Selos de situação (por exemplo, somente leitura) aparecem de forma clara e consistente, sem poluir o controle.
+- Um controle somente leitura mostra o valor lido esmaecido, com indicação visual clara fora da parte esmaecida.
 - O estado de carregamento não bloqueia a tela inteira quando só uma parte está sendo atualizada.
 
 ## Ações
@@ -47,7 +47,7 @@ Regras de apresentação comuns a todas as telas do projeto. Toda mudança visua
 - Navegação por teclado para as ações principais.
 - Texto alternativo em imagens que carregam informação.
 - Nenhuma informação depende só de cor.
-- Áreas de toque e espaçamento suficientes para uso com mouse e toque.
+- Áreas de toque e espaçamento suficientes para uso com mouse, teclado ou toque.
 
 ## Limites da tecnologia
 

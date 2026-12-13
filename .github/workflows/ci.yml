@@ -1,6 +1,6 @@
 name: CI
 
-# Esqueleto de CI. Adapte `branches`, a instalação da stack e o comando de release
+# Esqueleto de CI. Adapte `branches`, a instalação da stack e os passos de build/teste
 # ao perfil do projeto (docs/governance/project-profile.md).
 
 on:
@@ -8,7 +8,7 @@ on:
     branches: ["develop"]
     tags: ['v*']
   pull_request:
-    branches: ["main"]
+    branches: ["develop", "main"]
 
 permissions:
   contents: read
@@ -19,13 +19,15 @@ concurrency:
 
 jobs:
   docs:
-    name: Docs
+    name: Docs and adapters
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Links and artifact ids
+      - name: Check docs, headers and references
         run: bash scripts/check-docs.sh
+      - name: Check agent adapters sync
+        run: bash scripts/sync-agent-adapters.sh --check
 
   verify:
     name: Verify
@@ -33,15 +35,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.24'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
+      # TODO: instalar a stack definida em docs/governance/project-profile.md.
+      # Exemplos: actions/setup-node, actions/setup-python, dtolnay/rust-toolchain.
       - name: Format, lint and tests
-        env:
-          GOOS: windows
-          GOARCH: amd64
         run: bash scripts/verify.sh

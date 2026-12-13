@@ -14,8 +14,8 @@ superseded_by:
 
 Descreve como uma sessão remota é encerrada explicitamente pelo cliente Android ou revogada imediatamente pelo
 usuário no host Windows, bem como o desligamento do processo do host, garantindo processamento em até 1 segundo
-([FR-005](../product/requirements/FR-005-session-termination.md)), revogação imediata sem confirmação adicional no host
-([RULE-001](../product/rules/RULE-001-local-authentication-and-revocation.md)), soltura de teclas/botões presos,
+([FR-005](../product/requirements.md)), revogação imediata sem confirmação adicional no host
+([RULE-001](../product/rules.md)), soltura de teclas/botões presos,
 invalidação do token, fechamento dos canais de rede e liberação de recursos nos dois lados. Os códigos de `Close` estão
 em [SPEC-001](SPEC-001-session-protocol.md).
 
@@ -70,7 +70,7 @@ Ao receber `Close(ended_by_client)`, o host conclui em **≤ 1 segundo**:
 
 ### Revogação imediata no host Windows (sessão encerrada, host continua ativo)
 
-Conforme [RULE-001](../product/rules/RULE-001-local-authentication-and-revocation.md), a revogação é **imediata, sem
+Conforme [RULE-001](../product/rules.md), a revogação é **imediata, sem
 confirmação adicional além da ação local do usuário no host**:
 
 - Ação local no terminal do host: tecla `R` (maiúscula ou minúscula, **proposta** alinhada a
@@ -88,7 +88,7 @@ confirmação adicional além da ação local do usuário no host**:
   6. Encerra todas as goroutines da sessão e retorna a `Waiting`, gerando e exibindo um novo PIN.
 - **Portas e conexões após a revogação (FR-005):** na revogação da sessão (`R`), a conexão ativa da sessão (socket
   TCP/TLS aceito) é fechada em ≤ 1 s e nenhum canal da sessão permanece aberto; conforme
-  [FR-005](../product/requirements/FR-005-session-termination.md), a porta de escuta TCP do host permanece aberta em
+  [FR-005](../product/requirements.md), a porta de escuta TCP do host permanece aberta em
   `Waiting` para aceitar novo pareamento com o novo PIN sem reiniciar o processo. Ao encerrar o processo do host
   (`Ctrl+C`), a porta de escuta também é fechada em ≤ 1 s.
 
@@ -265,6 +265,6 @@ Consistente com [SPEC-002](SPEC-002-connection-pairing-and-session.md):
 
 | Pendência | Origem | Encaminhamento |
 |---|---|---|
-| Confirmação antes de encerrar no cliente Android (`Active`): proposta segue `ui-standards.md`, mas encerramento em 1 toque é alternativa | [FR-005](../product/requirements/FR-005-session-termination.md), [ui-standards](../governance/ui-standards.md) | Decisão do mantenedor na aprovação do design |
+| Confirmação antes de encerrar no cliente Android (`Active`): proposta segue `ui-standards.md`, mas encerramento em 1 toque é alternativa | [FR-005](../product/requirements.md), [ui-standards](../governance/ui-standards.md) | Decisão do mantenedor na aprovação do design |
 | Comportamento da sessão quando o app Android vai para segundo plano (`onStop`): proposta de `VideoPause` + liberação do decodificador mantendo canal de controle enquanto o sistema permitir | [SPEC-003](SPEC-003-screen-streaming.md), [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md) | Decisão do mantenedor na aprovação |
 | Prazo curto de escrita de `Close` (200 ms) para garantir o teto total de 1 s | FR-005, [ADR-0001](../architecture/adr/ADR-0001-transport-and-session-protocol.md) | Confirmação do mantenedor na aprovação |

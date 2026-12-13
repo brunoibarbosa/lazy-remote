@@ -12,17 +12,17 @@ superseded_by:
 
 ## Contexto
 
-[FR-003](../../product/requirements/FR-003-touch-cursor-control.md) define dois modos de controle (Trackpad e Toque
+[FR-003](../../product/requirements.md) define dois modos de controle (Trackpad e Toque
 Direto), cliques esquerdo, direito e duplo, arrastar, rolagem e precisão de 5 px em 1920×1080.
-[FR-004](../../product/requirements/FR-004-virtual-keyboard-and-special-keys.md) exige texto sem perda, modificadores
+[FR-004](../../product/requirements.md) exige texto sem perda, modificadores
 (Ctrl, Alt, Shift, Win), Esc, Tab, Backspace, Enter, Del, setas e F1–F12, com 100% dos comandos confirmados.
-[NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md) limita a latência de entrada
+[NFR-001](../../product/requirements.md) limita a latência de entrada
 a 50 ms e mede perda como eventos não confirmados pelo host.
 
 A entrada executa ações reais no Windows do usuário ([perfil do projeto](../../governance/project-profile.md)):
 cliques e atalhos podem fechar janelas ou apagar arquivos. Por isso, o protocolo precisa evitar ações não
 intencionais (teclas presas, repetição de eventos após queda) e permitir testes sem `SendInput` real
-([RULE-002](../../product/rules/RULE-002-test-input-isolation.md)).
+([RULE-002](../../product/rules.md)).
 
 Fatos documentados (não confirmados neste projeto):
 
@@ -95,8 +95,8 @@ Adotar a **alternativa B**, com as regras abaixo. Tipos e campos exatos ficam na
    mudado arrisca ações não intencionais.
 8. **Teclas e botões presos:** o host mantém o conjunto de teclas e botões pressionados pela sessão e os solta
    quando a conexão cai, quando a sessão é encerrada ou revogada
-   ([FR-005](../../product/requirements/FR-005-session-termination.md),
-   [RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md)), e ao receber `ReleaseAll`.
+   ([FR-005](../../product/requirements.md),
+   [RULE-001](../../product/rules.md)), e ao receber `ReleaseAll`.
    Após encerramento ou revogação, nenhum evento é aplicado.
 9. **Validação:** o host rejeita evento com tecla fora do conjunto, coordenada fora do quadro, delta acima do limite
    da SPEC ou texto acima do tamanho máximo, sem aplicá-lo, e responde com erro de protocolo.
@@ -131,9 +131,9 @@ Adotar a **alternativa B**, com as regras abaixo. Tipos e campos exatos ficam na
 
 ## Referências
 
-- [FR-003](../../product/requirements/FR-003-touch-cursor-control.md), [FR-004](../../product/requirements/FR-004-virtual-keyboard-and-special-keys.md),
-  [FR-005](../../product/requirements/FR-005-session-termination.md), [NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md),
-  [RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md), [RULE-002](../../product/rules/RULE-002-test-input-isolation.md).
+- [FR-003](../../product/requirements.md), [FR-004](../../product/requirements.md),
+  [FR-005](../../product/requirements.md), [NFR-001](../../product/requirements.md),
+  [RULE-001](../../product/rules.md), [RULE-002](../../product/rules.md).
 - [ADR-0001](ADR-0001-transport-and-session-protocol.md), [ADR-0002](ADR-0002-video-pipeline.md),
   [ADR-0005](ADR-0005-host-boundaries-and-packages.md), [ADR-0006](ADR-0006-android-client-architecture.md).
 - Documentação Microsoft: `SendInput`, `MOUSEINPUT`, `KEYBDINPUT`, UIPI (documentado).

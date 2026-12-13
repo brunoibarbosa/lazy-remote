@@ -37,9 +37,9 @@ formato das mensagens, sequência e o que é confirmado ou apenas observado. -->
 
 <!-- Cada critério é verificável por teste ou por validação registrada. Testes de aceite citam "SPEC-000 AC-n". -->
 
-| ID | Critério | Requisitos | Verificação |
-|---|---|---|---|
-| AC-1 | | FR-000, ADR-0000 | teste / validação |
+| ID | Critério | Verificação |
+|---|---|---|
+| AC-1 | | teste / validação |
 
 ## Casos-limite
 
@@ -55,17 +55,29 @@ formato das mensagens, sequência e o que é confirmado ou apenas observado. -->
 
 ## Interface
 
-<!-- Apenas quando houver mudança visual: referência ao design aprovado e à data da aprovação. -->
+<!-- Preencha quando houver mudança visual; caso contrário, registre apenas "Sem mudança visual." -->
 
-## Pendências
+- **Aprovação:** pendente (registrada pelo mantenedor com data `AAAA-MM-DD`)
+- **Referência externa (opcional):** link para Figma ou protótipo, se houver (não versionar imagens no repositório)
 
-<!-- Opcional: decisões pendentes de aprovação do mantenedor e itens aguardando pesquisa (RES) ou validação (VAL).
-Omitir quando não houver pendências. -->
+### Estrutura e layout
 
-| Pendência | Origem | Encaminhamento |
-|---|---|---|
-| | | |
+<!-- Regiões da tela/componente, hierarquia visual e posicionamento das ações principais. -->
+
+### Estados visíveis
+
+| Estado | Comportamento visual e texto exibido |
+|---|---|
+| Normal | |
+| Vazio | |
+| Carregando | |
+| Erro | |
+| Desabilitado / somente leitura | |
+
+### Textos visíveis principais
+
+<!-- Rótulos, títulos, mensagens de ajuda, confirmações e textos de erro conforme os padrões de interface. -->
 
 ## Histórico
 
-<!-- Opcional: incluir apenas quando houver mudança de comportamento, com data e motivo. Omitir quando vazio. -->
+<!-- Apenas mudanças de comportamento, com data e motivo. -->

@@ -12,11 +12,11 @@ superseded_by:
 
 ## Contexto
 
-[FR-001](../../product/requirements/FR-001-local-connection.md) define o pareamento: PIN numérico de 6 dígitos gerado
+[FR-001](../../product/requirements.md) define o pareamento: PIN numérico de 6 dígitos gerado
 e exibido pelo host, válido por 10 minutos ou até a primeira conexão bem-sucedida; bloqueio de 5 minutos por IP do
 cliente após 5 tentativas inválidas consecutivas, com contador zerado ao fim do bloqueio; QR Code contendo apenas
 `IP:porta`, sem o PIN; nenhuma dependência de internet ou servidor externo.
-[RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md) exige autenticação local e revogação
+[RULE-001](../../product/rules.md) exige autenticação local e revogação
 imediata pelo host.
 
 O que trafega na sessão é sensível: a imagem da tela e tudo o que o usuário digita, inclusive senhas. Em uma LAN
@@ -128,7 +128,7 @@ Adotar a **alternativa B**, com as regras abaixo.
 
 ## Referências
 
-- [FR-001](../../product/requirements/FR-001-local-connection.md), [FR-005](../../product/requirements/FR-005-session-termination.md),
-  [RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md).
+- [FR-001](../../product/requirements.md), [FR-005](../../product/requirements.md),
+  [RULE-001](../../product/rules.md).
 - [ADR-0001](ADR-0001-transport-and-session-protocol.md), [ADR-0003](ADR-0003-input-event-protocol.md).
 - RFC 8446 (TLS 1.3); RFC 1918 (endereços privados IPv4); RFC 4193 (endereços locais únicos IPv6).

@@ -1,10 +1,11 @@
 #!/bin/sh
 # Runs the project checks of docs/governance/coding-standards.md ("Verificações").
 #
-#   scripts/verify.sh                      formatting, lint and full tests: before integrating
-#   scripts/verify.sh -- <test args>       formatting, lint and scoped tests: for isolated tasks
-#   scripts/verify.sh --staged             formatting and lint, only when staged changes touch code;
-#                                          Markdown changes also run scripts/check-docs.sh
+#   sh scripts/verify.sh                      formatting, lint and full tests: before integrating
+#   sh scripts/verify.sh -- <test args>       formatting, lint and scoped tests: for isolated tasks
+#   sh scripts/verify.sh --staged             formatting and lint, only when staged changes touch code;
+#                                             Markdown changes also run sh scripts/check-docs.sh;
+#                                             .agents/, .claude/ or .gemini/ changes also run sh scripts/sync-agent-adapters.sh --check
 #
 # Commands come from scripts/verify.conf (copy from scripts/verify.conf.example).
 # The checks run on the working tree, not on the staged snapshot.
@@ -41,6 +42,14 @@ run() {
     fi
 }
 
+run_script() {
+    echo "verify: $*"
+    if ! sh "$@"; then
+        echo "verify: falhou: $*" >&2
+        exit 1
+    fi
+}
+
 staged=0
 scoped=0
 if [ "$#" -eq 1 ] && [ "$1" = "--staged" ]; then
@@ -49,7 +58,7 @@ elif [ "$#" -ge 2 ] && [ "$1" = "--" ]; then
     scoped=1
     shift
 elif [ "$#" -ne 0 ]; then
-    echo "usage: scripts/verify.sh [--staged | -- <test args...>]" >&2
+    echo "usage: sh scripts/verify.sh [--staged | -- <test args...>]" >&2
     exit 2
 fi
 
@@ -57,7 +66,10 @@ if [ "$staged" -eq 1 ]; then
     # Captured first so that a git failure stops the script (set -e) instead of skipping the checks.
     staged_files=$(git diff --cached --name-only --no-renames)
     if printf '%s\n' "$staged_files" | grep -qE '\.md$'; then
-        run "$root/scripts/check-docs.sh"
+        run_script "$root/scripts/check-docs.sh"
+    fi
+    if printf '%s\n' "$staged_files" | grep -qE '^(\.agents/|\.claude/|\.gemini/)'; then
+        run_script "$root/scripts/sync-agent-adapters.sh" --check
     fi
     if ! printf '%s\n' "$staged_files" | grep -qE "$CODE_PATHS"; then
         echo "verify: nenhuma mudança de código no commit; verificações dispensadas"
@@ -69,7 +81,7 @@ run "$FMT_CMD"
 run "$LINT_CMD"
 
 if [ "$staged" -eq 1 ]; then
-    echo "verify: formatação e lint passaram; os testes rodam com scripts/verify.sh antes de entregar e de integrar"
+    echo "verify: formatação e lint passaram; os testes rodam com sh scripts/verify.sh antes de entregar e de integrar"
     exit 0
 fi
 

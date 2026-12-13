@@ -33,7 +33,7 @@ em [SPEC-001](SPEC-001-session-protocol.md).
 
 - Formato binário das mensagens ([SPEC-001](SPEC-001-session-protocol.md)).
 - Encerramento e revogação ([SPEC-006](SPEC-006-session-termination.md)).
-- Descoberta automática do host na rede (não prevista em [FR-001](../product/requirements/FR-001-local-connection.md)).
+- Descoberta automática do host na rede (não prevista em [FR-001](../product/requirements.md)).
 - Acesso fora da LAN.
 
 ## Comportamento
@@ -45,13 +45,13 @@ em [SPEC-001](SPEC-001-session-protocol.md).
 2. O host exibe no terminal: os endereços `IP:porta` de cada interface de rede ativa com endereço privado IPv4, o QR
    Code do endereço principal, o PIN e o tempo restante de validade.
 3. O QR Code contém **apenas** o texto `IP:porta` (por exemplo, `192.168.0.10:47321`), sem PIN nem outro dado
-   ([FR-001](../product/requirements/FR-001-local-connection.md)).
+   ([FR-001](../product/requirements.md)).
 4. Endereço principal: a interface com rota padrão. **Proposta**; quando houver mais de uma interface privada, todas
    aparecem em texto e o QR Code usa a principal.
 
 ### Ciclo de vida do PIN
 
-Regras fixas de [FR-001](../product/requirements/FR-001-local-connection.md) e
+Regras fixas de [FR-001](../product/requirements.md) e
 [ADR-0004](../architecture/adr/ADR-0004-pairing-and-session-security.md): 6 dígitos (`000000` a `999999`), gerador
 criptográfico com distribuição uniforme, válido por 10 minutos desde a geração ou até a primeira conexão bem-sucedida,
 comparação em tempo constante, PIN trafega só dentro do TLS.
@@ -72,7 +72,7 @@ O PIN descartado nunca volta a ser aceito: o host guarda só o PIN atual, em mem
 
 ### Bloqueio por IP
 
-Regras de [FR-001](../product/requirements/FR-001-local-connection.md) e
+Regras de [FR-001](../product/requirements.md) e
 [ADR-0004](../architecture/adr/ADR-0004-pairing-and-session-security.md):
 
 - O host conta falhas **consecutivas** de PIN por endereço IP de origem.

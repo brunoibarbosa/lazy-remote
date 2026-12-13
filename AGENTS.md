@@ -1,16 +1,13 @@
-# Instruções para agentes — Lazy Remote
+# Instruções para agentes
 
 Este é o ponto de entrada para qualquer agente de IA que trabalha no projeto, independentemente da ferramenta. Ele
 não contém regras próprias: resume e aponta para as fontes de verdade.
 
 ## Fontes de verdade
 
-- [`docs/`](docs/README.md): princípios, processo, produto, arquitetura, especificações, planos e qualidade. Leia
-  antes de agir; em caso de dúvida, o documento prevalece sobre qualquer instrução de ferramenta.
-- [`.agents/`](.agents/README.md): contratos dos papéis, skills e workflows (em `.agents/processes/`). Dizem
-  **como** trabalhar.
-- [`docs/governance/project-profile.md`](docs/governance/project-profile.md): stack, comandos, branches, riscos de
-  domínio e interface deste projeto.
+- [`docs/`](docs/README.md): princípios, processo, produto, arquitetura, especificações, planos e qualidade. Leia antes de agir; em caso de dúvida, o documento prevalece sobre qualquer instrução de ferramenta.
+- [`.agents/`](.agents/README.md): contratos dos papéis, skills e workflows (em `.agents/processes/`). Dizem **como** trabalhar.
+- [`docs/governance/project-profile.md`](docs/governance/project-profile.md): stack, comandos, branches, riscos de domínio e interface deste projeto.
 
 Leitura obrigatória antes do primeiro trabalho:
 
@@ -22,24 +19,22 @@ Leitura obrigatória antes do primeiro trabalho:
 Um agente que trabalha com um [pedido de tarefa](.agents/templates/task-brief.md) do orquestrador lê, desses
 documentos, as seções indicadas em "Regras aplicáveis" do pedido, além do contrato do seu papel. A leitura completa
 continua obrigatória para o orquestrador, para o revisor de tarefas R2 e para qualquer trabalho fora de uma
-orquestração. Em qualquer tarefa que envolva uma operação irreversível, a
-[política de segurança](docs/governance/safety.md) é lida sempre por inteiro.
+orquestração.
+Em qualquer tarefa que envolva uma operação irreversível, a [política de segurança](docs/governance/safety.md) é lida sempre por inteiro.
 
 ## Regras que nunca podem ser esquecidas
 
 Resumo; o detalhe está no documento indicado.
 
-1. Nenhuma operação irreversível fora do gate. ([safety](docs/governance/safety.md))
-2. Nenhum comando ou formato desconhecido em ambiente real; o produto só usa mecanismos confirmados.
-   ([safety](docs/governance/safety.md))
-3. Mudança visual só com design aprovado antes do código. ([process](docs/governance/process.md#gates))
-4. Comportamento novo começa pela especificação. ([principles](docs/governance/principles.md))
-5. Nunca aprovar o próprio trabalho; toda entrega é revisada por outro contribuidor, pessoa ou agente.
-   ([.agents](.agents/README.md#regras-comuns-a-todos-os-papéis))
-6. Nunca alterar a branch principal (`main`). ([.agents](.agents/README.md))
-7. Nunca inventar requisitos, decisões ou fatos: escalar. ([.agents](.agents/README.md))
-8. Documentação afetada é atualizada no mesmo trabalho.
-   ([process](docs/governance/process.md#definition-of-done))
+- Nenhuma operação irreversível fora do gate. ([safety](docs/governance/safety.md))
+- Nenhum comando ou formato desconhecido em ambiente real; o produto só usa mecanismos confirmados. ([safety](docs/governance/safety.md))
+- Mudança visual só com design aprovado antes do código. ([process](docs/governance/process.md#gates))
+- Comportamento novo começa pela especificação. ([principles](docs/governance/principles.md))
+- Nunca aprovar o próprio trabalho; toda entrega é revisada por outro contribuidor, pessoa ou agente. ([.agents](.agents/README.md#regras-comuns))
+- Nunca alterar a branch principal (definida em [project-profile.md](docs/governance/project-profile.md#branches)). ([.agents](.agents/README.md#regras-comuns))
+- Nunca inventar requisitos, decisões ou fatos: escalar. ([.agents](.agents/README.md#regras-comuns))
+- Documentação afetada é atualizada no mesmo trabalho. ([process](docs/governance/process.md#definition-of-done))
+- Nenhum segredo, dado pessoal ou configuração local versionado. ([coding-standards](docs/governance/coding-standards.md#segurança))
 
 ## Qual workflow usar
 
@@ -59,7 +54,7 @@ Definition of Done.
 
 - Organização, stack e comandos estão no [perfil do projeto](docs/governance/project-profile.md).
 - Antes de cada commit que toca código, formatação e lint; antes de entregar ou integrar, também os testes, com
-  `scripts/verify.sh`. Detalhes nas [verificações](docs/governance/coding-standards.md#verificações).
+  `sh scripts/verify.sh`. Detalhes nas [verificações](docs/governance/coding-standards.md#verificações).
 - Nenhum segredo, dado pessoal ou configuração local versionado.
 
 ## Convenções
@@ -67,7 +62,7 @@ Definition of Done.
 - Documentos em português; nomes de pastas, arquivos, identificadores e estados em inglês.
 - Commits em [Conventional Commits](docs/governance/process.md#branches-e-commits), descrição em português, sem
   emoji.
-- Trabalho na branch `develop`; a `main` só recebe versões publicadas.
+- Trabalho na branch de trabalho; a branch principal só recebe versões publicadas (nomes em [project-profile.md](docs/governance/project-profile.md#branches)).
 
 ## Adaptadores
 
@@ -81,6 +76,6 @@ contém regras.
 | OpenCode | Lê este arquivo | Lê `.agents/skills/` |
 | Claude Code | `CLAUDE.md` importa este arquivo | `.claude/skills/`, gerado a partir de `.agents/skills/` |
 
-Depois de alterar qualquer skill em `.agents/skills/`, execute `scripts/sync-agent-adapters.sh`. Nunca edite
-`.claude/skills/` diretamente. Antes de criar uma pasta ou arquivo em `.agents/`, confira os
+Depois de alterar qualquer skill em `.agents/skills/`, execute `sh scripts/sync-agent-adapters.sh` (nunca edite as pastas
+geradas diretamente). Antes de criar uma pasta ou arquivo em `.agents/`, confira os
 [nomes reservados](.agents/README.md#nomes-reservados).

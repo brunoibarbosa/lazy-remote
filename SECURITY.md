@@ -1,22 +1,22 @@
-# Política de segurança — Lazy Remote
+# Política de segurança
 
 Esta política resume os riscos do projeto e como relatar vulnerabilidades. A regra operacional para qualquer ação
 que não pode ser desfeita com segurança está na [política de segurança para operações irreversíveis](docs/governance/safety.md).
 
 ## Escopo
 
-- **O que o produto faz:** Aplicativo Android e agente Windows para controle remoto de desktop na rede local usando mouse via touch e teclado virtual.
-- **Sistemas externos e dados tocados:** APIs nativas do Windows (captura de tela e SendInput), FFmpeg opcional no host para stream H.264, rede local (LAN/Wi-Fi) e dispositivo Android físico ou emulador; stream visual da tela do PC, eventos de mouse/teclado em trânsito na LAN e PIN/token local de pareamento (sem coleta externa nem telemetria).
-- **Operações irreversíveis:** Durante uma sessão remota ativa, o input recebido executa ações reais no Windows do usuário (cliques, atalhos, fechamento de janelas ou exclusão de arquivos).
+O escopo do produto, sistemas externos, dados tocados e operações irreversíveis estão definidos em
+[Domínio e riscos](docs/governance/project-profile.md#domínio-e-riscos) e detalhados em
+[segurança](docs/governance/safety.md).
 
 ## Proibições
 
 1. Nenhuma operação irreversível fora do gate definido no [processo](docs/governance/process.md#gates).
 2. Nenhum comando, formato ou caminho desconhecido é usado em ambiente real; o produto só usa mecanismos
    confirmados.
-3. Nenhum segredo, credencial, token ou dado pessoal é versionado.
-4. Nenhum teste automatizado toca dados reais, ambiente de produção ou serviço externo sem simulação.
-5. Nenhum código de terceiros é copiado sem verificar licença e origem.
+- Nenhum segredo, credencial, token ou dado pessoal é versionado ou registrado em logs.
+- Nenhum teste automatizado toca dados reais, ambiente de produção ou serviço externo sem simulação ou isolamento.
+- Nenhum código de terceiros é copiado sem verificar licença e origem.
 
 ## Reporte responsável de vulnerabilidades
 

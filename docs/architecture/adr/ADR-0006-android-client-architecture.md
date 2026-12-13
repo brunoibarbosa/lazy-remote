@@ -13,20 +13,20 @@ superseded_by:
 ## Contexto
 
 O cliente Android (`android-app/`, Kotlin e Jetpack Compose) conecta por `IP:porta` ou QR Code e PIN
-([FR-001](../../product/requirements/FR-001-local-connection.md)), exibe o vídeo
-([FR-002](../../product/requirements/FR-002-screen-transmission-and-visualization.md)), interpreta gestos nos modos
+([FR-001](../../product/requirements.md)), exibe o vídeo
+([FR-002](../../product/requirements.md)), interpreta gestos nos modos
 Trackpad e Toque Direto, incluindo pinça para zoom local e deslocamento da visualização
-([FR-003](../../product/requirements/FR-003-touch-cursor-control.md)), oferece teclado virtual e barra de teclas
-especiais ([FR-004](../../product/requirements/FR-004-virtual-keyboard-and-special-keys.md)), encerra a sessão em até
-1 s ([FR-005](../../product/requirements/FR-005-session-termination.md)) e mostra a sessão encerrada pelo host
-([RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md)).
+([FR-003](../../product/requirements.md)), oferece teclado virtual e barra de teclas
+especiais ([FR-004](../../product/requirements.md)), encerra a sessão em até
+1 s ([FR-005](../../product/requirements.md)) e mostra a sessão encerrada pelo host
+([RULE-001](../../product/rules.md)).
 
 Forças:
 
-- Latência ([NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md)): decodificação
+- Latência ([NFR-001](../../product/requirements.md)): decodificação
   e exibição dentro do orçamento da [ADR-0002](ADR-0002-video-pipeline.md); entrada ≤ 50 ms.
 - Rede e decodificação nunca na thread da interface ([padrões de código](../../governance/coding-standards.md)).
-- Testes sem rede real e sem entrada real ([RULE-002](../../product/rules/RULE-002-test-input-isolation.md)); lógica
+- Testes sem rede real e sem entrada real ([RULE-002](../../product/rules.md)); lógica
   testável em JVM, sem emulador.
 - Decisões já propostas: TCP + TLS com quadros próprios ([ADR-0001](ADR-0001-transport-and-session-protocol.md),
   [ADR-0004](ADR-0004-pairing-and-session-security.md)); gestos interpretados no cliente e enviados como eventos de
@@ -137,10 +137,10 @@ deslocamento, e tratar perda de conexão e reconexão?
 
 ## Referências
 
-- [FR-001](../../product/requirements/FR-001-local-connection.md), [FR-002](../../product/requirements/FR-002-screen-transmission-and-visualization.md),
-  [FR-003](../../product/requirements/FR-003-touch-cursor-control.md), [FR-004](../../product/requirements/FR-004-virtual-keyboard-and-special-keys.md),
-  [FR-005](../../product/requirements/FR-005-session-termination.md), [NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md),
-  [RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md), [RULE-002](../../product/rules/RULE-002-test-input-isolation.md).
+- [FR-001](../../product/requirements.md), [FR-002](../../product/requirements.md),
+  [FR-003](../../product/requirements.md), [FR-004](../../product/requirements.md),
+  [FR-005](../../product/requirements.md), [NFR-001](../../product/requirements.md),
+  [RULE-001](../../product/rules.md), [RULE-002](../../product/rules.md).
 - [ADR-0001](ADR-0001-transport-and-session-protocol.md), [ADR-0002](ADR-0002-video-pipeline.md),
   [ADR-0003](ADR-0003-input-event-protocol.md), [ADR-0004](ADR-0004-pairing-and-session-security.md).
 - Documentação Android: `MediaCodec`, `SurfaceView`, `TextureView`, corrotinas e `StateFlow` (documentado).

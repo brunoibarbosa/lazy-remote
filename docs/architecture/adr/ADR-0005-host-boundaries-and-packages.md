@@ -17,7 +17,7 @@ ritmo de vídeo) e adaptadores para o Windows (captura DXGI/GDI, `SendInput`, pr
 
 Forças:
 
-- [RULE-002](../../product/rules/RULE-002-test-input-isolation.md) e a [estratégia de testes](../../quality/test-strategy.md):
+- [RULE-002](../../product/rules.md) e a [estratégia de testes](../../quality/test-strategy.md):
   testes automatizados nunca injetam entrada real nem falam com ambiente real.
 - [Padrões de código](../../governance/coding-standards.md): núcleo funcional e casca imperativa; portas definidas no
   núcleo; dependências em uma direção; código inseguro só nos adaptadores, pequeno e comentado.
@@ -127,6 +127,6 @@ Regras:
 
 - [Padrões de código](../../governance/coding-standards.md), [estratégia de testes](../../quality/test-strategy.md),
   [política de segurança](../../governance/safety.md).
-- [RULE-002](../../product/rules/RULE-002-test-input-isolation.md), [RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md).
+- [RULE-002](../../product/rules.md), [RULE-001](../../product/rules.md).
 - [ADR-0001](ADR-0001-transport-and-session-protocol.md), [ADR-0002](ADR-0002-video-pipeline.md),
   [ADR-0003](ADR-0003-input-event-protocol.md), [ADR-0004](ADR-0004-pairing-and-session-security.md).

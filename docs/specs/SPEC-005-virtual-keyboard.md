@@ -258,7 +258,7 @@ para que a tecla Backspace do IME continue gerando eventos mesmo sem texto pende
 
 | Pendência | Origem | Encaminhamento |
 |---|---|---|
-| Comportamento one-shot e travado dos modificadores na barra especial e aviso de `Ctrl+Alt+Del` | [FR-004](../product/requirements/FR-004-virtual-keyboard-and-special-keys.md) | Decisão do mantenedor na aprovação |
+| Comportamento one-shot e travado dos modificadores na barra especial e aviso de `Ctrl+Alt+Del` | [FR-004](../product/requirements.md) | Decisão do mantenedor na aprovação |
 | `KEYEVENTF_UNICODE` nos aplicativos usados pelo mantenedor, teclas estendidas (`Del`, setas, `Win`) e atalhos reservados pelo Windows com `Win` | [ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md) | Validação manual registrada (`VAL`), pelo gate de operação irreversível |
 | Captura de texto sem perda no IME usado no aparelho do mantenedor (composição, sugestões, acentos, apagar) | [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md) | Pesquisa (`RES`) / validação (`VAL`) no aparelho do mantenedor |
 | Comportamento quando um caractere não mapeável em `Key` é digitado com `Ctrl`/`Alt`/`Win` ativo (proposta: soltar one-shot antes de enviar `Text`) | FR-004, ADR-0003 | Confirmação do mantenedor na aprovação |

@@ -16,8 +16,8 @@ Descreve como o usuário controla o cursor, cliques, rolagem e arrastar na tela 
 no aplicativo Android, nos modos **Trackpad** e **Toque Direto**, incluindo a **pinça como zoom do vídeo** nos dois
 modos, conversão de coordenadas sobre o **desktop virtual** (composto ou monitor individual), zoom local,
 deslocamento de câmera nas bordas, agrupamento de movimentos, proteção contra botões presos e medição da precisão de
-[FR-003](../product/requirements/FR-003-touch-cursor-control.md) e da latência de entrada de
-[NFR-001](../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md). O formato binário dos eventos
+[FR-003](../product/requirements.md) e da latência de entrada de
+[NFR-001](../product/requirements.md). O formato binário dos eventos
 está em [SPEC-001](SPEC-001-session-protocol.md); a captura multitelas e a transformação da visualização estão em
 [SPEC-003](SPEC-003-screen-streaming.md) e [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md).
 
@@ -109,13 +109,13 @@ em memória (`:client-core` e `internal/input`). Os mecanismos do sistema operac
 
 Todo movimento é relativo e não usa a curva de aceleração do ponteiro do Windows
 ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)). Valores de limiar abaixo que não constam de
-[FR-003](../product/requirements/FR-003-touch-cursor-control.md) são **propostas aguardando aprovação do mantenedor**.
+[FR-003](../product/requirements.md) são **propostas aguardando aprovação do mantenedor**.
 
 | Gesto | Regra de reconhecimento | Eventos enviados |
 |---|---|---|
 | Deslizar 1 dedo | Movimento de 1 dedo com deslocamento ≥ 8 dp (proposto) sem toque longo prévio | `MouseMoveRelative(dx, dy)` contínuo, com curva de sensibilidade do cliente |
 | Toque simples | 1 dedo pressionado e solto em < 350 ms (proposto) com deslocamento < 8 dp | Imediatamente ao soltar: `MouseButton(1, 1)` seguido de `MouseButton(1, 0)` |
-| Duplo clique | Dois toques simples consecutivos com intervalo ≤ 300 ms ([FR-003](../product/requirements/FR-003-touch-cursor-control.md)) e distância ≤ 24 dp (proposto) | O 1º toque já enviou o primeiro par `MouseButton(1, 1)` + `MouseButton(1, 0)`; o 2º envia imediatamente o segundo par, totalizando 4 eventos dentro da janela de duplo clique |
+| Duplo clique | Dois toques simples consecutivos com intervalo ≤ 300 ms ([FR-003](../product/requirements.md)) e distância ≤ 24 dp (proposto) | O 1º toque já enviou o primeiro par `MouseButton(1, 1)` + `MouseButton(1, 0)`; o 2º envia imediatamente o segundo par, totalizando 4 eventos dentro da janela de duplo clique |
 | Toque com 2 dedos | 2 dedos pressionados e soltos em < 300 ms (proposto) com deslocamento < 10 dp cada e variação de distância < 12 dp | `MouseButton(2, 1)` seguido de `MouseButton(2, 0)` (clique direito) |
 | Deslizar com 2 dedos | 2 dedos movendo-se juntos com deslocamento ≥ 10 dp (proposto) e variação de distância < 12 dp | `MouseWheel(axis, delta)` vertical (`axis = 0`) ou horizontal (`axis = 1`), conforme direção predominante |
 | Pinça com 2 dedos | Variação da distância entre 2 dedos ≥ 12 dp (proposto), predominante sobre a translação comum | Ajusta o zoom do vídeo entre `1,0×` e `4,0×`, mantendo o ponto focal; nenhum evento de entrada |
@@ -123,7 +123,7 @@ Todo movimento é relativo e não usa a curva de aceleração do ponteiro do Win
 
 - **Por que o clique simples é enviado imediatamente sem aguardar 300 ms:** aguardar 300 ms para distinguir clique
   simples de duplo clique violaria a latência máxima de entrada de 50 ms de
-  [NFR-001](../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md). Enviando o primeiro par no
+  [NFR-001](../product/requirements.md). Enviando o primeiro par no
   primeiro toque e o segundo par no segundo toque (≤ 300 ms depois), ambos os cliques cumprem ≤ 50 ms e o Windows
   reconhece o duplo clique dentro do intervalo padrão do sistema (500 ms, documentado).
 - **Direção da rolagem:** **proposta** de rolagem natural de touch (deslizar dois dedos para cima desloca o conteúdo
@@ -306,7 +306,7 @@ aguardando aprovação do mantenedor:**
 
 - **Toque simples em `1920×1080` com `frame_w < desktop_w`** (monitor maior que 1080p, ex. 2560×1440 reduzido para
   1920×1080): a escala no host preserva a proporção com arredondamento ao centro do pixel (`+ 0.5`); o requisito de
-  5 px é medido especificamente em 1920×1080 a 100% de zoom ([FR-003](../product/requirements/FR-003-touch-cursor-control.md)).
+  5 px é medido especificamente em 1920×1080 a 100% de zoom ([FR-003](../product/requirements.md)).
 - **Mudança de resolução ou troca de tela durante um arrastar no modo Toque Direto:** eventos `MouseMoveAbsolute`
   enviados com o `config_id` antigo são rejeitados com `stale_config`; o cliente solta o botão antes de
   `MonitorSelect` e atualiza para o novo `StreamConfig`, continuando o arrastar com o novo `config_id` só se o usuário
@@ -373,12 +373,12 @@ Feedback visual sobre a área de vídeo:
 | Pendência | Origem | Encaminhamento |
 |---|---|---|
 | Aceitação do [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) e revisão desta SPEC | ADR-0008, FR-002, FR-003 | Revisão por outro contribuidor e aprovação do mantenedor |
-| Pinça nos dois modos de controle: o requisito aprovado só a prevê no Toque Direto | [FR-003](../product/requirements/FR-003-touch-cursor-control.md), ADR-0008 | Aprovação do mantenedor (o requisito não foi editado) |
+| Pinça nos dois modos de controle: o requisito aprovado só a prevê no Toque Direto | [FR-003](../product/requirements.md), ADR-0008 | Aprovação do mantenedor (o requisito não foi editado) |
 | Limiares de desambiguação da pinça no Trackpad (12 dp de variação de distância, predomínio sobre a translação) e comportamento durante arrastar | FR-003, ADR-0008 | Decisão do mantenedor na aprovação |
 | Escala da sensibilidade do trackpad pelo tamanho do desktop virtual e faixa resultante | FR-003, ADR-0008 | Decisão do mantenedor na aprovação |
-| Modo inicial ao abrir sessão (`Trackpad`), limiares de gesto (350 ms, 8 dp, 10 dp, 24 dp), curva de sensibilidade do trackpad e direção de rolagem (natural vs clássica) | [FR-003](../product/requirements/FR-003-touch-cursor-control.md) | Decisão do mantenedor na aprovação |
+| Modo inicial ao abrir sessão (`Trackpad`), limiares de gesto (350 ms, 8 dp, 10 dp, 24 dp), curva de sensibilidade do trackpad e direção de rolagem (natural vs clássica) | [FR-003](../product/requirements.md) | Decisão do mantenedor na aprovação |
 | Faixa de zoom local (`1,0×`–`4,0×`), margem de borda de 10%, clique direito e pan com 2 dedos no modo Toque Direto, manutenção do zoom ao trocar de modo de controle e reinício ao trocar de tela | FR-003, ADR-0008 | Decisão do mantenedor na aprovação |
-| Taxa de agrupamento de movimentos (1 evento a cada 8 ms) e estatística de latência de entrada (percentil 95) | [ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md), [NFR-001](../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md) | Confirmação do mantenedor na aprovação |
+| Taxa de agrupamento de movimentos (1 evento a cada 8 ms) e estatística de latência de entrada (percentil 95) | [ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md), [NFR-001](../product/requirements.md) | Confirmação do mantenedor na aprovação |
 | `SendInput` absoluto com `MOUSEEVENTF_VIRTUALDESK` sob DPI por monitor e origem negativa, soltura de botões presos após queda e precisão de 5 px no ambiente real | ADR-0003, FR-003, ADR-0008 | Validação manual registrada (`VAL`), pelo gate de operação irreversível |
 | Zoom no H.264 mantido em `1,0×` e comportamento visual do zoom/pan por conteúdo no JPEG no aparelho do mantenedor | [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md), [SPEC-003](SPEC-003-screen-streaming.md) | Validação (`VAL`) no aparelho; ampliar o H.264 exigiria `SurfaceTexture`/`TextureView`, que exige novo ADR |
 | Design do botão "100%" nos dois modos, do seletor de telas e do indicador de zoom | ADR-0008, [ui-standards](../governance/ui-standards.md) | Gate de mudança visual: aprovação do mantenedor |

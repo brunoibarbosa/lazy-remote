@@ -45,7 +45,7 @@ a do ADR-0002 (um monitor). Esta visão descreve a arquitetura em vigor para o M
   única saída para `SendInput`. ([ADR-0003](adr/ADR-0003-input-event-protocol.md))
 - **Isolamento de testes:** só o executável do host importa o adaptador real de `SendInput`; uma verificação em
   `scripts/verify.sh` impede que testes dependam dele. ([ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md),
-  [RULE-002](../product/rules/RULE-002-test-input-isolation.md))
+  [RULE-002](../product/rules.md))
 
 ## Fluxo de dados
 
@@ -123,7 +123,7 @@ Valores iniciais de heartbeat, timeout e janela de reconexão
 
 - Host Go compatível com `CGO_ENABLED=0` no Windows.
 - Nenhum teste automatizado chama `SendInput` real, abre rede real ou captura a tela do usuário
-  ([RULE-002](../product/rules/RULE-002-test-input-isolation.md)).
+  ([RULE-002](../product/rules.md)).
 - `ffmpeg` nunca é obrigatório nem distribuído com o host.
 - O formato exato do protocolo está especificado em [SPEC-001](../specs/SPEC-001-session-protocol.md) (aprovada em
   2026-12-09).

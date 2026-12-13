@@ -37,19 +37,16 @@ no lugar certo, sem aplicar nada antes da revisão e da aprovação.
    - passo ou critério de uma skill existente em `.agents/skills/`;
    - skill nova, apenas para um procedimento que se repetiu e que nenhuma skill cobre;
    - contrato de papel, workflow ou template em `.agents/`;
-   - artefato de produto ou de conhecimento já previsto em `docs/` (pesquisa, ADR, especificação, validação), pelo
-     workflow correspondente;
-   - proposta ao mantenedor, quando o destino for princípios, processo, artefatos ou segurança, que só o mantenedor
-     muda.
+   - artefato de produto ou de conhecimento já previsto em `docs/` (pesquisa, ADR, especificação), pelo workflow correspondente;
+   - proposta ao mantenedor, quando o destino for princípios, processo, artefatos ou segurança, que só o mantenedor muda.
 5. Redigir cada proposta como mudança concreta: arquivo, texto atual e texto proposto, motivo e evidência, e como
    saber na próxima execução que a lição funcionou.
-6. Conferir que nenhuma proposta contradiz `docs/`, enfraquece a política de segurança ou fixa agentes e modelos no
-   repositório.
+6. Conferir que nenhuma proposta contradiz `docs/`, enfraquece a política de segurança ou fixa agentes e modelos no repositório.
 7. Entregar o relatório para revisão por um agente de outro fornecedor e depois para aprovação do mantenedor, item
    por item.
 8. Aplicar apenas as propostas aprovadas, cada uma pelo caminho do seu destino:
    - em `.agents/`, o orquestrador aplica, em commit com o motivo e a execução de origem na mensagem; se uma skill
-     mudou, executar `scripts/sync-agent-adapters.sh`;
+     mudou, executar `sh scripts/sync-agent-adapters.sh`;
    - em artefatos de `docs/`, pelo workflow correspondente;
    - em princípios, processo, artefatos e segurança, apenas o mantenedor aplica.
 

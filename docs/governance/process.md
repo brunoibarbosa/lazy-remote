@@ -11,136 +11,58 @@ em [artifacts.md](artifacts.md).
 | Mantenedor | Define prioridades, aprova artefatos, libera gates e decide em caso de conflito |
 | Contribuidor | Qualquer pessoa ou agente que produz ou revisa artefatos seguindo este processo |
 
-Os papéis exercidos por agentes são definidos em contratos próprios, junto aos recursos de IA do projeto.
+Os papéis exercidos por agentes em orquestração são definidos em [`.agents/roles/`](../../.agents/README.md).
 
-## Ciclo de vida
+## Ciclo de trabalho
 
 ```
-Descoberta -> Requisitos -> Arquitetura -> Especificação -> Planejamento -> Implementação -> Validação -> Evolução
-     ^            ^              ^               ^                                                |
-     +------------+--------------+---------------+------------- retorno quando surge algo novo ---+
+Entendimento e Especificação -> [Arquitetura] -> [Planejamento] -> Implementação e Testes -> Revisão e Validação -> Evolução
 ```
 
-O ciclo não é linear. Qualquer fase pode devolver o trabalho a uma fase anterior quando encontra uma lacuna, um
-conflito ou um comportamento não previsto.
+O fluxo não é rígido nem linear: descobertas na implementação atualizam a especificação (ou geram um novo ADR) antes de
+prosseguir, e o tamanho da cerimônia acompanha a trilha escolhida.
 
-### 1. Descoberta
+### 1. Entendimento e Especificação
 
-| | |
-|---|---|
-| Objetivo | Entender o problema ou a oportunidade antes de decidir o que construir |
-| Atividades | Levantar contexto, usuários afetados, restrições, alternativas e riscos; investigar quando necessário |
-| Entradas | Pedido, problema observado, ideia, resultado de validação ou da evolução |
-| Saídas | Visão do produto atualizada; pesquisa (`RES`) quando houve investigação |
-| Concluída quando | O problema, o escopo e o que está fora do escopo estão claros |
-| Aprovação | Mantenedor |
+- Entender o problema, escopo, fora de escopo e riscos. Se houver dúvida técnica relevante, registrar uma pesquisa (`RES`).
+- Atualizar os documentos vivos de produto quando surgirem novos objetivos, requisitos ou regras (`docs/product/vision.md`, `requirements.md`, `rules.md`).
+- Escrever ou atualizar a especificação (`SPEC`) com comportamento esperado, cenários e critérios de aceite verificáveis (`AC-n`).
+- Se houver mudança visual, desenhar e registrar a aprovação do mantenedor na seção **Interface** da `SPEC` antes de implementar.
 
-### 2. Requisitos
+### 2. Arquitetura (quando aplicável)
 
-| | |
-|---|---|
-| Objetivo | Definir o que precisa ser verdade para o problema estar resolvido |
-| Atividades | Escrever requisitos funcionais, não funcionais e regras de negócio; resolver conflitos com os existentes |
-| Entradas | Saídas da descoberta |
-| Saídas | `FR`, `NFR`, `RULE` |
-| Qualidade | Cada item é verificável, não ambíguo e não descreve implementação |
-| Concluída quando | Os itens foram revisados, aprovados e estão sem conflito com os existentes |
-| Aprovação | Mantenedor |
+- Necessária apenas quando a mudança exige decisão estrutural difícil de reverter ou contraria uma decisão existente.
+- Registrar alternativas, decisão e consequências em um `ADR` e atualizar `docs/architecture/overview.md`.
 
-### 3. Arquitetura
+### 3. Planejamento de execução
 
-| | |
-|---|---|
-| Objetivo | Tomar as decisões estruturais que condicionam a implementação |
-| Atividades | Analisar alternativas, avaliar consequências, registrar a decisão |
-| Entradas | Requisitos, restrições, arquitetura atual |
-| Saídas | `ADR`; visão geral da arquitetura atualizada |
-| Concluída quando | A decisão foi revisada e aceita, com alternativas e consequências registradas |
-| Aprovação | Mantenedor |
+- Para entregas com múltiplas etapas ou divisão de tarefas, criar um `PLAN` em `docs/plans/active/` (estilo ExecPlan: escopo, estratégia, passos verificáveis, riscos e critério de conclusão).
+- Planos não são rastreadores ao vivo permanentes nem fonte de verdade do produto. Ao encerrar a entrega, o conhecimento durável fica em `SPEC`/`ADR`/código e o plano é movido para `docs/plans/completed/` (`Done` ou `Cancelled`).
 
-Só é necessária quando o trabalho exige uma decisão estrutural nova ou contraria uma decisão existente.
+### 4. Implementação e Testes
 
-### 4. Especificação
+- Implementar de forma incremental, escrevendo testes automatizados (preferencialmente teste primeiro para regras e contratos) ligados aos critérios de aceite da `SPEC`.
+- Rodar `sh scripts/verify.sh` e atualizar a documentação afetada no mesmo trabalho.
+- Se a implementação revelar comportamento não previsto, atualizar a `SPEC` antes de consolidar o código.
 
-| | |
-|---|---|
-| Objetivo | Descrever em detalhe o comportamento esperado, de forma verificável |
-| Atividades | Escrever cenários, critérios de aceite, casos-limite, tratamento de erros e contratos |
-| Entradas | Requisitos e decisões relacionadas; design aprovado quando houver interface |
-| Saídas | `SPEC` |
-| Qualidade | Todo critério de aceite pode ser verificado por teste ou por validação registrada |
-| Concluída quando | A especificação foi revisada e aprovada |
-| Aprovação | Mantenedor |
+### 5. Revisão e Validação
 
-A especificação descreve **o quê**. Ordem de trabalho, estratégia e tarefas pertencem ao plano.
+- Toda entrega é revisada por um contribuidor diferente do autor (pessoa ou agente de outro fornecedor/modelo quando aplicável).
+- Quando a validação exigir conferência em ambiente real, passar pelo gate de operação irreversível e registrar o relatório `VAL`.
+- Com os critérios verificados e aprovados, a `SPEC` passa a `Implemented`.
 
-### 5. Planejamento
+### 6. Evolução
 
-| | |
-|---|---|
-| Objetivo | Transformar a especificação em trabalho executável |
-| Atividades | Definir estratégia, decompor em tarefas pequenas, mapear dependências e riscos |
-| Entradas | Especificação aprovada |
-| Saídas | `PLAN`, com as tarefas dentro dele |
-| Concluída quando | O plano foi revisado e aprovado, com tarefas ordenadas e com critério de conclusão |
-| Aprovação | Mantenedor |
-
-Quem inicia a primeira tarefa de um plano muda o estado dele para `In Progress`.
-
-### 6. Implementação
-
-| | |
-|---|---|
-| Objetivo | Produzir código e testes que atendem à especificação |
-| Atividades | Implementar tarefa a tarefa, escrever testes, atualizar documentação afetada |
-| Entradas | Plano aprovado, ou tarefa da trilha curta ou mínima |
-| Saídas | Código, testes, documentação atualizada |
-| Concluída quando | Cada tarefa atende à Definition of Done |
-
-Se a implementação revelar comportamento não previsto, a especificação é atualizada antes do código.
-
-### 7. Validação
-
-| | |
-|---|---|
-| Objetivo | Confirmar que o que foi entregue atende aos critérios de aceite |
-| Atividades | Executar testes, revisar conformidade com a especificação, validar no ambiente real quando aplicável |
-| Entradas | Implementação concluída |
-| Saídas | Testes aprovados; relatório de validação (`VAL`) quando houve conferência manual ou em ambiente real |
-| Concluída quando | Todos os critérios de aceite foram verificados |
-| Aprovação | Mantenedor (a especificação passa a `Implemented`) |
-
-### 8. Evolução
-
-| | |
-|---|---|
-| Objetivo | Manter, corrigir e melhorar o que já foi entregue |
-| Atividades | Registrar dívida técnica, defeitos, lições aprendidas e oportunidades; reavaliar prioridades |
-| Entradas | Uso do produto, validações, revisões, defeitos relatados |
-| Saídas | Itens no roadmap (`docs/plans/roadmap.md`) ou em pesquisas; novas entradas para a descoberta; correções pela trilha curta |
-| Concluída quando | É contínua: cada item registrado segue para a fase adequada |
-| Aprovação | Mantenedor, ao priorizar |
-
-### Retornos
-
-| Situação encontrada | Volta para |
-|---|---|
-| O problema não está claro ou o escopo mudou | Descoberta |
-| Um requisito é ambíguo, conflitante ou está faltando | Requisitos |
-| A solução exige uma decisão estrutural nova ou contraria um ADR | Arquitetura (novo ADR; o antigo nunca é editado para mudar a decisão) |
-| A implementação revela comportamento não previsto | Especificação |
-| Uma tarefa é maior que o planejado ou depende de algo não previsto | Planejamento |
-| A revisão reprova uma entrega | O autor da entrega, na mesma fase |
-| A validação reprova um critério de aceite | Implementação, ou Especificação se o critério estiver errado |
+- Registrar dívida técnica, prioridades e próximos passos em [`docs/product/roadmap.md`](../product/roadmap.md).
 
 ## Trilhas
 
-Nem todo trabalho precisa passar por todas as fases. A trilha é escolhida pelo risco e pelo tamanho da mudança.
+Nem todo trabalho precisa passar por todas as etapas. A trilha é escolhida pelo risco e pelo tamanho da mudança.
 
-| Trilha | Quando usar | Fases |
+| Trilha | Quando usar | Exigências |
 |---|---|---|
-| Completa | Funcionalidade nova, integração nova, mudança de comportamento relevante | Todas, com Arquitetura quando houver decisão estrutural |
-| Curta | Correção ou ajuste dentro de uma especificação existente | Tarefa, implementação e validação; a especificação é atualizada se o comportamento mudar |
+| Completa | Funcionalidade nova, integração nova, mudança de comportamento relevante | `SPEC` aprovada (`ADR` se estrutural, `PLAN` quando multi-etapa), testes, revisão e atualização de docs |
+| Curta | Correção ou ajuste dentro de uma especificação existente | Reprodução com teste, correção, revisão e atualização da `SPEC` se algum detalhe mudar |
 | Mínima | Texto, refatoração sem mudança de comportamento, atualização de dependência | Apenas a Definition of Done |
 
 Na dúvida entre duas trilhas, usar a mais completa.
@@ -151,46 +73,44 @@ Gates são pontos que exigem liberação explícita do mantenedor, independentem
 
 | Gate | Quando | Exige |
 |---|---|---|
-| Operação irreversível | Qualquer ação que não pode ser desfeita com segurança: gravação em equipamento, escrita em produção, migração, exclusão, envio externo | Pergunta técnica específica, aviso do que vai mudar, cópia ou caminho de rollback e liberação do mantenedor |
+| Operação irreversível | Ação que não pode ser desfeita com segurança (gravação em equipamento, produção, migração, exclusão, envio externo) | Pergunta técnica específica, aviso do que vai mudar, cópia/rollback e liberação do mantenedor ([safety.md](safety.md)) |
 | Mudança visual | Qualquer alteração de tela, componente, ícone, cor ou texto da interface | Design aprovado antes do código, registrado na especificação |
 | Decisão estrutural | Decisão difícil de reverter ou que contraria um ADR | ADR aceito |
 | Versão | Publicação de uma versão | Definition of Done geral e aprovação do mantenedor |
-
-A política completa da operação irreversível está em [safety.md](safety.md).
 
 ## Definition of Ready
 
 Uma tarefa está pronta para implementação quando:
 
-- na trilha completa, a especificação relacionada está `Approved` e a tarefa pertence a um plano aprovado;
-- nas trilhas curta e mínima, a escolha da trilha está justificada na tarefa;
-- a tarefa tem critério de conclusão;
+- na trilha completa, a especificação relacionada está `Approved` (e o plano está definido quando multi-etapa);
+- nas trilhas curta e mínima, o escopo está claro e sem mudança de requisito não combinada;
 - os gates aplicáveis foram liberados;
 - não há dúvida aberta que impeça o trabalho.
 
 ## Definition of Done
 
-Uma tarefa está concluída quando:
+Uma entrega está concluída quando:
 
-- o comportamento atende aos critérios de aceite da especificação, quando a tarefa implementa uma (a trilha mínima
-  não altera comportamento);
-- o código compila e os testes passam;
-- os [padrões de código](coding-standards.md) foram seguidos, incluindo as verificações de formatação, lint e testes;
+- o comportamento atende aos critérios de aceite da especificação (quando aplicável);
+- o código compila e `sh scripts/verify.sh` passa (formatação, lint e testes);
+- `sh scripts/check-docs.sh` e `sh scripts/sync-agent-adapters.sh --check` passam;
 - a documentação afetada foi atualizada no mesmo trabalho;
 - nenhuma operação irreversível aconteceu sem o gate correspondente;
 - o trabalho foi revisado por um contribuidor diferente do autor.
 
 ## Aprovação
 
-O mantenedor aprova um artefato alterando o seu estado em um commit, depois da revisão por um contribuidor diferente
-do autor. Não há etapa de aprovação fora do repositório: o histórico registra quem aprovou e quando.
+O mantenedor aprova um artefato alterando o seu estado em um commit (ou aprovando o PR que contém essa mudança), depois
+da revisão por um contribuidor diferente do autor.
 
 ## Branches e commits
 
-| Branch | Uso |
+Os nomes exatos ficam no [perfil do projeto](project-profile.md#branches):
+
+| Papel | Uso |
 |---|---|
-| `develop` | Trabalho do dia a dia; recebe os commits diretamente |
-| `main` | Somente versões publicadas: recebe o merge da branch de trabalho e a tag `vX.Y.Z` |
+| Branch de trabalho | Trabalho do dia a dia |
+| Branch principal | Somente versões publicadas: recebe o merge da branch de trabalho e a tag `vX.Y.Z` |
 
 Mensagens de commit seguem [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/), com a
 descrição em português e sem emoji:

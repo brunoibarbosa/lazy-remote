@@ -2,8 +2,7 @@
 
 ## Responsabilidade
 
-Verificar, antes da integração, se um trabalho cumpre a especificação, os padrões do projeto e a política de
-segurança. O revisor nunca é o autor do trabalho revisado.
+Verificar, antes da integração, se um trabalho cumpre a especificação, os padrões do projeto e a política de segurança. O revisor nunca é o autor do trabalho revisado.
 
 ## Permissões
 

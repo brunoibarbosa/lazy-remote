@@ -11,100 +11,91 @@ comandos e ferramentas estão no [perfil do projeto](project-profile.md).
 
 ## Arquitetura
 
-- Dependências apontam em uma direção: o núcleo não depende da interface nem dos adaptadores externos.
-- As portas para o mundo externo são interfaces definidas no núcleo; as implementações reais ficam nos adaptadores.
-- O aplicativo apenas compõe: liga a interface ao núcleo e aos adaptadores. Decisões de domínio pertencem ao núcleo.
-- **Núcleo funcional, casca imperativa:** o núcleo calcula (estado, diferença, plano de ação, resultado da
-  conferência); a entrada e a saída ficam nos adaptadores.
-- Comunicação com sistemas externos nunca acontece na thread da interface.
-- Uma integração nova entra como implementação nova das interfaces existentes, sem mudar o aplicativo.
+- Dependências apontam em uma direção: o núcleo de domínio não depende da interface nem dos adaptadores externos.
+- As fronteiras para o mundo externo são interfaces definidas pelo domínio; as implementações concretas ficam nos adaptadores.
+- O ponto de entrada do aplicativo apenas compõe: liga a interface ou CLI ao domínio e aos adaptadores.
+- **Núcleo funcional, casca imperativa:** o núcleo calcula (estado, validações, regras, transformações); efeitos colaterais e I/O ficam nos adaptadores.
+- Operações de I/O bloqueantes ou chamadas externas não devem travar o fluxo interativo ou a renderização da interface.
+- Uma integração nova entra como implementação das interfaces existentes, sem acoplar o núcleo ao adaptador.
 
-## Design de tipos
+## Design de tipos e módulos
 
-- **SOLID, adaptado à linguagem:** interfaces pequenas e com uma responsabilidade; quem precisa de menos recebe uma
-  interface menor; dependências por abstrações, não por tipos concretos dos adaptadores.
-- **Estados inválidos não representáveis:** valores com limites são tipos próprios que só podem ser construídos
-  dentro dos limites. Um valor inválido não chega à montagem de uma operação.
-- Erros e estados são explícitos no tipo, não em comentários nem em variáveis globais.
-- Herança simulada, objetos "faz-tudo" e padrões de projeto sem necessidade concreta não são usados.
+- **SOLID, adaptado à linguagem:** interfaces pequenas e com uma responsabilidade; dependências por abstrações, não por implementações concretas.
+- **Estados inválidos difíceis de representar:** valores com invariantes são validados na fronteira e modelados em tipos explícitos antes de chegarem às operações críticas.
+- Erros e estados são explícitos no retorno ou no modelo, não em sinalizações implícitas ou variáveis globais.
+- Evite abstrações especulativas, herança artificial ou objetos "faz-tudo".
 
 ## Erros
 
-- Funções que podem falhar retornam um erro tipado do domínio, com contexto suficiente para diagnosticar.
-- Nenhum erro é ignorado silenciosamente; se não pode ser tratado, sobe com contexto.
-- Sem `unwrap`/`expect`/`panic` como forma de tratamento de erro em código de produção. Uma exceção só é aceita em
-  invariante comprovada, com a mensagem explicando por quê.
+- Funções que podem falhar retornam ou propagam erros explícitos com contexto suficiente para diagnóstico.
+- Nenhum erro é ignorado silenciosamente; se não puder ser tratado localmente, sobe com contexto claro.
+- Não use atalhos que derrubam o processo em código de produção (como abortar sem tratamento, exceções não capturadas ou retornos forçados), salvo invariante comprovada e documentada no local.
 - Mensagens de erro dizem o que aconteceu e o que fazer.
 
-## Código inseguro
+## Recursos de baixo nível (quando aplicável)
 
-- Se a linguagem permitir código inseguro, ele é proibido no núcleo e só existe onde não há alternativa.
-- Cada bloco inseguro tem um comentário explicando por que as condições estão garantidas.
-- Blocos inseguros são pequenos e ficam atrás de uma função segura.
-- Se a linguagem não tem código inseguro, esta seção é removida.
+- Se a linguagem permitir código de baixo nível ou sem verificação de memória, ele é proibido no núcleo de domínio e restrito a adaptadores onde não há alternativa segura.
+- Cada trecho exige justificativa explícita explicando por que as invariantes estão garantidas e deve ficar encapsulado atrás de uma API segura.
 
 ## Documentação
 
-- Todo item público tem comentário de documentação.
+- Todo item público de API ou módulo tem comentário de documentação.
 - Comentários explicam o porquê; o código diz o quê.
-- Formatos de arquivo, protocolos e contratos citam, no comentário, o documento onde estão descritos.
-- Um `TODO` registra o motivo e o identificador do trabalho que o resolve, quando houver.
+- Formatos de arquivo, protocolos e contratos citam, no comentário, a referência ou `SPEC` correspondente.
+- Um `TODO` registra o motivo e o contexto ou identificador relacionado, quando houver.
 
 ## Testes
 
-- Lógica e contratos são escritos com o teste primeiro, usando dados gravados e sistemas simulados.
-- Adaptadores externos e interface são testados junto com o código, por testes de integração, capturas e validação
-  manual.
+- Lógica e contratos são escritos preferencialmente com o teste primeiro, usando fixtures e sistemas simulados.
+- Adaptadores externos e interface são testados com testes de integração, contratos e validações adequadas à stack.
 - Toda implementação de uma mesma interface passa pela mesma bateria de testes de contrato.
-- Dados de referência gravados nunca são gerados novamente a partir do código que verificam.
+- Dados de referência gravados nunca são regenerados automaticamente a partir do código que verificam.
 
 ## Formatação e lint
 
 - O formatter do projeto é obrigatório; a configuração fica versionada.
 - O lint não pode ter avisos.
-- Um `allow` de lint só é aceito com um comentário que justifique a exceção.
+- Qualquer supressão local de lint exige comentário justificando a exceção.
 - Comandos exatos no [perfil do projeto](project-profile.md).
 
 ## Dependências
 
 - Uma dependência nova precisa de motivo e é avaliada por tamanho, manutenção, licença e segurança.
 - Uma dependência só é declarada quando passa a ser usada.
-- Lints e configurações comuns ficam em um único lugar; os específicos ficam junto do código que os justifica.
-- Toda dependência incorporada ao artefato distribuído aparece no aviso de terceiros do projeto, quando houver.
+- Configurações de lint e build comuns ficam centralizadas.
+- Dependências distribuídas com o produto respeitam as atribuições de licença exigidas.
 
 ## Segurança
 
 - Nenhum segredo, credencial, token ou dado pessoal é versionado ou escrito em log.
 - Toda entrada externa é validada antes de ser usada em uma operação.
 - Operações irreversíveis seguem a [política de segurança](safety.md).
-- Dados reais do usuário nunca são usados em teste; use fixtures sintéticas ou uma pasta temporária.
+- Dados reais do usuário nunca são usados em teste; use fixtures sintéticas ou pastas temporárias isoladas.
 
 ## Verificações
 
-Antes de cada commit que toca código, formatação e lint; antes de entregar ou integrar, também os testes:
+Antes de cada commit que toca código, formatação e lint; antes de entregar ou integrar, também os testes (no Windows, execute `sh` via Git Bash):
 
-```
-scripts/verify.sh
+```sh
+sh scripts/verify.sh
 ```
 
 Modos:
 
-- `scripts/verify.sh`: verificação completa, antes de integrar;
-- `scripts/verify.sh -- <argumentos>`: formatação, lint e testes focados;
-- `scripts/verify.sh --staged`: formatação e lint, usado pelo hook.
+- `sh scripts/verify.sh`: verificação completa, antes de integrar;
+- `sh scripts/verify.sh -- <argumentos>`: formatação, lint e testes focados;
+- `sh scripts/verify.sh --staged`: formatação, lint, checagem de docs e sincronização de adaptadores usada pelo hook.
 
 O hook `.githooks/pre-commit` é ativado uma vez por clone, e vale também para as worktrees do clone:
 
-```
+```sh
 git config core.hooksPath .githooks
 ```
 
-O hook verifica a árvore de trabalho, não apenas o que foi preparado para o commit. Nunca se contorna o hook com
-`--no-verify`; uma falha é corrigida ou relatada.
-
-Fazem parte da Definition of Done de [process.md](process.md).
+Nunca se contorna o hook com `--no-verify`; uma falha é corrigida ou relatada. Faz parte da Definition of Done de
+[process.md](process.md).
 
 ## Versionamento
 
-- Versionamento semântico. A versão muda apenas pelo workflow de versão.
+- Versionamento semântico.
 - O histórico de mudanças segue o formato Keep a Changelog.

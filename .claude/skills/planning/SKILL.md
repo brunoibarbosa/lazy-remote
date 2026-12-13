@@ -1,47 +1,50 @@
 ---
 name: planning
-description: Derivar um plano de implementação (PLAN) de uma especificação aprovada, com estratégia, tarefas pequenas, dependências e riscos. Use antes de implementar trabalho da trilha completa ou quando um trabalho precisar ser dividido entre agentes.
+description: Derivar um plano temporário de execução (PLAN) a partir de uma especificação aprovada, com estratégia, passos verificáveis, dependências e riscos. Use antes de implementar trabalho multi-etapa ou dividido entre agentes.
 ---
 
 # Planejamento
 
 ## Objetivo
 
-Transformar uma especificação aprovada em trabalho executável, em uma ordem que mantém o projeto funcionando a cada
-passo.
+Transformar uma especificação aprovada em um plano de execução conciso e autocontido, em uma ordem que mantém o
+projeto funcionando a cada passo.
 
 ## Quando usar
 
-- Especificação aprovada pronta para implementação.
+- Especificação aprovada com múltiplas etapas de implementação.
 - Trabalho que precisa ser dividido entre agentes.
 
-Na trilha curta, uma única tarefa basta e o plano pode ser dispensado.
+Na trilha curta ou em mudanças simples, o plano é dispensado.
 
 ## Entradas
 
 - Especificação `Approved` e seus critérios de aceite.
-- ADRs e arquitetura vigentes.
+- ADRs e arquitetura vigentes (`docs/architecture/overview.md`).
 - Estado atual do código.
 
 ## Passos
 
-1. Definir o escopo do plano: quais especificações, ou partes delas, ele entrega.
+1. Definir o escopo do plano: quais especificações (ou partes delas) ele entrega.
 2. Escolher a estratégia e justificar a ordem.
-3. Decompor em tarefas pequenas, cada uma com critério de conclusão e que deixe o projeto compilando e com os testes
-   passando.
-4. Mapear dependências entre tarefas e com outros trabalhos.
-5. Marcar as tarefas independentes, que podem ser executadas em paralelo, e os arquivos que cada uma toca.
-6. Identificar riscos, com impacto e mitigação.
-7. Indicar as tarefas que passam por gate.
-8. Criar o plano com o template e o próximo identificador livre, com estado `Draft`.
+3. Decompor em passos pequenos e verificáveis, mantendo o projeto compilando e testável a cada passo.
+4. Mapear dependências entre passos e com outros trabalhos.
+   - Marcar os passos independentes que podem rodar em paralelo, com arquivos disjuntos.
+5. Identificar riscos (impacto e mitigação) e gates aplicáveis.
+6. Criar o arquivo `PLAN-NNN-<slug>.md` em `docs/plans/active/` usando `docs/templates/plan.md`, com estado `Draft` ou `Active`.
 
 ## Saídas
 
-- `PLAN` em `docs/plans/`.
+- `PLAN` em `docs/plans/active/`.
+
+## Encerramento
+
+- Ao concluir a entrega e integrar o código, promover o que for permanente (da seção "Decisões e descobertas", se
+  usada) para `ADR` ou `SPEC`, atualizar `status` para `Done` (ou `Cancelled` se abandonado) e mover o arquivo para
+  `docs/plans/completed/`.
 
 ## Critérios de qualidade
 
-- Toda tarefa tem critério de conclusão verificável.
-- A ordem mantém o projeto funcional a cada tarefa concluída.
+- Todo passo tem critério de verificação objetivo.
 - O plano não acrescenta requisitos nem comportamento fora da especificação.
-- Tarefas que passam por gate estão sinalizadas.
+- Planos não são usados como documentação permanente nem como rastreador contínuo de projeto.

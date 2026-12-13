@@ -1,7 +1,7 @@
 ---
 id: PLAN-001
 title: MVP do Lazy Remote
-status: Approved
+status: Active
 created: 2026-12-09
 updated: 2026-12-12
 related: [SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008]

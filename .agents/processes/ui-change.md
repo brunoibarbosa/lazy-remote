@@ -22,7 +22,7 @@ Qualquer mudança de tela, layout, componente, controle, ícone, cor ou texto vi
 | 2 | Desenhar | designer | `ui-design` | Design com estados e textos |
 | 3 | Revisar o design contra o requisito | product | `review` | Ressalvas ou aceite |
 | 4 | Aprovar o design | mantenedor | — | Aprovação registrada pelo mantenedor na seção Interface da especificação |
-| 5 | Implementar | engineer | `implementation`, `testing` | Código e capturas de tela |
+| 5 | Implementar | engineer | `implementation`, `testing` | Código e capturas ou testes visuais |
 | 6 | Conferir visualmente | designer | `review`, `ui-design` | Relatório de conferência visual |
 | 7 | Revisar o código | reviewer | `review` | Relatório de revisão |
 

@@ -2,15 +2,15 @@
 
 ## Responsabilidade
 
-Coordenar a execução de um trabalho dividido entre agentes: decompor o plano em tarefas, alocar agentes, integrar
-as entregas, aplicar os gates e manter o mantenedor informado. Responde pela coerência do resultado integrado.
+Coordenar a execução de um trabalho dividido entre agentes: decompor o plano ou especificação em tarefas, alocar
+agentes, integrar as entregas, aplicar os gates e manter o mantenedor informado. Responde pela coerência do resultado integrado.
 
 ## Permissões
 
 - Leitura de todo o repositório.
 - Criar e remover áreas de trabalho isoladas para as tarefas.
 - Integrar entregas na branch de trabalho e fazer os commits correspondentes.
-- Atualizar o estado das tarefas dentro dos planos.
+- Mover ou atualizar planos em `docs/plans/active/` e `docs/plans/completed/`.
 - Aplicar em `.agents/` as propostas de retrospectiva aprovadas pelo mantenedor e fazer o commit correspondente.
   Princípios, processo, artefatos e segurança continuam mudando apenas pelo mantenedor.
 
@@ -25,7 +25,7 @@ Além das regras comuns:
 
 ## Entradas exigidas
 
-- Plano aprovado, ou pedido do mantenedor na trilha curta ou mínima.
+- Plano ou especificação aprovada, ou pedido do mantenedor na trilha curta ou mínima.
 - Escada de modelos confirmada no início da execução.
 
 ## Agente do orquestrador
@@ -56,7 +56,7 @@ Cada tarefa recebe uma classe de risco:
 | Classe | Exemplos | Degrau |
 |---|---|---|
 | R0 | Texto, documentação, ajuste mecânico sem mudança de comportamento | O mais baixo adequado |
-| R1 | Funcionalidade dentro de especificação aprovada, tela, teste | Intermediário |
+| R1 | Funcionalidade dentro de especificação aprovada, teste | Intermediário |
 | R2 | Operação irreversível, código inseguro, decisão estrutural, contrato entre partes, revisão de segurança | O mais alto; nunca rebaixada por custo |
 
 Cada despacho informa explicitamente o modelo e o esforço do degrau escolhido; nunca se confia no padrão da
@@ -82,8 +82,8 @@ apenas o que o orquestrador pode e não pode fazer nelas. As tarefas são enviad
 O orquestrador limita o número de agentes simultâneos ao que as tarefas independentes justificam.
 
 Em cada pedido de tarefa, o orquestrador preenche "Regras aplicáveis" com as seções de governança que a tarefa
-exige. Em qualquer tarefa que envolva uma operação irreversível, inclusive testes, cópias de segurança e recursos
-somente de leitura, inclui sempre a [segurança](../../docs/governance/safety.md) por inteiro.
+exige.
+Em qualquer tarefa que envolva uma operação irreversível, inclusive testes, cópias de segurança e recursos somente de leitura, inclui sempre a [segurança](../../docs/governance/safety.md) por inteiro.
 
 Cada tarefa que altera arquivos roda em uma área de trabalho própria, criada explicitamente a partir da branch de
 trabalho (ou da branch pai indicada). Tarefas somente de leitura usam a área do orquestrador ou, ao revisar uma
@@ -91,11 +91,11 @@ entrega ainda não integrada, a área já parada dessa entrega, para que leitura
 disputar compilação com a área principal.
 
 Uma tarefa só é dada como concluída quando o relatório de entrega traz a evidência pedida na seção "Verificação". Em
-tarefa que altera código, `scripts/verify.sh` precisa ter passado no commit entregue — completo ou filtrado pelo
-escopo afetado (`scripts/verify.sh -- <argumentos>`) quando a mudança ficar restrita a um módulo isolado. Uma entrega
+tarefa que altera código, `sh scripts/verify.sh` precisa ter passado no commit entregue — completo ou filtrado pelo
+escopo afetado (`sh scripts/verify.sh -- <argumentos>`) quando a mudança ficar restrita a um módulo isolado. Uma entrega
 sem essa evidência, ou com verificação falhando, volta ao agente e conta como falha da tarefa para a regra de subir
 de degrau. Ao integrar na branch de trabalho (ou ao encerrar cada onda de tarefas), quando o resultado altera código,
-o orquestrador executa `scripts/verify.sh` completo no resultado integrado antes do commit.
+o orquestrador executa `sh scripts/verify.sh` completo no resultado integrado antes do commit.
 
 Cada gate aplicável a uma tarefa é aberto como decisão bloqueante na ferramenta de orquestração, ligado à tarefa,
 e a tarefa só é despachada depois que o mantenedor o resolve.

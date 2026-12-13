@@ -16,7 +16,7 @@ Descreve como as telas do Windows chegam ao celular durante uma sessão: captura
 desktop virtual, modos de exibição composto e monitor individual, resolução enviada, ritmo de quadros, descarte,
 codecs, posição do cursor entre telas, zoom e deslocamento da visualização no cliente, pausa, tela protegida do
 Windows e como a latência e a taxa de quadros de
-[NFR-001](../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md) são medidas. As mensagens estão
+[NFR-001](../product/requirements.md) são medidas. As mensagens estão
 em [SPEC-001](SPEC-001-session-protocol.md); a decisão estrutural que acrescenta multitelas e zoom de vídeo está em
 [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md).
 
@@ -114,7 +114,7 @@ O protocolo da [SPEC-001](SPEC-001-session-protocol.md) define as mensagens abai
 - Não há ampliação em nenhum modo. O zoom da pinça é local no cliente e não altera `frame_w × frame_h`.
 - Monitor menor que 1280×720 no modo individual: transmitido na resolução nativa; o cliente mostra o aviso de
   resolução abaixo do mínimo suportado (ver [Erros](#erros)).
-  [FR-002](../product/requirements/FR-002-screen-transmission-and-visualization.md) exige suporte a partir de
+  [FR-002](../product/requirements.md) exige suporte a partir de
   1280×720; abaixo disso o comportamento não é garantido.
 - No modo composto, quando a redução deixar a menor dimensão de algum monitor abaixo de 1280×720, o cliente mostra o
   aviso de que o composto é uma visão geral e indica o modo monitor individual para leitura (texto na Interface).
@@ -206,7 +206,7 @@ O protocolo da [SPEC-001](SPEC-001-session-protocol.md) define as mensagens abai
 
 ### Pausar e retomar a visualização
 
-[FR-002](../product/requirements/FR-002-screen-transmission-and-visualization.md) pede que o usuário possa iniciar e
+[FR-002](../product/requirements.md) pede que o usuário possa iniciar e
 interromper a visualização. **Interpretação proposta, aguardando confirmação do mantenedor:** iniciar a visualização é
 iniciar a sessão; interromper é pausar o vídeo sem encerrar a sessão.
 

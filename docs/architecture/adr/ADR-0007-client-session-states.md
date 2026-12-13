@@ -23,7 +23,7 @@ ordem:
 - **Prazo curto de handshake no host:** [SPEC-001](../../specs/SPEC-001-session-protocol.md) limita a 10 s o tempo
   entre a aceitação TCP e a conclusão da autenticação (`SessionAccepted` ou `AuthRejected`), evitando manter sockets
   TCP/TLS abertos enquanto o usuário olha o computador e digita os 6 dígitos do PIN
-  ([FR-001](../../product/requirements/FR-001-local-connection.md)).
+  ([FR-001](../../product/requirements.md)).
 - **Fluxo de interface para falhas recuperáveis:** ao errar o PIN (`pin_invalid`), usar PIN expirado (`pin_expired`)
   ou sofrer bloqueio por IP (`locked_out`), o usuário precisa permanecer na tela de PIN (com mensagem de erro ou
   contagem regressiva) para corrigir ou aguardar, sem encerrar para uma tela de sessão terminada. Da mesma forma, ao
@@ -96,8 +96,8 @@ Adotar a **alternativa B**, substituindo exclusivamente a **decisão 4 ("Estados
      PIN (e descarta o token na reconexão), retorna para `Idle` e exibe o diálogo `"Computador diferente do esperado"`
      com `"Cancelar"` e `"Esquecer e parear de novo"`.
 5. **Motivos que levam a `Ended`:** apenas encerramento explícito pelo usuário (`ended_by_client`), encerramento ou
-   revogação pelo host (`ended_by_host`, [FR-005](../../product/requirements/FR-005-session-termination.md),
-   [RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md)), desligamento do host
+   revogação pelo host (`ended_by_host`, [FR-005](../../product/requirements.md),
+   [RULE-001](../../product/rules.md)), desligamento do host
    (`host_shutdown`), erro de protocolo (`protocol_error`), versão incompatível (`version_incompatible`), nenhum codec
    em comum (`no_common_codec`) e queda sem reconexão (`token_invalid`, tentativas esgotadas ou teto de 30 s atingido).
 
@@ -130,8 +130,8 @@ Adotar a **alternativa B**, substituindo exclusivamente a **decisão 4 ("Estados
 
 ## Referências
 
-- [FR-001](../../product/requirements/FR-001-local-connection.md), [FR-005](../../product/requirements/FR-005-session-termination.md),
-  [RULE-001](../../product/rules/RULE-001-local-authentication-and-revocation.md).
+- [FR-001](../../product/requirements.md), [FR-005](../../product/requirements.md),
+  [RULE-001](../../product/rules.md).
 - [ADR-0001](ADR-0001-transport-and-session-protocol.md), [ADR-0004](ADR-0004-pairing-and-session-security.md),
   [ADR-0006](ADR-0006-android-client-architecture.md).
 - [SPEC-001](../../specs/SPEC-001-session-protocol.md), [SPEC-002](../../specs/SPEC-002-connection-pairing-and-session.md),

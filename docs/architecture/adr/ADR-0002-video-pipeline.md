@@ -12,11 +12,11 @@ superseded_by:
 
 ## Contexto
 
-[FR-002](../../product/requirements/FR-002-screen-transmission-and-visualization.md) exige transmissão contínua da
+[FR-002](../../product/requirements.md) exige transmissão contínua da
 tela, ≥ 20 fps, proporção preservada, 1280×720 no mínimo e 1920×1080 recomendado, com texto de 12 pt legível a 100%
-de zoom. [NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md) limita a latência
+de zoom. [NFR-001](../../product/requirements.md) limita a latência
 captura → exibição a 100 ms em 1920×1080 a 60 Hz, na LAN descrita.
-[FR-003](../../product/requirements/FR-003-touch-cursor-control.md) exige erro máximo de 5 px entre o ponto tocado e o
+[FR-003](../../product/requirements.md) exige erro máximo de 5 px entre o ponto tocado e o
 pixel clicado, medido em 1920×1080, o que depende de o cliente conhecer a geometria exata do quadro.
 
 Restrições:
@@ -177,8 +177,8 @@ GOP longo com quadro-chave sob demanda, sem lookahead).
 
 ## Referências
 
-- [FR-002](../../product/requirements/FR-002-screen-transmission-and-visualization.md), [FR-003](../../product/requirements/FR-003-touch-cursor-control.md),
-  [NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md).
+- [FR-002](../../product/requirements.md), [FR-003](../../product/requirements.md),
+  [NFR-001](../../product/requirements.md).
 - [ADR-0001](ADR-0001-transport-and-session-protocol.md), [ADR-0003](ADR-0003-input-event-protocol.md),
   [ADR-0005](ADR-0005-host-boundaries-and-packages.md), [ADR-0006](ADR-0006-android-client-architecture.md).
 - Documentação Microsoft: Desktop Duplication API; `BitBlt`; DPI awareness por monitor (documentado).

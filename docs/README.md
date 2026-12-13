@@ -1,33 +1,33 @@
-# Documentação de Lazy Remote
+# Documentação do projeto
 
 Esta pasta é a fonte oficial de verdade do projeto: princípios, processo, produto, arquitetura, especificações,
 planos e qualidade. Pessoas e agentes de IA leem os mesmos documentos.
 
 ## Por onde começar
 
-1. [Princípios de engenharia](governance/principles.md): o que orienta todas as decisões.
-2. [Processo de desenvolvimento](governance/process.md): fases, trilhas, gates, Definition of Ready e Definition
-   of Done.
-3. [Artefatos](governance/artifacts.md): catálogo, identificadores, estados e rastreabilidade.
-4. [Segurança](governance/safety.md): o que pode ser executado em ambiente real e como.
-5. [Padrões de código](governance/coding-standards.md): arquitetura, tipos, erros, código inseguro e verificações.
-6. [Padrões de interface](governance/ui-standards.md): textos, estados, ações, acessibilidade e limites.
-7. [Perfil do projeto](governance/project-profile.md): stack, comandos, branches, riscos e interface.
+- [Princípios de engenharia](governance/principles.md): o que orienta todas as decisões.
+- [Processo de desenvolvimento](governance/process.md): fluxo, trilhas, gates, Definition of Ready e Definition of Done.
+- [Artefatos](governance/artifacts.md): catálogo, identificadores, estados e rastreabilidade.
+- [Segurança](governance/safety.md): o que pode ser executado em ambiente real e como.
+- [Padrões de código](governance/coding-standards.md): arquitetura, erros, testes e verificações.
+- [Padrões de interface](governance/ui-standards.md): textos, estados, ações, acessibilidade e limites.
+- [Perfil do projeto](governance/project-profile.md): stack, comandos, branches e características deste projeto.
 
 ## Organização
 
 | Pasta | Conteúdo |
 |---|---|
 | [`governance/`](governance/) | Como o projeto funciona: princípios, processo, políticas e padrões |
-| [`product/`](product/) | O que o produto é e deve fazer: visão, requisitos e regras |
-| [`architecture/`](architecture/) | Estrutura técnica e decisões arquiteturais (ADRs) |
-| [`specs/`](specs/) | Especificações de funcionalidades e integrações (SPEC) |
-| `docs/plans/` | Planos de implementação (PLAN) |
-| `docs/knowledge/` | Pesquisas técnicas (RES) |
+| [`product/`](product/) | O que o produto é e deve fazer: visão, requisitos, regras e roadmap |
+| [`architecture/`](architecture/) | Estrutura técnica e decisões arquiteturais (`ADR`) |
+| `docs/specs/` | Especificações de funcionalidades e integrações (`SPEC`) |
+| `docs/plans/` | Planos temporários de execução (`PLAN`) em `active/` e `completed/` |
+| `docs/knowledge/` | Pesquisas técnicas (`RES`) |
 | [`quality/`](quality/) | Estratégia de testes e validações |
-| [`templates/`](templates/) | Modelos de cada artefato |
+| [`templates/`](templates/) | Modelos dos artefatos numerados |
 
-As pastas de artefatos são criadas quando recebem o primeiro arquivo. Esta tabela acompanha o que existe.
+As pastas de artefatos (`docs/specs/`, `docs/architecture/adr/`, `docs/knowledge/research/`, `docs/plans/`) são criadas
+quando recebem o primeiro arquivo.
 
 ## Idiomas
 

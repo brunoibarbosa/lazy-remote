@@ -19,8 +19,8 @@
 
 ## Verificação
 
-<!-- Evidência de que a entrega funciona. Em tarefa que altera código, inclua o resultado de `scripts/verify.sh` (ou
-`scripts/verify.sh -- <argumentos>` em tarefa isolada) no commit entregue: a última linha da saída e, em caso de falha,
+<!-- Evidência de que a entrega funciona. Em tarefa que altera código, inclua o resultado de `sh scripts/verify.sh` (ou
+`sh scripts/verify.sh -- <argumentos>` em tarefa isolada) no commit entregue: a última linha da saída e, em caso de falha,
 o comando que falhou e o erro. Em qualquer tarefa, liste os demais comandos executados e o resultado de cada um, e como
 cada critério de pronto foi conferido. Uma verificação que não pôde ser executada aparece aqui com o motivo. -->
 

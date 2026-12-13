@@ -27,12 +27,13 @@ Cada informação tem um único lugar oficial. Os demais documentos fazem refer�
 
 **Na prática:** um resumo é aceitável quando acompanhado do link para a fonte; uma cópia não é.
 
-### 4. Rastreabilidade
+### 4. Rastreabilidade útil
 
-Objetivos, requisitos, especificações, decisões, planos, tarefas, código e testes possuem relações explícitas e
-verificáveis.
+Objetivos, requisitos, especificações, decisões, código e testes possuem relações explícitas onde isso agrega
+verificação e contexto, sem burocracia excessiva.
 
-**Na prática:** registrar apenas relações reais. Uma relação forçada é pior do que nenhuma.
+**Na prática:** registrar apenas relações reais em `related:` e nos testes/commits. Uma relação forçada é pior do que
+nenhuma.
 
 ### 5. Arquitetura primeiro
 
@@ -45,13 +46,10 @@ Decisões estruturais são investigadas e registradas antes de condicionarem a i
 Documentação e especificações são versionadas junto com o código, revisadas como código e atualizadas no mesmo
 trabalho que altera o comportamento descrito.
 
-### 7. Desenvolvimento incremental
+### 7. Documentação proporcional ao risco
 
-O processo permite evoluir o produto em pequenos passos. Nenhuma fase exige que todas as outras estejam concluídas
-por completo.
-
-**Na prática:** a quantidade de documentação é proporcional ao risco e ao tamanho da mudança (ver as trilhas em
-[process.md](process.md)).
+A quantidade de documentação é proporcional ao risco e ao tamanho da mudança (ver as trilhas em [process.md](process.md)).
+Planos de execução são temporários; o conhecimento permanente fica nas especificações, ADRs e documentos de produto.
 
 ### 8. Decisões explícitas
 
@@ -68,13 +66,12 @@ final é humana.
 
 ### 11. Interoperabilidade entre agentes
 
-Agentes diferentes trabalham sobre os mesmos artefatos, convenções e contratos de papel, e conseguem continuar o
-trabalho uns dos outros.
+Agentes diferentes trabalham sobre os mesmos artefatos e convenções e conseguem continuar o trabalho uns dos outros.
 
 ### 12. Manutenibilidade
 
-O framework e o código devem ser simples de entender e de evoluir. Uma estrutura nova só é criada quando há algo
-real para colocar nela.
+O fluxo e o código devem ser simples de entender e de evoluir. Uma estrutura nova só é criada quando há algo real para
+colocar nela.
 
 ### 13. O domínio do usuário vem primeiro
 
@@ -88,7 +85,7 @@ uma pergunta técnica específica e é feita com aprovação do mantenedor. Ver 
 ### 14. Só o que foi verificado
 
 Um comportamento só é oferecido como pronto quando foi confirmado no ambiente em que precisa funcionar. O que ainda
-não foi confirmado é apresentado como pendente ou somente leitura, nunca como pronto.
+não foi confirmado é tratado como pendente, nunca como pronto.
 
 ### 15. Design antes do código
 

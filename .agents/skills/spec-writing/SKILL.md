@@ -18,26 +18,30 @@ precisar adivinhar.
 
 ## Entradas
 
-- Requisitos e regras aprovados.
+- Requisitos (`docs/product/requirements.md`) e regras de negócio (`docs/product/rules.md`) aplicáveis.
 - ADRs relacionados.
-- Pesquisas, no caso de integrações.
+- Pesquisas (`RES`), quando houver investigação técnica.
 - Design aprovado, no caso de mudança visual.
 
 ## Passos
 
 1. Definir escopo e fora do escopo.
-2. Descrever o comportamento do ponto de vista de quem usa ou de quem integra.
-3. Escrever cenários concretos no formato Dado / Quando / Então.
-4. Derivar critérios de aceite numerados (`AC-n`), cada um verificável por teste ou por validação registrada.
-5. Listar casos-limite e erros, com o estado em que o sistema e o ambiente ficam em cada erro.
-6. Em integrações, descrever o contrato e marcar o que é confirmado e o que é apenas observado.
-7. Referenciar o design aprovado quando houver mudança visual.
-8. Preencher `related` e deixar o estado `Draft` ou `In Review`.
-9. Ao mudar uma especificação `Implemented`, voltar o estado para `In Review` e registrar a mudança no Histórico.
+2. Se surgirem novos requisitos ou regras, registrá-los em `docs/product/requirements.md` ou `docs/product/rules.md`.
+3. Descrever o comportamento do ponto de vista de quem usa ou de quem integra.
+4. Escrever cenários concretos no formato Dado / Quando / Então.
+5. Derivar critérios de aceite numerados (`AC-n`), cada um verificável por teste ou conferência registrada.
+6. Listar casos-limite e erros, com o estado em que o sistema e o ambiente ficam em cada erro.
+7. Em integrações, descrever o contrato e marcar o que é confirmado e o que é apenas observado.
+8. Quando houver mudança visual, estruturar a seção **Interface** no formato mínimo do template (layout, tabela de
+   estados visíveis, textos principais, referência externa opcional e registro da aprovação); caso contrário, registrar
+   "Sem mudança visual.".
+9. Preencher `related` com os IDs reais e deixar o estado `Draft` ou `In Review`.
+10. Ao mudar uma especificação `Implemented`, voltar o estado para `In Review` e registrar a mudança no Histórico.
 
 ## Saídas
 
 - `SPEC` em `docs/specs/`.
+- `docs/product/requirements.md` e `docs/product/rules.md` atualizados, quando aplicável.
 
 ## Critérios de qualidade
 

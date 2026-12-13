@@ -16,7 +16,7 @@ dependa dela.
 - Qualquer decisão difícil de reverter.
 - Quando um trabalho precisa contrariar um ADR aceito.
 
-Não use para decisões locais que cabem em uma especificação ou em um plano.
+Não use para decisões locais que cabem em uma especificação.
 
 ## Entradas
 

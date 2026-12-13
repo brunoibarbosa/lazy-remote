@@ -22,11 +22,11 @@ Esse pedido contraria decisões em vigor:
 - [ADR-0002](ADR-0002-video-pipeline.md), decisão 1, captura "um monitor por vez (o principal no MVP)"; a decisão 4
   dimensiona o quadro a partir da resolução desse monitor; as consequências registram "um único monitor no MVP;
   múltiplos monitores estão fora do escopo da visão".
-- [FR-002](../../product/requirements/FR-002-screen-transmission-and-visualization.md) fala em "a tela do computador",
+- [FR-002](../../product/requirements.md) fala em "a tela do computador",
   sem distinguir monitores, e exige 1280×720 no mínimo, 1920×1080 recomendado e texto de 12 pt legível a 100% de zoom.
-- [FR-003](../../product/requirements/FR-003-touch-cursor-control.md) prevê a pinça apenas nos critérios do **modo
+- [FR-003](../../product/requirements.md) prevê a pinça apenas nos critérios do **modo
   Toque Direto**, como "zoom local na visualização".
-- [NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md) mede 20 fps e 100 ms de
+- [NFR-001](../../product/requirements.md) mede 20 fps e 100 ms de
   latência em **1920×1080 a 60 Hz**, condição de um monitor.
 - A [visão do produto](../../product/vision.md) lista "múltiplos monitores simultâneos" entre os recursos avançados
   "pendentes de especificação futura"; este ADR é essa especificação futura para a captura multitelas.
@@ -40,7 +40,7 @@ Restrições que continuam valendo:
 - Um único fluxo de vídeo por sessão e uma única `StreamConfig` ativa por vez
   ([SPEC-001](../../specs/SPEC-001-session-protocol.md)).
 - Nenhum teste automatizado captura a tela real, abre rede real ou injeta entrada real
-  ([RULE-002](../../product/rules/RULE-002-test-input-isolation.md)).
+  ([RULE-002](../../product/rules.md)).
 - A precisão de 5 px de FR-003 é medida em 1920×1080 a 100% de zoom; a de NFR-001, em 1920×1080 a 60 Hz.
 
 Fatos **documentados** (não confirmados neste projeto) em que a decisão se apoia:
@@ -286,14 +286,14 @@ implementação; esta tarefa não edita a SPEC-001):
 
 ## Referências
 
-- [FR-002](../../product/requirements/FR-002-screen-transmission-and-visualization.md),
-  [FR-003](../../product/requirements/FR-003-touch-cursor-control.md),
-  [NFR-001](../../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md).
+- [FR-002](../../product/requirements.md),
+  [FR-003](../../product/requirements.md),
+  [NFR-001](../../product/requirements.md).
 - [ADR-0002](ADR-0002-video-pipeline.md), [ADR-0003](ADR-0003-input-event-protocol.md),
   [ADR-0006](ADR-0006-android-client-architecture.md).
 - [SPEC-001](../../specs/SPEC-001-session-protocol.md), [SPEC-003](../../specs/SPEC-003-screen-streaming.md),
   [SPEC-004](../../specs/SPEC-004-touch-cursor-control.md).
 - [Visão do produto](../../product/vision.md), [política de segurança](../../governance/safety.md),
-  [RULE-002](../../product/rules/RULE-002-test-input-isolation.md).
+  [RULE-002](../../product/rules.md).
 - Documentação Microsoft: virtual screen metrics, `EnumDisplayMonitors`, `MONITORINFO`, `GetCursorPos`, `BitBlt`,
   `SendInput`/`MOUSEEVENTF_VIRTUALDESK`, DPI awareness por monitor, Desktop Duplication API (documentado).

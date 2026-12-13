@@ -1,0 +1,205 @@
+# Requisitos do produto
+
+<!-- Documento vivo, sem cabeçalho YAML. Consolida os requisitos funcionais (FR) e não funcionais (NFR) sem status manual por item: o histórico e a evolução ficam no Git e nas especificações. -->
+
+## Como registrar
+
+- Use identificadores sequenciais estáveis (`FR-001`, `NFR-001`) e nunca reaproveite um número removido.
+- Cada item deve ser verificável e ligado a um objetivo da [visão do produto](vision.md) (`O1`, `O2`...), sem descrever implementação.
+- Em requisitos não funcionais (`NFR`), registre sempre métrica, condição de medição e limite aceitável.
+- Formato aceito para validação automática: linha de tabela começando com `| FR-001 |` (ou `| NFR-001 |`) ou subseção `### FR-001 — Título` (ou `### NFR-001 — Título`).
+
+## Requisitos funcionais
+
+### FR-001 — Conexão local na LAN
+
+#### Requisito
+
+O produto deve permitir que o cliente Android se conecte ao servidor Windows hospedeiro na mesma rede local (LAN) por IP/porta informado manualmente ou lendo um QR Code contendo o endereço de conexão, com pareamento por PIN numérico de 6 dígitos gerado e exibido pelo hospedeiro. O PIN tem validade de 10 minutos ou até a primeira conexão bem-sucedida. O bloqueio após falhas é específico por endereço IP do cliente.
+
+#### Motivação
+
+Atende ao objetivo O4 da visão: "Conectar de forma simples e segura na rede local usando pareamento por PIN sem servidor externo". Este requisito é fundamental para estabelecer a conexão inicial entre os dispositivos de forma autônoma.
+
+#### Critérios de verificação
+
+- O hospedeiro Windows gera e exibe um PIN numérico de 6 dígitos e o endereço de conexão local (IP:porta em texto).
+- O hospedeiro Windows opcionalmente exibe QR Code contendo apenas o endereço de conexão local (IP:porta), sem o PIN.
+- O cliente Android permite inserção manual do endereço de conexão (IP:porta) ou leitura do QR Code para obter o endereço.
+- O cliente Android exibe campo para informar o PIN de 6 dígitos recebido do hospedeiro.
+- A conexão só é estabelecida quando o PIN informado pelo cliente é igual ao PIN do hospedeiro.
+- Após 5 tentativas inválidas consecutivas, o hospedeiro bloqueia novas tentativas por 5 minutos; o bloqueio é específico por endereço IP do cliente; após 5 minutos, o host zera o contador de tentativas falhas daquele IP.
+- Um PIN expirado (mais de 10 minutos desde a geração) ou já usado em uma conexão bem-sucedida é recusado em uma nova tentativa.
+- A conexão funciona exclusivamente via rede local (sem dependência de internet ou serviços externos).
+- O processo de pareamento não requer cadastro ou autenticação prévia em servidores externos.
+
+#### Observações
+
+- O QR Code contém apenas endereço/identificador de conexão na LAN; o PIN é informado separadamente pelo usuário.
+- O PIN serve apenas para autenticação no momento do pareamento.
+- O PIN expira 10 minutos após ser gerado ou imediatamente após a primeira conexão bem-sucedida; depois disso, o hospedeiro precisa gerar um novo PIN.
+
+### FR-002 — Transmissão e visualização de tela contínua
+
+#### Requisito
+
+O produto deve transmitir as telas do computador hospedeiro Windows em tempo real para o cliente Android, permitindo
+visualizar todas as telas ao mesmo tempo (**modo Composto**) ou uma tela individual por vez (**modo Monitor
+individual**), com ≥ 20 fps durante a sessão ativa, preservando a proporção original da região transmitida. No modo
+Monitor individual, a transmissão deve suportar resoluções de tela padrão de no mínimo 1280×720, com suporte a
+1920×1080 recomendado por monitor. O cursor deve acompanhar o **desktop virtual**, podendo atravessar de uma tela para
+outra.
+
+#### Motivação
+
+Atende ao objetivo O1 da visão: "Visualizar a tela do computador Windows em tempo real no aplicativo Android na rede
+local (LAN)". Esta funcionalidade é o núcleo do produto, permitindo ao usuário ver o que está sendo exibido no
+computador. O modo Composto mostra o layout de todas as telas; o modo Monitor individual preserva a legibilidade de
+texto e a precisão de controle ao usar a resolução nativa da tela escolhida.
+
+#### Critérios de verificação
+
+- As telas do Windows são transmitidas para o Android enquanto a sessão está ativa (≥ 20 fps conforme NFR-001).
+- A transmissão ocorre exclusivamente na rede local (LAN).
+- O usuário pode iniciar e interromper a visualização da tela.
+- O modo Composto mostra todas as telas em um único quadro, preservando a posição relativa do desktop virtual e
+  preenchendo em preto as áreas sem monitor.
+- O modo Monitor individual mostra a tela escolhida, com seleção explícita pelo cliente.
+- A proporção original da região transmitida (aspect ratio) é preservada na visualização.
+- No modo Monitor individual, a transmissão suporta resoluções de tela padrão: 1280×720 como mínimo e 1920×1080
+  recomendado, por monitor.
+- No modo Composto, a imagem é uma visão geral e não é ampliada além da resolução do desktop virtual; quando o quadro
+  composto ficar abaixo de 1280×720 por monitor, a interface informa que o modo individual é o caminho para leitura.
+- Texto, ícones e elementos da interface são visíveis no modo Monitor individual de um monitor 1920×1080, com o Windows
+  em escala 100% e sem zoom local (ler texto de 12 pt a 100% de zoom com sucesso).
+- O cursor recebido atravessa as telas no modo Composto, sem sumir na fronteira entre monitores.
+
+#### Observações
+
+- A latência e taxa de atualização são medições que entram em NFR-001.
+- "100% de zoom" significa o quadro ajustado à área de vídeo (fit), conforme registrado no
+  [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md); o zoom local por pinça é de 1,0× a 4,0× e não
+  altera a resolução transmitida.
+- A interpretação multitelas e a medição por monitor no modo individual foram aprovadas pelo mantenedor em 2026-12-11,
+  junto com o [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md).
+
+### FR-003 — Controle de cursor e cliques via toque
+
+#### Requisito
+
+O produto deve permitir ao usuário controlar o cursor, cliques (esquerdo, direito, duplo) e arrastar por gestos touch
+no dispositivo Android, suportando modo Trackpad e modo Toque Direto, conforme definido no glossário, com precisão de
+erro máximo de 5 pixels entre o ponto tocado e o pixel clicado no host (medida em resolução 1920×1080 a 100% de zoom,
+no modo Monitor individual de um monitor 1920×1080). O controle vale sobre o **desktop virtual** (modo Composto ou
+Monitor individual), e a **pinça** deve dar zoom na visualização do vídeo nos dois modos de controle, sem alterar a
+resolução do host.
+
+#### Motivação
+
+Atende ao objetivo O2 da visão: "Controlar o cursor e os cliques do mouse via gestos de toque (modo trackpad e modo
+toque direto)". Este requisito permite que o usuário interaja com a interface do computador usando a tela do celular;
+a pinça nos dois modos e o controle sobre o desktop virtual completam o uso com múltiplos monitores.
+
+#### Critérios de verificação
+
+### Modo Trackpad
+- Deslizar 1 dedo move o cursor relativamente na tela do host, inclusive atravessando monitores no modo Composto.
+- Toque simples na tela = clique esquerdo na posição atual do cursor.
+- Dois toques rápidos consecutivos (intervalo máximo 300ms) = duplo clique.
+- Toque com 2 dedos na tela = clique direito.
+- Deslizar com 2 dedos na tela = rolagem (scroll) vertical ou horizontal.
+- Pinça com 2 dedos = zoom local da visualização entre 1,0× e 4,0×, sem enviar eventos de entrada ao host.
+- Toque longo + deslizar = arrastar (drag) com o cursor.
+
+### Modo Toque Direto
+- Toque direto na posição mapeada da tela remota realiza clique esquerdo naquela coordenada.
+- Suporte a gesto de pinça para zoom local na visualização (sem alterar a resolução do host).
+- Com a visualização ampliada, o toque é convertido considerando o zoom e o deslocamento correntes.
+- Suporte a rolar a visualização movendo a câmera quando o cursor chega às bordas da tela exibida.
+
+### Ambos os modos
+- A pinça não altera `StreamConfig`, codec, taxa de quadros nem resolução do host.
+- No modo Composto, a posição do cursor e o clique usam a geometria do desktop virtual, com origem possivelmente
+  negativa.
+- Trocar de tela ou de modo durante um arrastar solta o botão esquerdo antes da troca, sem deixar botão preso.
+
+#### Observações
+
+- A precisão (erro máximo 5 px) está definida neste FR-003 e é medida no modo Monitor individual de um monitor
+  1920×1080 a 100% de zoom; no modo Composto a precisão é proporcional à escala e registrada em validação separada.
+- O tempo de resposta dos gestos está definido no NFR-001.
+- A ampliação do requisito para pinça nos dois modos e controle sobre o desktop virtual foi aprovada pelo mantenedor em
+  2026-12-11, junto com o [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md).
+
+### FR-004 — Entrada de texto via teclado virtual e teclas especiais
+
+#### Requisito
+
+O produto deve permitir ao usuário digitar texto através de um teclado virtual no Android e acionar teclas e modificadores do PC (Ctrl, Alt, Shift, Win, Esc, Tab, Backspace, Enter, Del, setas direcionais e F1–F12).
+
+#### Motivação
+
+Atende ao objetivo O3 da visão: "Enviar texto pelo teclado virtual do Android e acionar teclas/atalhos de PC (`Ctrl`, `Alt`, `Win`, `Esc`, `Tab`, setas)". Este requisito permite que o usuário digite texto e use atalhos do teclado no computador host.
+
+#### Critérios de verificação
+
+- O cliente Android exibe teclado virtual com letras, números, pontuação e símbolos comuns.
+- O teclado virtual transmite caracteres alfanuméricos para o Windows hospedeiro sem perda.
+- Modificadores de teclado são suportados: Ctrl, Alt, Shift, Win.
+- Teclas especiais obrigatórias são transmitidas: Esc, Tab, Backspace, Enter, Del, setas direcionais (↑, ↓, ←, →).
+- Teclas de função F1–F12 são acionadas e transmitidas para o host.
+- 100% dos comandos de teclado são confirmados e entregues ao host (0% de perda de eventos).
+
+#### Observações
+
+- A entrega de caracteres e combinações sem perda é medição que entra em NFR-001.
+
+### FR-005 — Encerramento de sessão remota
+
+#### Requisito
+
+O produto deve permitir o encerramento explícito da sessão remota tanto pelo cliente Android quanto pelo hospedeiro Windows em até 1 segundo, interrompendo a transmissão, fechando os canais de rede e liberando os recursos de comunicação.
+
+#### Motivação
+
+Atende ao objetivo O4 da visão e à regra de segurança RULE-001, garantindo o encerramento seguro da sessão e a liberação de recursos do sistema.
+
+#### Critérios de verificação
+
+- O cliente Android possui uma opção para encerrar sessão.
+- O hospedeiro Windows aceita comando ou ação local para encerrar sessão remota ativa imediatamente.
+- O encerramento pela interface do usuário é processado em até 1 segundo.
+- Após o encerramento, a transmissão de tela é interrompida.
+- A entrada de teclado e controle do cursor são desativados após encerramento.
+- Recursos de rede da sessão são liberados: nenhuma conexão ativa permanece aberta após 1 segundo no host e no cliente; no host, a porta de escuta permanece aberta em modo de espera (`Waiting`) após encerramento ou revogação da sessão para permitir novo pareamento sem reiniciar o processo, e é fechada em até 1 segundo quando o processo do host é encerrado.
+
+#### Observações
+
+- A autenticação local e revogação imediata são regras que entram em RULE-001.
+
+
+## Requisitos não funcionais
+
+### NFR-001 — Responsividade e latência interativa na rede local
+
+#### Requisito
+
+O produto deve oferecer responsividade e latência interativa adequadas para controle remoto na rede local, com desempenho perceptível e aceitável para o usuário.
+
+#### Medida
+
+| Métrica | Condição de medição | Limite |
+|---|---|---|
+| Latência de vídeo (captura → exibição) | Medição entre captura de tela no host (Windows) e exibição no cliente Android usando timestamps instrumentados; rede LAN com host cabeado ou Wi-Fi 5GHz, cliente Android no mesmo roteador Wi-Fi 5GHz sem tráfego concorrente pesado, resolução 1920×1080 a 60 Hz | ≤ 100 ms |
+| Latência de entrada (toque → injeção) | Medição do tempo entre toque/gesto no cliente e injeção de evento no Windows hospedeiro; mesma condição de rede que latência de vídeo | ≤ 50 ms |
+| Taxa de quadros de vídeo | Quadro médio exibido por segundo durante transmissão contínua em 1920×1080 | ≥ 20 fps |
+| Perda de eventos de entrada | Percentual de eventos de mouse/teclado não confirmados pelo host em sessão estável (duração ≥ 30s, taxa de eventos ≥ 5 eventos/segundo) | 0% |
+
+#### Motivação
+
+Atende aos objetivos O1, O2 e O3 da visão, que dependem de interação fluida e responsiva entre o usuário e o computador remoto. Alta latência afeta diretamente a usabilidade do produto.
+
+#### Observações
+
+- Estes limites são realistas para uso doméstico em rede LAN.
+- Medições devem ser feitas em condições normais de uso, não em cenários de estresse.

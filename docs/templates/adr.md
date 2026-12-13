@@ -1,5 +1,5 @@
 ---
-id: ADR-0000
+id: ADR-000
 title: <título em português>
 status: Proposed
 created: AAAA-MM-DD
@@ -8,7 +8,7 @@ related: []
 superseded_by:
 ---
 
-# ADR-0000 — <título>
+# ADR-000 — <título>
 
 ## Contexto
 
