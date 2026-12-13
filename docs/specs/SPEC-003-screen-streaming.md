@@ -165,9 +165,15 @@ O protocolo da [SPEC-001](SPEC-001-session-protocol.md) define as mensagens abai
 
 ### Exibição no cliente
 
+- A superfície nativa (`SurfaceView`) fica sempre limitada à área útil do vídeo, abaixo da barra de ferramentas: ela
+  é uma camada separada e **não** é recortada pelos pais. O zoom e o deslocamento são aplicados ao conteúdo desenhado
+  na superfície, nunca ao tamanho dela, para que a imagem ampliada não invada a barra.
 - H.264: `MediaCodec` decodificando direto para a `Surface` de um `SurfaceView`, com `KEY_LOW_LATENCY` quando o
-  decodificador oferecer (API 30+), cada quadro de saída liberado imediatamente.
-- JPEG: decodificado fora da thread da interface e desenhado no mesmo `SurfaceView`.
+  decodificador oferecer (API 30+), cada quadro de saída liberado imediatamente. Nesse caminho o vídeo fica em `1,0×`:
+  ampliar exigiria crescer a superfície (que voltaria a sobrepor a barra) ou trocar por `SurfaceTexture`/`TextureView`,
+  o que exige novo ADR. A limitação está registrada em [Pendências](#pendências).
+- JPEG: decodificado fora da thread da interface e desenhado no mesmo `SurfaceView`, com escala uniforme e origem da
+  câmera; o próprio canvas recorta o zoom e o deslocamento.
 - O cliente exibe sempre o quadro mais recente; se chegar um quadro enquanto outro JPEG ainda está sendo decodificado, o
   mais antigo não exibido é descartado. Não há buffer de reprodução.
 - **Modos de exibição:**
@@ -178,8 +184,9 @@ O protocolo da [SPEC-001](SPEC-001-session-protocol.md) define as mensagens abai
   superior/inferior quando a proporção do celular for diferente). "100%" significa esse ajuste, não um pixel do
   quadro por pixel da tela do celular (interpretação pendente de confirmação do mantenedor).
 - **Zoom por pinça:** a visualização do vídeo pode ser ampliada de `1,0×` a `4,0×` (**proposto**) nos dois modos de
-  exibição e nos dois modos de controle (Trackpad e Toque Direto), com o ponto focal estável. A pinça é transformação
-  local: não altera resolução, `StreamConfig`, codec ou taxa de quadros e não envia eventos de entrada. O
+  exibição e nos dois modos de controle (Trackpad e Toque Direto), com o ponto focal estável. Com H.264 o vídeo fica em
+  `1,0×` (ver o caminho de exibição acima); com JPEG o zoom é aplicado ao conteúdo desenhado no canvas. A pinça é
+  transformação local: não altera resolução, `StreamConfig`, codec ou taxa de quadros e não envia eventos de entrada. O
   reconhecimento do gesto e os limiares ficam na [SPEC-004](SPEC-004-touch-cursor-control.md).
 - **Deslocamento (pan):** limitado para nunca expor área vazia além do quadro. No modo Toque Direto, o pan manual por
   dois dedos (quando `zoom > 1,0×`) e o deslocamento automático de borda continuam como na
@@ -453,6 +460,7 @@ de aviso com dica, sem depender só de cor.
 | Disponibilidade e parâmetros do `ffmpeg` | ADR-0002 | Pesquisa (`RES`) pelo gate |
 | Detecção da tela protegida no host | ADR-0002 | Pesquisa (`RES`) |
 | Latência do `MediaCodec` e `KEY_LOW_LATENCY` no aparelho do mantenedor | ADR-0002, ADR-0006 | Pesquisa (`RES`) |
+| Zoom local no H.264 mantido em `1,0×`: ampliar sem crescer a `Surface` exigiria `SurfaceTexture`/`TextureView`, que exige novo ADR | ADR-0006, ADR-0008, FR-003 | Decisão do mantenedor na aprovação; validação no aparelho |
 | Monitor em retrato: limite de 1920×1080 por eixo ou por área | FR-002, ADR-0002 | Escalada ao mantenedor |
 | Repetição de quadro com H.264 em tela estática: confirmar o custo de banda | ADR-0002 | Pesquisa (`RES`) |
 | Design do seletor de telas, do selo da fonte e do estado "Trocando de tela" | ADR-0008, [ui-standards](../governance/ui-standards.md) | Aprovado em 2026-12-11; falta a conferência da implementação (PLAN-001/T11) |
@@ -463,3 +471,4 @@ de aviso com dica, sem depender só de cor.
 | Data | Mudança | Motivo |
 |---|---|---|
 | 2026-12-11 | Captura de todos os monitores, modos composto e monitor individual, `MonitorList`/`MonitorSelect`, cursor no desktop virtual e zoom por pinça no vídeo | Pedido do mantenedor de 2026-12-11; [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) |
+| 2026-12-12 | Superfície limitada à área útil abaixo da barra; zoom e pan aplicados ao conteúdo (JPEG) e H.264 em `1,0×` | Correção da sobreposição da barra superior com o vídeo ampliado; limitação do H.264 registrada |

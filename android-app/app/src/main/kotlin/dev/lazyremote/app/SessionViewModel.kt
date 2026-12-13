@@ -974,6 +974,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun applyZoom(factor: Float, focusFrameX: Float, focusFrameY: Float) {
         val config = _ui.value.streamConfig ?: return
+        // O H.264 é decodificado direto na superfície e não pode ser ampliado sem que a
+        // superfície cresça sobre a barra; nele o vídeo fica em 1× (SPEC-003).
+        if (config.codec != Codec.JPEG) return
         _ui.update {
             it.copy(camera = zoomCamera(it.camera, factor, focusFrameX, focusFrameY, config.frameW, config.frameH))
         }
@@ -981,6 +984,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun applyPan(dxFrame: Float, dyFrame: Float) {
         val config = _ui.value.streamConfig ?: return
+        if (config.codec != Codec.JPEG) return
         _ui.update { it.copy(camera = panCamera(it.camera, dxFrame, dyFrame, config.frameW, config.frameH)) }
     }
 

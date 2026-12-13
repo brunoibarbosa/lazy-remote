@@ -23,34 +23,71 @@ fun videoViewport(containerW: Float, containerH: Float, frameW: Int, frameH: Int
 }
 
 /**
- * Tamanho e posição, em pixels da tela, da superfície que projeta o quadro inteiro.
- * No zoom ampliado ela é maior que o [viewport]; a área visível recorta a superfície.
+ * Tamanho e posição, em pixels da tela, da superfície nativa do vídeo. A superfície é uma
+ * camada separada e **não** é recortada pelos pais, então fica sempre exatamente na área
+ * útil ([viewport]); o zoom e o deslocamento são aplicados ao conteúdo desenhado nela
+ * ([ContentTransform]), nunca ao tamanho da superfície. Sem isso, a superfície ampliada
+ * invadia a barra superior da tela de sessão.
  */
 data class SurfaceLayout(val left: Int, val top: Int, val width: Int, val height: Int)
 
+/** Retângulo da superfície nativa: sempre a área útil do vídeo, abaixo da barra. */
+fun surfaceLayout(viewport: Rect): SurfaceLayout = SurfaceLayout(
+    left = viewport.x.roundToInt(),
+    top = viewport.y.roundToInt(),
+    width = viewport.w.roundToInt(),
+    height = viewport.h.roundToInt(),
+)
+
 /**
- * Projeta o quadro inteiro no [viewport] aplicando o zoom e o deslocamento da câmera
- * (SPEC-004). O resultado **não** é limitado ao tamanho do contêiner: reduzir o tamanho
- * ao viewport faria o zoom virar apenas um deslocamento da imagem (defeito do zoom
- * tremendo e arrastado para a esquerda). O tamanho é projetado em pixels e arredondado
- * uma única vez, para que passos sucessivos da pinça não oscilem.
+ * Escala uniforme e origem que levam um pixel do quadro à tela do celular, já com o zoom
+ * e o deslocamento da câmera (SPEC-004). É a **mesma** transformação usada para desenhar
+ * o quadro no canvas da superfície, para desenhar o cursor ([frameToScreen]) e para
+ * converter o toque ([touchToFrame]); assim os três nunca divergem.
+ *
+ * Para JPEG, a decodificação desenha o recorte visível do bitmap nesta transformação. O
+ * H.264 é decodificado direto na superfície pelo `MediaCodec` e fica em 1× (ver SPEC-003).
  */
-fun surfaceLayout(viewport: Rect, camera: Camera, frameW: Int, frameH: Int): SurfaceLayout {
+data class ContentTransform(val scale: Float, val originX: Float, val originY: Float) {
+    fun screenX(frameX: Float): Float = originX + frameX * scale
+    fun screenY(frameY: Float): Float = originY + frameY * scale
+    fun frameX(screenX: Float): Float = (screenX - originX) / scale
+    fun frameY(screenY: Float): Float = (screenY - originY) / scale
+}
+
+/**
+ * Projeta o quadro inteiro (com zoom e deslocamento) sobre a área útil do vídeo. A área
+ * útil recorta o resultado no canvas; a superfície não cresce. O pan é limitado pela
+ * câmera, então a transformação nunca expõe área vazia além do quadro.
+ */
+fun contentTransform(viewport: Rect, camera: Camera, frameW: Int, frameH: Int): ContentTransform {
     if (frameW <= 0 || frameH <= 0 || viewport.w <= 0f || viewport.h <= 0f) {
-        return SurfaceLayout(
-            left = viewport.x.roundToInt(),
-            top = viewport.y.roundToInt(),
-            width = 0,
-            height = 0,
-        )
+        return ContentTransform(scale = 1f, originX = viewport.x, originY = viewport.y)
     }
     val current = clampCamera(camera, frameW, frameH)
     val scale = viewport.w / frameW * current.zoom
-    return SurfaceLayout(
-        left = (viewport.x - current.panX * scale).roundToInt(),
-        top = (viewport.y - current.panY * scale).roundToInt(),
-        width = (frameW * scale).roundToInt(),
-        height = (frameH * scale).roundToInt(),
+    return ContentTransform(
+        scale = scale,
+        originX = viewport.x - current.panX * scale,
+        originY = viewport.y - current.panY * scale,
+    )
+}
+
+/** Recorte do quadro, em pixels, que fica visível na área útil com o zoom e o pan atuais. */
+data class FrameWindow(val left: Float, val top: Float, val width: Float, val height: Float) {
+    val right: Float get() = left + width
+    val bottom: Float get() = top + height
+}
+
+/** Área do quadro mostrada pelo recorte, coerente com [contentTransform]. */
+fun visibleFrame(camera: Camera, frameW: Int, frameH: Int): FrameWindow {
+    if (frameW <= 0 || frameH <= 0) return FrameWindow(0f, 0f, 0f, 0f)
+    val current = clampCamera(camera, frameW, frameH)
+    return FrameWindow(
+        left = current.panX,
+        top = current.panY,
+        width = frameW / current.zoom,
+        height = frameH / current.zoom,
     )
 }
 
@@ -105,7 +142,8 @@ fun panCamera(camera: Camera, dxFrame: Float, dyFrame: Float, frameW: Int, frame
 
 /**
  * Converte um pixel do quadro em coordenada da tela, para desenhar o cursor sobre o vídeo.
- * Devolve null quando o ponto está fora da área visível pela câmera.
+ * Usa a mesma [contentTransform] do desenho e do toque; devolve null quando o ponto está
+ * fora da área visível pela câmera.
  */
 fun frameToScreen(
     camera: Camera,
@@ -116,13 +154,12 @@ fun frameToScreen(
     frameY: Float,
 ): ScreenPoint? {
     if (frameW <= 0 || frameH <= 0 || viewport.w <= 0f || viewport.h <= 0f) return null
-    val current = clampCamera(camera, frameW, frameH)
-    val visibleW = frameW / current.zoom
-    val visibleH = frameH / current.zoom
-    val u = (frameX - current.panX) / visibleW
-    val v = (frameY - current.panY) / visibleH
-    if (u < 0f || u > 1f || v < 0f || v > 1f) return null
-    return ScreenPoint(viewport.x + u * viewport.w, viewport.y + v * viewport.h)
+    val transform = contentTransform(viewport, camera, frameW, frameH)
+    val x = transform.screenX(frameX)
+    val y = transform.screenY(frameY)
+    if (x < viewport.x || x > viewport.x + viewport.w) return null
+    if (y < viewport.y || y > viewport.y + viewport.h) return null
+    return ScreenPoint(x, y)
 }
 
 /**

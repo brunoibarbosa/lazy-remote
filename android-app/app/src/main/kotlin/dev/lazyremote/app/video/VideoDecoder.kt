@@ -6,14 +6,22 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
 import android.view.SurfaceView
+import dev.lazyremote.client.FrameWindow
 import dev.lazyremote.protocol.Codec
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.ceil
 
 /**
  * Decodifica o vídeo do host e desenha no `SurfaceView` (ADR-0006): H.264 pelo
  * `MediaCodec` direto na superfície; JPEG decodificado e desenhado no canvas.
+ *
+ * A superfície fica sempre limitada à área útil do vídeo, abaixo da barra: ela é uma
+ * camada separada e não respeita o recorte dos pais. Por isso o zoom e o deslocamento
+ * não crescem a superfície. No JPEG o bitmap é desenhado com a escala e a origem da
+ * câmera, recortado pelo canvas; no H.264 o `MediaCodec` desenha o quadro inteiro em 1×
+ * (limitação registrada na SPEC-003).
  *
  * Toda a decodificação acontece em uma thread própria, nunca na thread da interface.
  * Somente o quadro mais recente é exibido: quadros que chegam durante uma decodificação
@@ -34,6 +42,10 @@ class VideoDecoder(
     @Volatile
     private var released = false
 
+    /** Mesma câmera usada pelo cursor e pelo toque; o desenho JPEG usa o recorte visível. */
+    @Volatile
+    private var frameWindow = FrameWindow(left = 0f, top = 0f, width = 0f, height = 0f)
+
     /** Falso enquanto a superfície não existe: quadros são descartados e erros ignorados. */
     @Volatile
     private var active = true
@@ -41,6 +53,11 @@ class VideoDecoder(
     private var frameW = 0
     private var frameH = 0
     private var mediaCodec: MediaCodec? = null
+
+    /** Atualiza o recorte visível do quadro; chamado na thread da interface. */
+    fun setFrameWindow(window: FrameWindow) {
+        frameWindow = window
+    }
 
     /** Configura o codec e o tamanho do quadro; reaplica quando a superfície ainda não existe. */
     fun configure(codec: Codec, frameWidth: Int, frameHeight: Int) {
@@ -151,17 +168,30 @@ class VideoDecoder(
             // um quadro exibido; o chamador pede um quadro-chave e mantém o carregamento.
             val canvas = holder.lockCanvas() ?: throw IllegalStateException("video surface unavailable")
             try {
-                // Preserva a proporção do quadro dentro da superfície: sem isso, qualquer
-                // diferença de aspecto durante o zoom estica a imagem (SPEC-003).
-                val scale = minOf(
-                    canvas.width.toFloat() / bitmap.width,
-                    canvas.height.toFloat() / bitmap.height,
+                // O canvas é a área útil do vídeo. O recorte visível do quadro é desenhado
+                // no canvas inteiro: o zoom amplia o conteúdo sem crescer a superfície, e
+                // o pan limitado nunca expõe área vazia. Sem câmera definida (primeiro
+                // quadro), desenha o quadro inteiro.
+                val window = frameWindow
+                val fullFrame = window.width <= 0f || window.height <= 0f
+                val left = if (fullFrame) 0f else window.left.coerceIn(0f, (bitmap.width - 1).toFloat())
+                val top = if (fullFrame) 0f else window.top.coerceIn(0f, (bitmap.height - 1).toFloat())
+                val right = if (fullFrame) {
+                    bitmap.width
+                } else {
+                    ceil(window.right).toInt().coerceIn(left.toInt() + 1, bitmap.width)
+                }
+                val bottom = if (fullFrame) {
+                    bitmap.height
+                } else {
+                    ceil(window.bottom).toInt().coerceIn(top.toInt() + 1, bitmap.height)
+                }
+                canvas.drawBitmap(
+                    bitmap,
+                    Rect(left.toInt(), top.toInt(), right, bottom),
+                    Rect(0, 0, canvas.width, canvas.height),
+                    null,
                 )
-                val w = bitmap.width * scale
-                val h = bitmap.height * scale
-                val left = (canvas.width - w) / 2f
-                val top = (canvas.height - h) / 2f
-                canvas.drawBitmap(bitmap, null, Rect(left.toInt(), top.toInt(), (left + w).toInt(), (top + h).toInt()), null)
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }

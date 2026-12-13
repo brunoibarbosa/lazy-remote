@@ -25,8 +25,9 @@ data class FramePoint(val x: Float, val y: Float) {
 }
 
 /**
- * Converte um toque na tela em pixel do quadro, aplicando zoom e deslocamento.
- * Devolve null quando o toque cai fora do retângulo útil do vídeo (SPEC-004).
+ * Converte um toque na tela em pixel do quadro, aplicando zoom e deslocamento com a mesma
+ * [contentTransform] usada para desenhar o vídeo e o cursor. Devolve null quando o toque
+ * cai fora do retângulo útil do vídeo (SPEC-004).
  */
 fun touchToFrame(
     tx: Float,
@@ -37,16 +38,9 @@ fun touchToFrame(
     frameH: Int,
 ): FramePoint? {
     if (!viewport.contains(tx, ty) || frameW <= 0 || frameH <= 0) return null
-    val visibleW = frameW / camera.zoom
-    val visibleH = frameH / camera.zoom
-    val maxPanX = frameW - visibleW
-    val maxPanY = frameH - visibleH
-    val panX = camera.panX.coerceIn(0f, maxPanX)
-    val panY = camera.panY.coerceIn(0f, maxPanY)
-    val u = (tx - viewport.x) / viewport.w
-    val v = (ty - viewport.y) / viewport.h
+    val transform = contentTransform(viewport, camera, frameW, frameH)
     return FramePoint(
-        x = (panX + u * visibleW).coerceIn(0f, (frameW - 1).toFloat()),
-        y = (panY + v * visibleH).coerceIn(0f, (frameH - 1).toFloat()),
+        x = transform.frameX(tx).coerceIn(0f, (frameW - 1).toFloat()),
+        y = transform.frameY(ty).coerceIn(0f, (frameH - 1).toFloat()),
     )
 }

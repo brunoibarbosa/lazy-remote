@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -89,6 +89,7 @@ import dev.lazyremote.app.SessionViewModel
 import dev.lazyremote.app.UiState
 import dev.lazyremote.app.qr.QrScannerDialog
 import dev.lazyremote.app.video.VideoDecoder
+import dev.lazyremote.client.Camera
 import dev.lazyremote.client.DoubleTapTracker
 import dev.lazyremote.client.FramePoint
 import dev.lazyremote.client.KeyCodes
@@ -103,6 +104,8 @@ import dev.lazyremote.client.frameToScreen
 import dev.lazyremote.client.surfaceLayout
 import dev.lazyremote.client.touchToFrame
 import dev.lazyremote.client.videoViewport
+import dev.lazyremote.client.visibleFrame
+import dev.lazyremote.protocol.Codec
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -585,7 +588,12 @@ private fun ScreenSelector(ui: UiState, enabled: Boolean, onSelect: (Int) -> Uni
 private fun VideoArea(ui: UiState, vm: SessionViewModel) {
     val config = ui.streamConfig
     val haptics = LocalHapticFeedback.current
-    val zoomed by rememberUpdatedState(ui.camera.zoom > 1f)
+    // O H.264 é decodificado direto na superfície, que não pode crescer sem invadir a
+    // barra; por isso o zoom vale só para JPEG, desenhado no canvas com a câmera
+    // (limitação registrada na SPEC-003). A câmera efetiva mantém desenho, cursor e toque
+    // coerentes em qualquer codec.
+    val camera = if (config?.codec == Codec.JPEG) ui.camera else Camera()
+    val zoomed by rememberUpdatedState(camera.zoom > 1f)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black).clipToBounds()) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
@@ -601,7 +609,7 @@ private fun VideoArea(ui: UiState, vm: SessionViewModel) {
             if (config == null) {
                 null
             } else {
-                touchToFrame(position.x, position.y, viewport, ui.camera, config.frameW, config.frameH)
+                touchToFrame(position.x, position.y, viewport, camera, config.frameW, config.frameH)
             }
         }
         // O ponto focal da pinça pode cair nas barras: usa o ponto mais próximo do vídeo.
@@ -621,8 +629,8 @@ private fun VideoArea(ui: UiState, vm: SessionViewModel) {
         LaunchedEffect(ui.controlMode) { doubleTap.reset() }
 
         if (config != null) {
-            VideoSurface(ui = ui, vm = vm, viewport = viewport)
-            CursorOverlay(ui = ui, viewport = viewport)
+            VideoSurface(ui = ui, vm = vm, viewport = viewport, camera = camera)
+            CursorOverlay(ui = ui, viewport = viewport, camera = camera)
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -735,7 +743,7 @@ private fun VideoArea(ui: UiState, vm: SessionViewModel) {
 }
 
 @Composable
-private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect) {
+private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect, camera: Camera) {
     val config = ui.streamConfig ?: return
     val context = LocalContext.current
     val surfaceView = remember { SurfaceView(context) }
@@ -782,17 +790,18 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect) {
     }
 
     val density = LocalDensity.current
-    val layout = surfaceLayout(viewport, ui.camera, config.frameW, config.frameH)
+    val layout = surfaceLayout(viewport)
+    // A superfície fica sempre na área útil; o zoom e o pan vão para o conteúdo desenhado
+    // nela. `lockCanvas`/`MediaCodec` desenham dentro destes limites, e a camada nativa
+    // não invade a barra superior (SPEC-004).
+    val window = visibleFrame(camera, config.frameW, config.frameH)
+    LaunchedEffect(window) { decoder.setFrameWindow(window) }
 
-    // `requiredSize`, não `size`: o zoom amplia a superfície além da área de vídeo e a
-    // área visível recorta o resultado (SPEC-004). `size` coage o filho às restrições do
-    // pai, então a superfície nunca crescia e a pinça só deslocava a imagem para a
-    // esquerda, tremendo a cada evento.
     AndroidView(
         factory = { surfaceView },
         modifier = Modifier
             .offset { IntOffset(layout.left, layout.top) }
-            .requiredSize(
+            .size(
                 width = with(density) { layout.width.toDp() },
                 height = with(density) { layout.height.toDp() },
             ),
@@ -800,11 +809,11 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect) {
 }
 
 @Composable
-private fun CursorOverlay(ui: UiState, viewport: Rect) {
+private fun CursorOverlay(ui: UiState, viewport: Rect, camera: Camera) {
     val config = ui.streamConfig ?: return
     val cursor = ui.cursor ?: return
     if (!cursor.visible) return
-    val screen = frameToScreen(ui.camera, viewport, config.frameW, config.frameH, cursor.x, cursor.y)
+    val screen = frameToScreen(camera, viewport, config.frameW, config.frameH, cursor.x, cursor.y)
         ?: return
     val density = LocalDensity.current
     val arrow = with(density) {

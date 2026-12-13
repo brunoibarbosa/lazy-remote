@@ -3,7 +3,7 @@ id: ADR-0006
 title: Arquitetura do cliente Android
 status: Accepted
 created: 2026-12-09
-updated: 2026-12-09
+updated: 2026-12-12
 related: [FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004]
 superseded_by:
 ---
@@ -85,9 +85,12 @@ deslocamento, e tratar perda de conexão e reconexão?
    - `:app` (Android): Compose (telas, estados, teclado e barra de teclas especiais), adaptadores de socket TLS,
      `MediaCodec`, `SurfaceView`, câmera para QR Code e armazenamento local da impressão digital.
 2. **Renderização R1:** `SurfaceView` com `MediaCodec` (H.264) ou desenho de bitmap (JPEG), sempre o quadro mais
-   recente, sem buffer de reprodução. Cursor desenhado pelo cliente sobre o vídeo, a partir da mensagem de posição
-   da ADR-0002. Se a validação mostrar que zoom e deslocamento pelo layout não funcionam bem no aparelho, a troca
-   por `TextureView` exige novo ADR.
+   recente, sem buffer de reprodução. A superfície fica sempre limitada à área útil do vídeo, abaixo da barra: ela é
+   uma camada separada e não é recortada pelos pais. O zoom e o deslocamento são aplicados ao **conteúdo**: no JPEG, o
+   bitmap é desenhado no canvas com escala e origem da câmera, recortado pelo canvas; no H.264, o `MediaCodec` desenha
+   direto na superfície e o vídeo fica em `1,0×`, porque ampliar exigiria crescer a superfície ou trocar por
+   `SurfaceTexture`/`TextureView`. Cursor desenhado pelo cliente sobre o vídeo, a partir da mensagem de posição
+   da ADR-0002. A troca por `TextureView` exige novo ADR.
 3. **Threads:** corrotinas; leitura e escrita de rede em `Dispatchers.IO`; decodificação em thread própria do
    decodificador; estado exposto à interface por `StateFlow`. A interface nunca faz I/O.
 4. **Estados da sessão:** `Idle` → `Connecting` → `Pairing` → `Active` → (`Reconnecting` → `Active`) → `Ended`, com
@@ -127,7 +130,7 @@ deslocamento, e tratar perda de conexão e reconexão?
 - Toda tela e todo texto passam pelo gate de mudança visual: o design é aprovado antes do código, na seção Interface
   da SPEC.
 - **Pendente de confirmação** no aparelho do mantenedor (`RES`/`VAL`): latência de decodificação do `MediaCodec`;
-  zoom e deslocamento do `SurfaceView` pelo layout durante a pinça; captura de texto do IME usado pelo mantenedor;
+  zoom e deslocamento por conteúdo no JPEG e ausência de zoom no H.264; captura de texto do IME usado pelo mantenedor;
   aceitação e fixação do certificado autoassinado com `SSLSocket` (ADR-0004).
 - Dependências novas (câmera, leitura de QR Code) entram apenas quando usadas e são avaliadas conforme os padrões
   de código.

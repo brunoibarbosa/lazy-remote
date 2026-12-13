@@ -108,7 +108,9 @@ Proposta a partir do pedido do mantenedor de 2026-12-11. **Não pode começar an
   na troca de tela. Conclusão: testes JVM em `:client-core`. Feito em 2026-12-12: `ScreenSelection` e
   `TwoFingerGesture` em `:client-core` com testes JVM; `:app` com seletor, selo, "Trocando de tela…", aviso do
   composto e pinça nos dois modos. A câmera (zoom/pan/`touchToFrame`) já existia e vale para os dois modos; a
-  interface segue o design aprovado pelo mantenedor em 2026-12-11 (SPEC-003, Interface).
+  interface segue o design aprovado pelo mantenedor em 2026-12-11 (SPEC-003, Interface). Em 2026-12-12, correção da
+  sobreposição da barra superior: a `SurfaceView` fica limitada à área útil e o zoom/pan é aplicado ao conteúdo
+  (JPEG); no H.264 o vídeo fica em `1,0×` (limitação registrada nas SPECs).
 - [ ] **T11** — Design da mudança visual (seletor de telas, selo da fonte, estado "Trocando de tela", aviso de
   composto e botão "100%" nos dois modos), aprovação do mantenedor e conferência da implementação contra o design.
   Conclusão: design aprovado com data registrado nas SPEC-003 e SPEC-004. Aprovado pelo mantenedor em 2026-12-11 (registrado na SPEC-003); falta conferir a implementação contra o design.

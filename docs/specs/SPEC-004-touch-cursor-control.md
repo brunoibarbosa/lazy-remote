@@ -60,7 +60,7 @@ em memória (`:client-core` e `internal/input`). Os mecanismos do sistema operac
 | `SendInput` (`MOUSEINPUT` com `MOUSEEVENTF_MOVE \| MOUSEEVENTF_ABSOLUTE \| MOUSEEVENTF_VIRTUALDESK`) sob DPI por monitor v2 | Documentado ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)) | Validação manual registrada (`VAL`), pelo gate de operação irreversível ([safety](../governance/safety.md)) |
 | `SendInput` para `MOUSEEVENTF_WHEEL` e `MOUSEEVENTF_HWHEEL` (unidades de `WHEEL_DELTA = 120`) | Documentado | Validação manual (`VAL`), pelo gate |
 | Limitação de UIPI (janelas elevadas não recebem entrada) e área de trabalho segura | Documentado ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)) | Validação manual (`VAL`) |
-| Zoom e deslocamento do `SurfaceView` por tamanho e posição em contêiner recortado durante a pinça | Documentado ([ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md)) | Pesquisa (`RES`) / validação no aparelho do mantenedor |
+| Zoom e deslocamento aplicados ao conteúdo desenhado na `Surface` (JPEG), com a superfície sempre limitada à área útil; H.264 em `1,0×` | Documentado ([ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md), [SPEC-003](SPEC-003-screen-streaming.md)) | Pesquisa (`RES`) / validação no aparelho do mantenedor |
 
 ### Modo ativo e alternância
 
@@ -82,7 +82,10 @@ em memória (`:client-core` e `internal/input`). Os mecanismos do sistema operac
 ### Pinça como zoom do vídeo
 
 - A pinça de dois dedos amplia ou reduz o **vídeo exibido** entre `1,0×` e `4,0×` (**proposto**), nos dois modos de
-  controle e nos dois modos de exibição, mantendo o ponto focal estável e sem enviar nenhum evento de entrada.
+  controle e nos dois modos de exibição, mantendo o ponto focal estável e sem enviar nenhum evento de entrada. A
+  superfície nativa fica sempre limitada à área útil abaixo da barra e o zoom é aplicado ao conteúdo: no JPEG, ao
+  desenhar o bitmap no canvas; no H.264, o vídeo fica em `1,0×`, porque ampliar exigiria crescer a superfície ou trocar
+  por `SurfaceTexture`/`TextureView` (novo ADR). Ver [SPEC-003](SPEC-003-screen-streaming.md).
 - "100%" é o quadro ajustado à área de vídeo (fit), definido na [SPEC-003](SPEC-003-screen-streaming.md); não é um
   pixel do quadro por pixel da tela do celular. A interpretação está pendente de confirmação do mantenedor.
 - A pinça não altera `StreamConfig`, resolução do host, codec ou taxa de quadros. Ela só muda a transformação local
@@ -377,7 +380,7 @@ Feedback visual sobre a área de vídeo:
 | Faixa de zoom local (`1,0×`–`4,0×`), margem de borda de 10%, clique direito e pan com 2 dedos no modo Toque Direto, manutenção do zoom ao trocar de modo de controle e reinício ao trocar de tela | FR-003, ADR-0008 | Decisão do mantenedor na aprovação |
 | Taxa de agrupamento de movimentos (1 evento a cada 8 ms) e estatística de latência de entrada (percentil 95) | [ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md), [NFR-001](../product/requirements/NFR-001-interactivity-latency-and-responsiveness.md) | Confirmação do mantenedor na aprovação |
 | `SendInput` absoluto com `MOUSEEVENTF_VIRTUALDESK` sob DPI por monitor e origem negativa, soltura de botões presos após queda e precisão de 5 px no ambiente real | ADR-0003, FR-003, ADR-0008 | Validação manual registrada (`VAL`), pelo gate de operação irreversível |
-| Comportamento visual de zoom e deslocamento do `SurfaceView` durante a pinça no aparelho do mantenedor | [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md) | Pesquisa (`RES`) / validação (`VAL`); se insatisfatório, troca por `TextureView` exige novo ADR |
+| Zoom no H.264 mantido em `1,0×` e comportamento visual do zoom/pan por conteúdo no JPEG no aparelho do mantenedor | [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md), [SPEC-003](SPEC-003-screen-streaming.md) | Validação (`VAL`) no aparelho; ampliar o H.264 exigiria `SurfaceTexture`/`TextureView`, que exige novo ADR |
 | Design do botão "100%" nos dois modos, do seletor de telas e do indicador de zoom | ADR-0008, [ui-standards](../governance/ui-standards.md) | Gate de mudança visual: aprovação do mantenedor |
 
 ## Histórico
@@ -385,3 +388,4 @@ Feedback visual sobre a área de vídeo:
 | Data | Mudança | Motivo |
 |---|---|---|
 | 2026-12-11 | Pinça como zoom do vídeo nos dois modos de controle e de exibição, conversão sobre o desktop virtual com origem negativa, travessia de cursor entre telas e troca de tela com soltura de botão | Pedido do mantenedor de 2026-12-11; [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) |
+| 2026-12-12 | Superfície limitada à área útil, zoom/pan no conteúdo (JPEG), H.264 em `1,0×` e coerência entre desenho, cursor e toque | Correção da sobreposição da barra superior com o vídeo ampliado |
