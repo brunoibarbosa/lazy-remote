@@ -584,6 +584,7 @@ private fun ScreenSelector(ui: UiState, enabled: Boolean, onSelect: (Int) -> Uni
 private fun VideoArea(ui: UiState, vm: SessionViewModel) {
     val config = ui.streamConfig
     val haptics = LocalHapticFeedback.current
+    val zoomed by rememberUpdatedState(ui.camera.zoom > 1f)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black).clipToBounds()) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
@@ -627,6 +628,7 @@ private fun VideoArea(ui: UiState, vm: SessionViewModel) {
                     .sessionGestures(
                         enabled = ui.inputEnabled,
                         mode = ui.controlMode,
+                        isZoomed = { zoomed },
                         viewport = viewport,
                         frameAt = { frameAt(it) },
                         twoFingerSlopPx = twoFingerSlopPx,
@@ -1143,6 +1145,7 @@ private fun ImeField(vm: SessionViewModel, visible: Boolean) {
 private fun Modifier.sessionGestures(
     enabled: Boolean,
     mode: ControlMode,
+    isZoomed: () -> Boolean,
     viewport: Rect,
     frameAt: (Offset) -> FramePoint?,
     twoFingerSlopPx: Float,
@@ -1211,7 +1214,9 @@ private fun Modifier.sessionGestures(
                                 if (step.zoomFactor != 1f) onZoom(step.zoomFactor, Offset(step.focusX, step.focusY))
                             TwoFingerGesture.Kind.PAN -> {
                                 val delta = Offset(step.panDx, step.panDy)
-                                if (mode == ControlMode.DIRECT) onPan(delta) else onScroll(delta)
+                                // Ampliado, dois dedos deslocam a visualização nos dois modos
+                                // (SPEC-004); sem zoom, só o Toque Direto desloca a câmera.
+                                if (mode == ControlMode.DIRECT || isZoomed()) onPan(delta) else onScroll(delta)
                             }
                             TwoFingerGesture.Kind.UNDECIDED -> Unit
                         }

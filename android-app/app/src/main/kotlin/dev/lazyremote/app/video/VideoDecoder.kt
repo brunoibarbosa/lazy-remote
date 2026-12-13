@@ -151,8 +151,17 @@ class VideoDecoder(
             // um quadro exibido; o chamador pede um quadro-chave e mantém o carregamento.
             val canvas = holder.lockCanvas() ?: throw IllegalStateException("video surface unavailable")
             try {
-                // A superfície já tem a proporção do quadro; desenhar nela inteira mantém a escala.
-                canvas.drawBitmap(bitmap, null, Rect(0, 0, canvas.width, canvas.height), null)
+                // Preserva a proporção do quadro dentro da superfície: sem isso, qualquer
+                // diferença de aspecto durante o zoom estica a imagem (SPEC-003).
+                val scale = minOf(
+                    canvas.width.toFloat() / bitmap.width,
+                    canvas.height.toFloat() / bitmap.height,
+                )
+                val w = bitmap.width * scale
+                val h = bitmap.height * scale
+                val left = (canvas.width - w) / 2f
+                val top = (canvas.height - h) / 2f
+                canvas.drawBitmap(bitmap, null, Rect(left.toInt(), top.toInt(), (left + w).toInt(), (top + h).toInt()), null)
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }
