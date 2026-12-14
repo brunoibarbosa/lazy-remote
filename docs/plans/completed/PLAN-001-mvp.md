@@ -1,7 +1,7 @@
 ---
 id: PLAN-001
 title: MVP do Lazy Remote
-status: Active
+status: Done
 created: 2026-12-09
 updated: 2026-12-12
 related: [SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008]
@@ -63,6 +63,8 @@ Todas as tarefas concluídas, `scripts/verify.sh` passando no que é verificáve
 
 Em modo automático, delegado pelo mantenedor em 2026-12-09.
 
+- T11/T12 concluídas: interface conferida no aparelho e validação real registrada em VAL-001 (2026-12-13).
+
 - T1 a T3 concluídas no host Go (`host-windows/`), verificadas por `scripts/verify.sh`.
 - T4 concluída como código-fonte Android (`:protocol`, `:client-core`, `:app` mínimo), sem build por falta de SDK/Gradle.
 - T5 concluída como código-fonte (commits `43f9935` e `ee240be`), sem build por falta de SDK/Gradle. O ciclo de vida
@@ -111,10 +113,10 @@ Proposta a partir do pedido do mantenedor de 2026-12-11. **Não pode começar an
   interface segue o design aprovado pelo mantenedor em 2026-12-11 (SPEC-003, Interface). Em 2026-12-12, correção da
   sobreposição da barra superior: a `SurfaceView` fica limitada à área útil e o zoom/pan é aplicado ao conteúdo
   (JPEG); no H.264 o vídeo fica em `1,0×` (limitação registrada nas SPECs).
-- [ ] **T11** — Design da mudança visual (seletor de telas, selo da fonte, estado "Trocando de tela", aviso de
+- [x] **T11** — Design da mudança visual (seletor de telas, selo da fonte, estado "Trocando de tela", aviso de
   composto e botão "100%" nos dois modos), aprovação do mantenedor e conferência da implementação contra o design.
   Conclusão: design aprovado com data registrado nas SPEC-003 e SPEC-004. Aprovado pelo mantenedor em 2026-12-11 (registrado na SPEC-003); falta conferir a implementação contra o design.
-- [ ] **T12** — Validação no ambiente do mantenedor (`VAL`, pelo gate): captura multitelas, travessia de cursor,
+- [x] **T12** — Validação no ambiente do mantenedor (`VAL`, pelo gate): captura multitelas, travessia de cursor,
   precisão de 5 px no modo individual e fps/latência nos dois modos. Conclusão: resultados registrados nas SPECs.
 
 Riscos específicos: custo de JPEG no composto e de DXGI por saída; monitores com DPI ou alturas diferentes; protocolo
