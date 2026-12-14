@@ -113,7 +113,7 @@ Pendências de especificação (`SPEC`):
 
 Decisões confirmadas pelo mantenedor na aprovação dos ADRs (2026-12-09, commit `c0ce243`): modelo TOFU (risco aceito
 de interposição ativa no primeiro pareamento) e restrição de uma sessão ativa por vez
-([ADR-0004](adr/ADR-0004-pairing-and-session-security.md)).
+([ADR-0004](adr/ADR-0004-pairing-and-session-security.md)). O texto do ADR-0004 ainda diz "a confirmar pelo mantenedor" porque um ADR aceito não é editado; a aceitação fica registrada aqui.
 
 Valores iniciais de heartbeat, timeout e janela de reconexão
 ([ADR-0001](adr/ADR-0001-transport-and-session-protocol.md)) estão especificados em

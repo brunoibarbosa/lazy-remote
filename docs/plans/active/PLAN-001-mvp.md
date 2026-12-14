@@ -87,7 +87,7 @@ Em modo automático, delegado pelo mantenedor em 2026-12-09.
 ## Próxima entrega — captura multitelas e zoom do vídeo
 
 Proposta a partir do pedido do mantenedor de 2026-12-11. **Não pode começar antes** da aprovação do
-[ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) e da atualização das SPECs.
+[ADR-0008](../../architecture/adr/ADR-0008-multi-monitor-capture.md) e da atualização das SPECs.
 
 - [x] **T8** — Protocolo: versão 2 da SPEC-001 com `MonitorList` e `MonitorSelect`, vetores de teste e negociação de
   versão (cliente novo com host antigo e vice-versa). Conclusão: vetores compartilhados cobrem a extensão e

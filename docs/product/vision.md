@@ -36,11 +36,11 @@ requisitos. -->
 
 - Acesso pela internet aberta / servidor de relay na nuvem (na etapa inicial; foco exclusivo em LAN).
 - Suporte a Linux ou macOS como host (na etapa inicial; foco exclusivo em Windows).
-- Recursos avançados ainda não decididos (áudio remoto, transferência de arquivos, múltiplos monitores simultâneos, sessão como Serviço do Windows para UAC) — pendentes de especificação futura.
+- Recursos avançados ainda não decididos (áudio remoto, transferência de arquivos, sessão como Serviço do Windows para UAC) — pendentes de especificação futura.
 
 ## Restrições
 
-- Host escrito em Go (`windows/amd64`) sem dependência obrigatória de CGO; codificação H.264 prevista via `ffmpeg` opcional com fallback JPEG em Go puro (a confirmar na especificação/ADR de protocolo de vídeo).
+- Host escrito em Go (`windows/amd64`) sem dependência obrigatória de CGO; codificação H.264 via `ffmpeg` opcional com fallback JPEG em Go puro ([ADR-0002](../architecture/adr/ADR-0002-video-pipeline.md)).
 - Cliente escrito em Kotlin nativo com Jetpack Compose; textos visíveis em Português (pt-BR).
 - Nenhuma operação automática destrutiva ou de injeção real de input (`SendInput`) em testes sem isolamento.
 

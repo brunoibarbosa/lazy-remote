@@ -16,7 +16,15 @@ Plataformas: Windows (host) e Android (cliente), inicialmente em rede local (LAN
 ## Como começar
 
 ```sh
-# Pendente: comandos de build e execução serão documentados após criar host-windows/ (Go) e android-app/ (Kotlin/Gradle)
+# Host Windows (Go 1.24+)
+cd host-windows
+go run ./cmd/lazyremote-host     # escuta na porta 47321
+go test ./...
+
+# App Android (JDK 17 + Android SDK 35)
+cd android-app
+./gradlew :app:assembleDebug     # APK em app/build/outputs/apk/debug/
+./gradlew :protocol:test :client-core:test
 ```
 
 ## Verificações

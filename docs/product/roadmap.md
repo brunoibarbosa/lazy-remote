@@ -4,8 +4,8 @@
 
 ## Agora
 
-- **T11** do [PLAN-001](../plans/PLAN-001-mvp.md): conferir as telas do app Android contra o design aprovado, com capturas no aparelho.
-- **T12** do [PLAN-001](../plans/PLAN-001-mvp.md): validação manual no Windows e no aparelho reais ([NFR-001](../product/requirements.md), [SPEC-003](../specs/SPEC-003-screen-streaming.md), [SPEC-004](../specs/SPEC-004-touch-cursor-control.md)) - pinça, precisão de 5 px, múltiplas telas, `SendInput`, TLS com fixação.
+- **T11** do [PLAN-001](../plans/active/PLAN-001-mvp.md): conferir as telas do app Android contra o design aprovado, com capturas no aparelho.
+- **T12** do [PLAN-001](../plans/active/PLAN-001-mvp.md): validação manual no Windows e no aparelho reais ([NFR-001](../product/requirements.md), [SPEC-003](../specs/SPEC-003-screen-streaming.md), [SPEC-004](../specs/SPEC-004-touch-cursor-control.md)) - pinça, precisão de 5 px, múltiplas telas, `SendInput`, TLS com fixação.
 
 ## Próximo
 
