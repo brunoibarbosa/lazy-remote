@@ -459,14 +459,33 @@ func TestPrimaryChangeKeepsShownMonitor(t *testing.T) {
 }
 
 // A failed first reading is retried instead of leaving the session without a stream.
+// pumpClock advances the fake clock repeatedly until stop is called, so a capture
+// loop that registers its timer late still observes a tick on a slow machine.
+func pumpClock(c *fakes.FakeClock, step time.Duration) (stop func()) {
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(5 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				c.Advance(step)
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
 func TestVideoStartsOnceTheLayoutBecomesAvailable(t *testing.T) {
 	m := newMultiHost(t, dualLayout)
 	m.displays.SetError(errors.New("no displays"))
 	p := connect(t, m.srv)
 	p.authenticate(m.pin)
 	m.displays.SetError(nil)
-	time.Sleep(20 * time.Millisecond)
-	m.clock.Advance(layoutInterval)
+	stop := pumpClock(m.clock, layoutInterval)
+	defer stop()
 	if list := p.monitorList(); len(list.Monitors) != 2 {
 		t.Fatalf("list = %+v", list)
 	}
