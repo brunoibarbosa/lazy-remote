@@ -30,12 +30,15 @@ jobs:
         run: bash scripts/sync-agent-adapters.sh --check
 
   verify:
-    name: Verify
-    runs-on: ubuntu-latest
+    name: Verify (host Windows)
+    # O host usa APIs do Windows e adaptadores com build tag `windows`.
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # TODO: instalar a stack definida em docs/governance/project-profile.md.
-      # Exemplos: actions/setup-node, actions/setup-python, dtolnay/rust-toolchain.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
       - name: Format, lint and tests
+        shell: bash
         run: bash scripts/verify.sh
