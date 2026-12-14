@@ -6,6 +6,8 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13
+
 ### Adicionado
 
 - Protocolo: mensagens `MonitorList` (0x37) e `MonitorSelect` (0x38) no host e no `:protocol`, com vetores de
