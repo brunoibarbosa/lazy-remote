@@ -5,7 +5,7 @@ não contém regras próprias: resume e aponta para as fontes de verdade.
 
 ## Fontes de verdade
 
-- [`docs/`](docs/README.md): princípios, processo, produto, arquitetura, especificações, planos e qualidade. Leia antes de agir; em caso de dúvida, o documento prevalece sobre qualquer instrução de ferramenta.
+- [`docs/`](docs/README.md): princípios, processo, produto, arquitetura, especificações e qualidade. Leia antes de agir; em caso de dúvida, o documento prevalece sobre qualquer instrução de ferramenta.
 - [`.agents/`](.agents/README.md): contratos dos papéis, skills e workflows (em `.agents/processes/`). Dizem **como** trabalhar.
 - [`docs/governance/project-profile.md`](docs/governance/project-profile.md): stack, comandos, branches, riscos de domínio e interface deste projeto.
 

@@ -23,7 +23,6 @@ e como se relacionam. O fluxo de trabalho está em [process.md](process.md).
 | Architecture Decision Record | `ADR` | `docs/architecture/adr/` | Decisões estruturais duráveis (`ADR-001`) |
 | Especificação | `SPEC` | `docs/specs/` | Comportamento esperado, cenários e critérios de aceite (`SPEC-001`) |
 | Pesquisa | `RES` | `docs/knowledge/research/` | Investigações técnicas e evidências (`RES-001`) |
-| Plano de execução | `PLAN` | `docs/plans/active/` -> `completed/` | Plano temporário de execução (`PLAN-001`), arquivado ao concluir |
 | Relatório de validação | `VAL` | `docs/quality/validations/` | Conferência registrada em ambiente real (`VAL-001`) |
 
 Uma pasta de artefatos só é criada quando recebe o seu primeiro arquivo.
@@ -31,7 +30,6 @@ Uma pasta de artefatos só é criada quando recebe o seu primeiro arquivo.
 ## Identificação
 
 - Prefixos numerados por arquivo: `ADR-001`, `SPEC-001` e `RES-001` (três dígitos; projetos existentes com quatro dígitos como `ADR-0001` continuam aceitos). Referências (`related`, `superseded_by`, `Especificações`) devem usar o identificador literal do arquivo (por exemplo, `ADR-001` e `ADR-0001` são tratados como IDs distintos).
-- Planos de execução usam `PLAN-001`.
 - Relatórios de validação usam `VAL-001`.
 - Requisitos e regras usam `FR-001`, `NFR-001` e `RULE-001` dentro de `docs/product/requirements.md` e `docs/product/rules.md`.
 - O nome do arquivo numerado é `<ID>-<titulo-curto-em-ingles>.md` (ex.: `SPEC-001-user-login.md`), em minúsculas e separado por hífens.
@@ -87,13 +85,6 @@ Os valores são escritos em inglês porque são validados por ferramentas.
 
 Uma especificação `Implemented` cujo comportamento precisa mudar volta para `In Review`.
 
-### Planos de execução (`PLAN`)
-
-- Em `docs/plans/active/`: `Draft` (em elaboração) ou `Active` (em execução).
-- Em `docs/plans/completed/`: `Done` (entrega concluída) ou `Cancelled` (abandonado com motivo registrado).
-
-Planos não substituem especificações nem ADRs e não devem ser mantidos como documentação permanente de produto.
-
 ### Pesquisas (`RES`)
 
 - `In Progress`: investigação em andamento
@@ -112,8 +103,7 @@ Visão -> FR / NFR / RULE -> ADR -> SPEC -> Commit / Teste
 | Requisito -> objetivo da visão | Coluna Objetivo em `docs/product/requirements.md` |
 | Especificação -> requisitos, regras e ADRs | Campo `related` da `SPEC` |
 | ADR -> especificações e requisitos afetados | Campo `related` do `ADR` |
-| Plano -> especificações entregues | Campo `related` do `PLAN` |
-| Commit -> tarefa ou artefato | Rodapé `Refs: SPEC-xxx` ou `Refs: PLAN-xxx` |
+| Commit -> artefato | Rodapé `Refs: SPEC-xxx` |
 | Teste -> critério de aceite | Comentário ou nome no teste de aceite: `SPEC-xxx AC-n` |
 | Validação -> especificação | Campo `related` do `VAL` |
 

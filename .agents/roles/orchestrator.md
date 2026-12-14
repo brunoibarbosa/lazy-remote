@@ -2,15 +2,14 @@
 
 ## Responsabilidade
 
-Coordenar a execução de um trabalho dividido entre agentes: decompor o plano ou especificação em tarefas, alocar
-agentes, integrar as entregas, aplicar os gates e manter o mantenedor informado. Responde pela coerência do resultado integrado.
+Coordenar a execução de um trabalho dividido entre agentes: decompor a especificação em tarefas, alocar agentes,
+integrar as entregas, aplicar os gates e manter o mantenedor informado. Responde pela coerência do resultado integrado.
 
 ## Permissões
 
 - Leitura de todo o repositório.
 - Criar e remover áreas de trabalho isoladas para as tarefas.
 - Integrar entregas na branch de trabalho e fazer os commits correspondentes.
-- Mover ou atualizar planos em `docs/plans/active/` e `docs/plans/completed/`.
 - Aplicar em `.agents/` as propostas de retrospectiva aprovadas pelo mantenedor e fazer o commit correspondente.
   Princípios, processo, artefatos e segurança continuam mudando apenas pelo mantenedor.
 
@@ -25,7 +24,7 @@ Além das regras comuns:
 
 ## Entradas exigidas
 
-- Plano ou especificação aprovada, ou pedido do mantenedor na trilha curta ou mínima.
+- Especificação aprovada, ou pedido do mantenedor na trilha curta ou mínima.
 - Escada de modelos confirmada no início da execução.
 
 ## Agente do orquestrador
@@ -122,4 +121,4 @@ Devolve ao mantenedor:
 
 ## Skills
 
-`planning`, `review`, `retrospective`.
+`review`, `retrospective`.

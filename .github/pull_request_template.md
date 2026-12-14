@@ -1,6 +1,6 @@
 ## Descrição das alterações
 
-Descreva o objetivo deste Pull Request, os módulos alterados e as referências aplicáveis (`SPEC`, `PLAN` ou `ADR`).
+Descreva o objetivo deste Pull Request, os módulos alterados e as referências aplicáveis (`SPEC` ou `ADR`).
 
 ## Checklist de validação
 

@@ -4,7 +4,7 @@
 
 | Campo | Valor |
 |---|---|
-| Tarefa | `PLAN-000/T0` — <título> |
+| Tarefa | `SPEC-000/T0` — <título> |
 | Papel | <product / designer / architect / engineer / reviewer> (ver `.agents/roles/<papel>.md`) |
 | Autor revisado | <em tarefa de revisão: agente, modelo, esforço e fornecedor do autor e a versão a revisar; nas demais, "não se aplica"> |
 | Classe | <R0 / R1 / R2> |

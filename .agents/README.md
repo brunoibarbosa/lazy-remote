@@ -29,7 +29,7 @@ o modelo e o esforço do próprio orquestrador são escolhidos pelo mantenedor n
 | [`product`](roles/product.md) | Descoberta, requisitos, regras de negócio e critérios de aceite |
 | [`designer`](roles/designer.md) | Design de telas e componentes, padrões de interface e textos visíveis |
 | [`architect`](roles/architect.md) | Decisões estruturais, visão da arquitetura e especificações técnicas e de integração |
-| [`engineer`](roles/engineer.md) | Planos, código e testes |
+| [`engineer`](roles/engineer.md) | Código e testes |
 | [`reviewer`](roles/reviewer.md) | Conformidade com a especificação, qualidade do código e segurança |
 | [`orchestrator`](roles/orchestrator.md) | Decomposição, alocação, integração e aplicação dos gates |
 

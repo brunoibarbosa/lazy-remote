@@ -12,7 +12,7 @@ escopo da tarefa.
 
 ## Quando usar
 
-- Tarefa de um plano de execução (`PLAN`).
+- Implementação de uma especificação aprovada (`SPEC`).
 - Correção ou ajuste da trilha curta.
 - Mudança da trilha mínima (refatoração, texto, dependência).
 
@@ -48,4 +48,4 @@ escopo da tarefa.
 - Atende à Definition of Done.
 - Não altera comportamento fora da especificação.
 - Nenhuma operação irreversível fora do gate.
-- Mensagem de commit segue o padrão do projeto e cita a especificação ou tarefa (`Refs: PLAN-xxx/Tn`).
+- Mensagem de commit segue o padrão do projeto e cita a especificação relacionada (`Refs: SPEC-xxx`).

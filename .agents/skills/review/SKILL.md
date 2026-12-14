@@ -19,7 +19,7 @@ problemas localizados e acionáveis.
 ## Entradas
 
 - A diferença do trabalho e o relatório de entrega.
-- Especificação, plano, ADRs e padrões aplicáveis.
+- Especificação, ADRs e padrões aplicáveis.
 
 ## Passos
 

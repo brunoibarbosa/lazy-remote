@@ -13,5 +13,4 @@ Modelos dos artefatos numerados definidos em [artifacts.md](../governance/artifa
 | [adr.md](adr.md) | `ADR` |
 | [spec.md](spec.md) | `SPEC` |
 | [research.md](research.md) | `RES` |
-| [plan.md](plan.md) | `PLAN` |
 | [validation.md](validation.md) | `VAL` |

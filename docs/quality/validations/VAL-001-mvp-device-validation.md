@@ -3,7 +3,7 @@ id: VAL-001
 title: Validação do MVP no Windows e no aparelho Android
 created: 2026-12-13
 updated: 2026-12-13
-related: [PLAN-001, SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006]
+related: [SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006]
 ---
 
 # VAL-001 — Validação do MVP no Windows e no aparelho Android

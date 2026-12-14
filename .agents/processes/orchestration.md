@@ -7,11 +7,11 @@ resultado e sem afrouxar contratos nem gates.
 
 ## Início
 
-Um plano em `docs/plans/active/` (ou especificação aprovada) com tarefas independentes o bastante para execução em paralelo, ou um pedido do mantenedor para dividir o trabalho.
+Uma especificação aprovada com tarefas independentes o bastante para execução em paralelo, ou um pedido do mantenedor para dividir o trabalho.
 
 ## Pré-requisitos
 
-- Plano `Active` / `Approved` ou especificação `Approved` (ou pedido na trilha curta ou mínima).
+- Especificação `Approved` ou pedido do mantenedor na trilha curta ou mínima.
 - Contrato do [orquestrador](../roles/orchestrator.md) lido.
 
 ## Etapas
@@ -25,7 +25,7 @@ Um plano em `docs/plans/active/` (ou especificação aprovada) com tarefas indep
 | 4 | Conferir a diferença contra as permissões do papel e a evidência de verificação do relatório | orchestrator | Entrega aceita ou devolvida |
 | 5 | Revisar com outro agente | reviewer | Relatório de revisão |
 | 6 | Integrar, executar `sh scripts/verify.sh` quando houver mudança de código e fazer o commit | orchestrator | Commit na branch de trabalho |
-| 7 | Encerrar as tarefas: remover as áreas de trabalho e mover o plano para `docs/plans/completed/` (`Done`) quando concluído | orchestrator | Plano concluído |
+| 7 | Encerrar as tarefas e remover as áreas de trabalho | orchestrator | Áreas limpas |
 | 8 | Retrospectiva com a skill `retrospective`, revisada por agente de outro fornecedor | orchestrator, reviewer | Relatório de retrospectiva |
 | 9 | Quando houver propostas aprovadas pelo mantenedor, aplicá-las pelo caminho de cada destino | orchestrator, mantenedor | Commit com as lições aprovadas |
 

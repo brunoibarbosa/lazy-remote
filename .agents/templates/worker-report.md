@@ -4,7 +4,7 @@
 
 | Campo | Valor |
 |---|---|
-| Tarefa | `PLAN-000/T0` |
+| Tarefa | `SPEC-000/T0` |
 | Papel | <papel> |
 | Executado com | <agente, modelo e esforço efetivos; se indisponíveis, a limitação> |
 | Situação | concluída / parcial / bloqueada |

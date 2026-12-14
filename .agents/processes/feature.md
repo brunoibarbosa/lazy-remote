@@ -24,7 +24,6 @@ Pedido do mantenedor, problema observado ou resultado de validação que exige c
 | 3 | Especificar comportamento e cenários | product e architect | `spec-writing` | `SPEC` em `Draft` ou `In Review` |
 | 4 | Desenhar, se houver interface | designer, mantenedor | `ui-design` | Design aprovado na seção Interface da `SPEC` ([`ui-change`](ui-change.md), etapas 1 a 4) |
 | 5 | Revisar e aprovar a especificação | reviewer, mantenedor | `review` | `SPEC` em `Approved` |
-| 6 | Planejar entrega multi-etapa (quando aplicável) | engineer | `planning` | `PLAN` em `docs/plans/active/` |
 | 7 | Implementar | engineer | `implementation`, `testing` | Código, testes e documentação atualizada |
 | 8 | Revisar cada entrega | reviewer; designer na conferência visual | `review` | Relatório de revisão |
 | 9 | Validar e encerrar | engineer, reviewer e mantenedor | `testing` | Critérios verificados (`VAL` se ambiente real); `SPEC` em `Implemented` |
@@ -36,7 +35,6 @@ Quando o trabalho é dividido entre vários agentes, as etapas 7 e 8 seguem o wo
 
 - Depois da etapa 1: o trabalho exige decisão estrutural? Se sim, etapa 2; se não, pular.
 - Depois da etapa 3: há mudança visual? Se sim, etapa 4; se não, pular.
-- Etapa 9: ao concluir um plano em `docs/plans/active/`, alterar status para `Done` e mover para `docs/plans/completed/`.
 - Etapa 9: a validação exige ambiente real? Se sim, passar pelo gate de operação irreversível antes e registrar `VAL`.
 
 ## Conclusão

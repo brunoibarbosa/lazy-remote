@@ -22,7 +22,7 @@ Além das regras comuns:
 ## Entradas exigidas
 
 - O trabalho a revisar (diferença de código ou de documentos).
-- Os artefatos que ele deve cumprir: especificação, plano, ADRs e padrões.
+- Os artefatos que ele deve cumprir: especificação, ADRs e padrões.
 
 ## Saídas
 

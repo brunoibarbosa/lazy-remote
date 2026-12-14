@@ -17,7 +17,7 @@ no lugar certo, sem aplicar nada antes da revisão e da aprovação.
 
 ## Entradas
 
-- Plano ou pedido que originou a execução.
+- Especificação ou pedido que originou a execução.
 - Relatórios de entrega, inclusive as seções "Desvios", "Itens escalados" e "Dificuldades operacionais".
 - Relatórios de revisão e devoluções da execução.
 - Histórico da execução na ferramenta de orquestração: inbox, lista de tarefas e falhas ou novas tentativas dos

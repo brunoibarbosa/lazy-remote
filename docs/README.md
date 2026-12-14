@@ -1,7 +1,7 @@
 # Documentação do projeto
 
-Esta pasta é a fonte oficial de verdade do projeto: princípios, processo, produto, arquitetura, especificações,
-planos e qualidade. Pessoas e agentes de IA leem os mesmos documentos.
+Esta pasta é a fonte oficial de verdade do projeto: princípios, processo, produto, arquitetura, especificações e
+qualidade. Pessoas e agentes de IA leem os mesmos documentos.
 
 ## Por onde começar
 
@@ -21,13 +21,12 @@ planos e qualidade. Pessoas e agentes de IA leem os mesmos documentos.
 | [`product/`](product/) | O que o produto é e deve fazer: visão, requisitos, regras e roadmap |
 | [`architecture/`](architecture/) | Estrutura técnica e decisões arquiteturais (`ADR`) |
 | `docs/specs/` | Especificações de funcionalidades e integrações (`SPEC`) |
-| `docs/plans/` | Planos temporários de execução (`PLAN`) em `active/` e `completed/` |
 | `docs/knowledge/` | Pesquisas técnicas (`RES`) |
 | [`quality/`](quality/) | Estratégia de testes e validações |
 | [`templates/`](templates/) | Modelos dos artefatos numerados |
 
-As pastas de artefatos (`docs/specs/`, `docs/architecture/adr/`, `docs/knowledge/research/`, `docs/plans/`) são criadas
-quando recebem o primeiro arquivo.
+As pastas de artefatos (`docs/specs/`, `docs/architecture/adr/`, `docs/knowledge/research/`) são criadas quando recebem
+o primeiro arquivo.
 
 ## Idiomas
 

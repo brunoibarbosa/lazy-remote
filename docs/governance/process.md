@@ -36,8 +36,8 @@ prosseguir, e o tamanho da cerimônia acompanha a trilha escolhida.
 
 ### 3. Planejamento de execução
 
-- Para entregas com múltiplas etapas ou divisão de tarefas, criar um `PLAN` em `docs/plans/active/` (estilo ExecPlan: escopo, estratégia, passos verificáveis, riscos e critério de conclusão).
-- Planos não são rastreadores ao vivo permanentes nem fonte de verdade do produto. Ao encerrar a entrega, o conhecimento durável fica em `SPEC`/`ADR`/código e o plano é movido para `docs/plans/completed/` (`Done` ou `Cancelled`).
+- O planejamento detalhado das etapas de código é efêmero e fica fora do repositório (na ferramenta do agente, na conversa ou na descrição do PR/issue).
+- Apenas decisões permanentes (`ADR`), comportamento (`SPEC`) e código/testes ficam versionados no repositório.
 
 ### 4. Implementação e Testes
 
@@ -61,7 +61,7 @@ Nem todo trabalho precisa passar por todas as etapas. A trilha é escolhida pelo
 
 | Trilha | Quando usar | Exigências |
 |---|---|---|
-| Completa | Funcionalidade nova, integração nova, mudança de comportamento relevante | `SPEC` aprovada (`ADR` se estrutural, `PLAN` quando multi-etapa), testes, revisão e atualização de docs |
+| Completa | Funcionalidade nova, integração nova, mudança de comportamento relevante | `SPEC` aprovada (`ADR` se estrutural), testes, revisão e atualização de docs |
 | Curta | Correção ou ajuste dentro de uma especificação existente | Reprodução com teste, correção, revisão e atualização da `SPEC` se algum detalhe mudar |
 | Mínima | Texto, refatoração sem mudança de comportamento, atualização de dependência | Apenas a Definition of Done |
 
@@ -82,7 +82,7 @@ Gates são pontos que exigem liberação explícita do mantenedor, independentem
 
 Uma tarefa está pronta para implementação quando:
 
-- na trilha completa, a especificação relacionada está `Approved` (e o plano está definido quando multi-etapa);
+- na trilha completa, a especificação relacionada está `Approved`;
 - nas trilhas curta e mínima, o escopo está claro e sem mudança de requisito não combinada;
 - os gates aplicáveis foram liberados;
 - não há dúvida aberta que impeça o trabalho.

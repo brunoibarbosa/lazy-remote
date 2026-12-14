@@ -1,7 +1,7 @@
 # Guia de contribuição
 
 A fonte oficial de verdade está em [`docs/README.md`](docs/README.md), que reúne princípios, processo, arquitetura,
-especificações, planos e estratégia de testes para pessoas e agentes de IA.
+especificações e estratégia de testes para pessoas e agentes de IA.
 
 ## Antes de propor mudanças
 
@@ -33,7 +33,7 @@ git config core.hooksPath .githooks
 ## Estrutura do repositório
 
 ```text
-docs/        Documentação oficial (governança, produto, arquitetura, specs, planos, qualidade)
+docs/        Documentação oficial (governança, produto, arquitetura, specs, qualidade)
 .agents/     Contratos de papéis, skills e workflows para agentes de IA
 scripts/     Verificação, checagem da documentação e sincronização de adaptadores
 ```
