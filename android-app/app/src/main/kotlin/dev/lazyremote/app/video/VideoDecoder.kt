@@ -113,7 +113,14 @@ class VideoDecoder(
                     val rendered = try {
                         render(frame)
                     } catch (e: Exception) {
-                        if (active) onError()
+                        if (active) {
+                            // Codec broke (it may throw instead of returning -1): the
+                            // next keyframe restarts on the software decoder.
+                            softwareDecoder = true
+                            csd = null
+                            releaseCodec()
+                            onError()
+                        }
                         false
                     }
                     if (rendered) onRendered()
@@ -142,6 +149,8 @@ class VideoDecoder(
         format.setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.sps))
         format.setByteBuffer("csd-1", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.pps))
         format.setInteger(MediaFormat.KEY_PRIORITY, 0) // tempo real
+        // Um IDR de tela inteira é grande: pede buffers de entrada do tamanho do quadro.
+        format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(frameW * frameH, 1 shl 20))
         val decoder = createAvcDecoder()
         decoder.configure(format, surfaceView.holder.surface, null, 0)
         // O PTS enfileirado é o capture_us do host, então o callback de exibição
@@ -187,13 +196,16 @@ class VideoDecoder(
             // não aceita um buffer de tamanho zero como se fosse um quadro.
             if (payload.isEmpty()) return false
             val buffer = decoder.getInputBuffer(inputIndex)
-            if (buffer == null) {
+            if (buffer == null || payload.size > buffer.capacity()) {
+                // O quadro não cabe no buffer de entrada: descarta e pede um novo
+                // quadro-chave em vez de estourar o codec.
+                if (buffer != null) Log.w("LazyRemoteVideo", "frame ${payload.size} > buffer ${buffer.capacity()}")
                 decoder.queueInputBuffer(inputIndex, 0, 0, frame.captureUs, 0)
-            } else {
-                buffer.clear()
-                buffer.put(payload)
-                decoder.queueInputBuffer(inputIndex, 0, payload.size, frame.captureUs, 0)
+                return false
             }
+            buffer.clear()
+            buffer.put(payload)
+            decoder.queueInputBuffer(inputIndex, 0, payload.size, frame.captureUs, 0)
         }
         var rendered = false
         val info = MediaCodec.BufferInfo()
