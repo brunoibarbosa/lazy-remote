@@ -1,7 +1,7 @@
 ---
 id: RES-003
 title: Codec de vídeo - H.264 por hardware ou JPEG com SIMD
-status: In Progress
+status: Done
 created: 2026-12-15
 updated: 2026-12-15
 related: [ADR-0002, SPEC-003, RES-001, RES-002, NFR-001, FR-002]
@@ -29,7 +29,8 @@ ADR-0002) ou JPEG com kernels SIMD em Go puro? Qual cumpre 30 fps em 1920×1080 
 - Medição do JPEG SIMD no host: módulo Go temporário **fora do repositório** com `jpegn`
   v0.7.2, imagem sintética 1920×1080 tipo desktop (gradiente, ruído e blocos), qualidade 80,
   10 repetições, pela mesma máquina do host.
-- H.264 **não medido**: o `ffmpeg` não está instalado no host.
+- H.264 medido com uma build portátil de `ffmpeg` em `%TEMP%` (o host continua sem `ffmpeg`
+  instalado): 120 quadros de `testsrc2` 1080p em BGRA, descontando a linha de base sem encode.
 
 ## Resultados
 
@@ -45,6 +46,8 @@ ADR-0002) ou JPEG com kernels SIMD em Go puro? Qual cumpre 30 fps em 1920×1080 
 
 ### Confirmado no host do mantenedor (2026-12-15)
 
+JPEG 1080p, q80 (módulo temporário `jpegbench`):
+
 | Codificador 1080p, q80 | Mediana | p90 | Saída | fps máximo |
 |---|---|---|---|---|
 | `image/jpeg` (padrão) | 44,3 ms | 45,2 ms | 199 KiB | 22,6 |
@@ -53,26 +56,40 @@ ADR-0002) ou JPEG com kernels SIMD em Go puro? Qual cumpre 30 fps em 1920×1080 
 Ganho de **6,2×** na codificação, com o mesmo tamanho de saída. Conteúdo sintético, não um
 desktop real; serve para comparar os dois codificadores nos mesmos pixels.
 
+H.264 1080p, 120 quadros de `testsrc2` em BGRA, `ffmpeg` portátil em `%TEMP%` (não instalado no
+sistema), descontando a linha de base de geração/cópia sem encode (914 ms):
+
+| Caminho | Tempo total | Por quadro (delta) | Saída de 4 s | Banda |
+|---|---|---|---|---|
+| Linha de base (sem encode) | 914 ms | — | — | — |
+| `libx264` (`veryfast`, `zerolatency`) | 1 556 ms | ~5,4 ms | 4,96 MB | ~9,9 Mbit/s |
+| `h264_nvenc` (`p1`, `ll`) | 1 419 ms | ~4,2 ms | 1,18 MB | ~2,4 Mbit/s |
+
+O NVENC foi medido com as configurações padrão de qualidade/bitrate; os tamanhos não comparam
+qualidade entre os codificadores, só ilustram a ordem de grandeza da banda.
+
 ### Estimativas (não medidas)
 
 - Banda em JPEG a 30 fps: 199 KiB × 30 ≈ 5,8 MB/s ≈ 47 Mbit/s.
-- H.264 em 1080p30: ordem de 8 Mbit/s ([ADR-0002](../../architecture/adr/ADR-0002-video-pipeline.md)).
+- H.264 medido: 2,4–9,9 Mbit/s nesta amostra, uma ordem de grandeza abaixo do JPEG.
 - Com DXGI (~5 ms) e `jpegn` (~7 ms), o host ficaria em ~12–15 ms por quadro, até ~60 fps fora a
-  rede.
+  rede; com `h264_nvenc` (~4 ms), menos ainda.
 
 ## Conclusões
 
 1. **JPEG com SIMD remove o gargalo de codificação** sem dependência externa nem CGO: 7,2 ms por
    quadro 1080p, compatível com 30 fps com folga. O custo é a banda (~47 Mbit/s estimados).
-2. **H.264 continua sem medição**, mas é o único caminho que reduz a banda em cerca de 6× e usa
-   hardware. A decisão entre os dois não pode ser fechada até o `ffmpeg` ser medido.
-3. Recomendação para o mantenedor: adotar `jpegn` como dependência (decisão de ADR, licença MIT
-   compatível) como próximo passo medido, mantendo o H.264 como caminho de banda quando houver
-   `ffmpeg` para confirmar.
+2. **H.264 é mais rápido ainda (4,2 ms no NVENC) e usa uma ordem de grandeza menos banda**
+   (2,4–9,9 Mbit/s), mas depende de um `ffmpeg` instalado no host, que hoje não existe.
+3. Recomendação para o mantenedor: manter o desenho do ADR-0002 com dois caminhos - H.264 quando
+   houver `ffmpeg` utilizável (menor banda, hardware) e JPEG SIMD (`jpegn`, MIT) como alternativa
+   sempre disponível. Adotar `jpegn` é decisão de ADR.
 
 ## Evidências
 
 - Módulo temporário de medição: `%LOCALAPPDATA%\Temp\jpegbench` (fora do repositório).
+- Medição H.264: `%LOCALAPPDATA%\Temp\ffmpeg\bench-h264.sh` e a build portátil em
+  `%LOCALAPPDATA%\Temp\ffmpeg` (fora do repositório).
 - `jpegn` v0.7.2, MIT: <https://github.com/gen2brain/jpegn>.
 - `ffmpeg` ausente no host em 2026-12-15.
 - RES-001 (JPEG padrão) e RES-002 (captura DXGI).
