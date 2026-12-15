@@ -21,8 +21,9 @@ type GUID struct {
 }
 
 var (
-	iidIDXGIDevice  = GUID{0x54ec77fa, 0x1377, 0x44e6, [8]byte{0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c}}
-	iidIDXGIOutput1 = GUID{0x00cddea8, 0x939b, 0x4b83, [8]byte{0xa3, 0x40, 0xa6, 0x85, 0x22, 0x66, 0x66, 0xcc}}
+	iidIDXGIDevice     = GUID{0x54ec77fa, 0x1377, 0x44e6, [8]byte{0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c}}
+	iidIDXGIOutput1    = GUID{0x00cddea8, 0x939b, 0x4b83, [8]byte{0xa3, 0x40, 0xa6, 0x85, 0x22, 0x66, 0x66, 0xcc}}
+	iidID3D11Texture2D = GUID{0x6f15aaf2, 0xd208, 0x4e89, [8]byte{0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}}
 )
 
 const (
@@ -56,6 +57,21 @@ type rect struct {
 	left, top, right, bottom int32
 }
 
+// texture2DDesc mirrors D3D11_TEXTURE2D_DESC.
+type texture2DDesc struct {
+	width, height, mipLevels, arraySize uint32
+	format                              uint32
+	sampleCount, sampleQuality          uint32
+	usage, bindFlags, cpuAccess, misc   uint32
+}
+
+// mappedSubresource mirrors D3D11_MAPPED_SUBRESOURCE.
+type mappedSubresource struct {
+	data       unsafe.Pointer
+	rowPitch   uint32
+	depthPitch uint32
+}
+
 // ProbeResult is one measurement of the duplication on output 0.
 type ProbeResult struct {
 	Delivered int
@@ -68,18 +84,29 @@ type ProbeResult struct {
 	// DirtyRects and DirtyArea are the sums over delivered frames.
 	DirtyRects uint64
 	DirtyArea  uint64
+	// Read holds the time of copying the desktop image to CPU memory, when
+	// readPixels was set and MapDesktopSurface was supported.
+	Read []time.Duration
+	// MapUnsupported counts frames where the CPU read failed.
+	MapUnsupported int
+	// ReadErr is the first CPU read failure, for diagnosis.
+	ReadErr string
 }
 
 // Probe duplicates output 0 for the given duration and measures AcquireNextFrame
-// (with timeoutMS), the dirty rectangles and any duplication loss. It reads the
-// screen but never saves pixels and never injects input.
-func Probe(duration time.Duration, timeoutMS uintptr) (ProbeResult, error) {
-	device, dxgiDevice, err := createDevice()
+// (with timeoutMS), the dirty rectangles, any duplication loss and, when readPixels
+// is set, the cost of copying the desktop image to CPU memory. It reads the screen
+// but never saves pixels and never injects input.
+func Probe(duration time.Duration, timeoutMS uintptr, readPixels bool) (ProbeResult, error) {
+	device, dxgiDevice, context, err := createDevice()
 	if err != nil {
 		return ProbeResult{}, err
 	}
 	defer comRelease(device)
 	defer comRelease(dxgiDevice)
+	defer comRelease(context)
+	var staging unsafe.Pointer
+	defer func() { comRelease(staging) }()
 
 	// IDXGIDevice::GetAdapter (7), IDXGIAdapter::EnumOutputs (7): out-parameters, so
 	// no uintptr is converted back into a pointer.
@@ -129,6 +156,9 @@ func Probe(duration time.Duration, timeoutMS uintptr) (ProbeResult, error) {
 				return ProbeResult{}, err
 			}
 			result.DirtyRects, result.DirtyArea = result.DirtyRects+rects, result.DirtyArea+area
+			if readPixels {
+				result.readDesktop(device, context, resource, &staging)
+			}
 			comRelease(resource) // the surface is invalid after ReleaseFrame
 			comCall(dupl, 14)    // ReleaseFrame (14), before the next AcquireNextFrame
 		case hresultWaitTimeout:
@@ -176,10 +206,9 @@ func queryInterface(obj unsafe.Pointer, iid *GUID, out *unsafe.Pointer) uintptr 
 
 func failed(hr uintptr) bool { return int32(hr) < 0 }
 
-// createDevice returns the D3D11 device (what DuplicateOutput expects) and its
-// IDXGIDevice (used only to reach the adapter).
-func createDevice() (unsafe.Pointer, unsafe.Pointer, error) {
-	var device unsafe.Pointer
+// createDevice returns the D3D11 device (what DuplicateOutput expects), its
+// IDXGIDevice (used only to reach the adapter) and the immediate context.
+func createDevice() (device, dxgiDevice, context unsafe.Pointer, err error) {
 	hr, _, _ := procD3D11CreateDevice.Call(
 		0, // default adapter
 		d3dDriverTypeHardware,
@@ -188,17 +217,18 @@ func createDevice() (unsafe.Pointer, unsafe.Pointer, error) {
 		0, 0, // default feature levels
 		d3d11SDKVersion,
 		uintptr(unsafe.Pointer(&device)),
-		0, 0, // feature level and immediate context not needed
+		0,
+		uintptr(unsafe.Pointer(&context)),
 	)
 	if failed(hr) {
-		return nil, nil, fmt.Errorf("D3D11CreateDevice: 0x%08x", uint32(hr))
+		return nil, nil, nil, fmt.Errorf("D3D11CreateDevice: 0x%08x", uint32(hr))
 	}
-	var dxgiDevice unsafe.Pointer
 	if hr := queryInterface(device, &iidIDXGIDevice, &dxgiDevice); failed(hr) {
 		comRelease(device)
-		return nil, nil, fmt.Errorf("IDXGIDevice: 0x%08x", uint32(hr))
+		comRelease(context)
+		return nil, nil, nil, fmt.Errorf("IDXGIDevice: 0x%08x", uint32(hr))
 	}
-	return device, dxgiDevice, nil
+	return device, dxgiDevice, context, nil
 }
 
 func duplicateOutput(output1, device unsafe.Pointer) (unsafe.Pointer, uintptr) {
@@ -206,6 +236,56 @@ func duplicateOutput(output1, device unsafe.Pointer) (unsafe.Pointer, uintptr) {
 	// IDXGIOutput1::DuplicateOutput (22) takes the Direct3D device interface.
 	hr := comCall(output1, 22, uintptr(device), uintptr(unsafe.Pointer(&dupl)))
 	return dupl, hr
+}
+
+// readDesktop copies the acquired desktop image to a CPU-readable staging
+// texture, maps it and copies it to Go memory (the cost measured), then unmaps.
+// The pixels are discarded: only the timing is kept. staging is created once.
+func (r *ProbeResult) readDesktop(device, context, resource unsafe.Pointer, staging *unsafe.Pointer) {
+	fail := func(stage string, hr uintptr) {
+		r.MapUnsupported++
+		if r.ReadErr == "" {
+			r.ReadErr = fmt.Sprintf("%s: 0x%08x", stage, uint32(hr))
+		}
+	}
+	var texture unsafe.Pointer
+	if hr := queryInterface(resource, &iidID3D11Texture2D, &texture); failed(hr) {
+		fail("ID3D11Texture2D", hr)
+		return
+	}
+	defer comRelease(texture)
+	var desc texture2DDesc
+	if hr := comCall(texture, 10, uintptr(unsafe.Pointer(&desc))); failed(hr) { // ID3D11Texture2D::GetDesc (10)
+		fail("GetDesc", hr)
+		return
+	}
+	if *staging == nil {
+		stagingDesc := desc
+		stagingDesc.mipLevels, stagingDesc.arraySize = 1, 1
+		stagingDesc.usage, stagingDesc.bindFlags = 3, 0      // D3D11_USAGE_STAGING
+		stagingDesc.cpuAccess, stagingDesc.misc = 0x20000, 0 // D3D11_CPU_ACCESS_READ
+		stagingDesc.sampleCount, stagingDesc.sampleQuality = 1, 0
+		if hr := comCall(device, 5, // ID3D11Device::CreateTexture2D (5)
+			uintptr(unsafe.Pointer(&stagingDesc)), 0, uintptr(unsafe.Pointer(staging)),
+		); failed(hr) {
+			fail("CreateTexture2D", hr)
+			return
+		}
+	}
+	t0 := time.Now()
+	comCall(context, 47, uintptr(*staging), uintptr(texture)) // CopyResource (47)
+	var mapped mappedSubresource
+	if hr := comCall(context, 14, // ID3D11DeviceContext::Map (14)
+		uintptr(*staging), 0, 1 /* D3D11_MAP_READ */, 0, uintptr(unsafe.Pointer(&mapped)),
+	); failed(hr) {
+		fail("Map", hr)
+		return
+	}
+	buf := make([]byte, int(mapped.rowPitch)*int(desc.height))
+	copy(buf, unsafe.Slice((*byte)(mapped.data), len(buf)))
+	elapsed := time.Since(t0)
+	comCall(context, 15, uintptr(*staging), 0) // Unmap (15)
+	r.Read = append(r.Read, elapsed)
 }
 
 // dirtyStats reads the dirty rectangles of the acquired frame, growing the buffer

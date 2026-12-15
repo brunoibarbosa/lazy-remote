@@ -23,9 +23,10 @@ import (
 func main() {
 	seconds := flag.Int("seconds", 10, "measured duration")
 	timeout := flag.Int("timeout", 16, "AcquireNextFrame timeout in ms (0 = measure the pure cost)")
+	read := flag.Bool("read", false, "also copy the desktop image to CPU memory (MapDesktopSurface)")
 	flag.Parse()
 
-	result, err := dxgi.Probe(time.Duration(*seconds)*time.Second, uintptr(*timeout))
+	result, err := dxgi.Probe(time.Duration(*seconds)*time.Second, uintptr(*timeout), *read)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bench-dxgi: %v\n", err)
 		os.Exit(1)
@@ -47,6 +48,17 @@ func main() {
 		float64(result.DirtyArea)/float64(result.Delivered))
 	fmt.Printf("effective %.1f fps over %d s\n",
 		float64(result.Delivered)/float64(*seconds), *seconds)
+	if *read {
+		if len(result.Read) == 0 {
+			fmt.Printf("pixel read failed (%d frames) %s\n", result.MapUnsupported, result.ReadErr)
+			return
+		}
+		reads := append([]time.Duration(nil), result.Read...)
+		sort.Slice(reads, func(i, j int) bool { return reads[i] < reads[j] })
+		fmt.Printf("cpu read median %6d us  p95 %6d us (staging texture, %d frames, %d failed)\n",
+			percentile(reads, 0.5).Microseconds(), percentile(reads, 0.95).Microseconds(),
+			len(reads), result.MapUnsupported)
+	}
 }
 
 // percentile uses the nearest-rank convention: the value at index ceil(n*p)-1.

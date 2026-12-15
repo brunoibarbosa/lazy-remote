@@ -37,10 +37,11 @@ que o GDI e informando os retângulos alterados? O que acontece quando a duplica
    cria o dispositivo D3D11, duplica a saída 0 e mede:
    - tempo de `AcquireNextFrame` por quadro entregue (com timeout de 16 ms e com timeout 0);
    - quantidade e área dos retângulos sujos (`GetFrameDirtyRects`);
-   - timeouts e, se ocorrer, a perda da duplicação com o tempo de recriação.
+   - timeouts e, se ocorrer, a perda da duplicação com o tempo de recriação;
+   - **feito depois:** leitura dos pixels na CPU (`MapDesktopSurface`; como não é
+     suportado neste sistema, a cópia para uma staging texture com `CopyResource` + `Map`).
 
-   Não foram executados: a cópia para staging texture com `Map`, nem a provocação de perda
-   (troca de resolução ou bloqueio de tela).
+   Não foi executado: provocar a perda da duplicação (troca de resolução ou bloqueio de tela).
 3. Comparação com o GDI medido no `RES-001`, na mesma máquina.
 
 ## Resultados
@@ -85,20 +86,26 @@ a duplicação, que costuma vir inteiro sujo. Percentil por posto mais próximo.
 Na rodada A o tempo inclui a espera pelo próximo quadro (~13 ms a 75 Hz); na rodada B (timeout 0)
 ele mede o custo puro da aquisição.
 
-Comparação com o GDI: os 21–35 ms medidos no [RES-001](RES-001-jpeg-gdi-1080p-performance.md)
-incluem `BitBlt` **e a cópia dos pixels para a memória do sistema**; os ~0,5 ms do DXGI no p95 são
-só a aquisição, **sem ler os pixels na CPU** (a leitura por staging texture não foi medida). A
-aquisição isolada é muito mais barata; a economia do caminho completo ainda não foi medida.
+**Leitura na CPU** (`-read`, 10 s, timeout 16 ms, 751 quadros): `MapDesktopSurface` não é suportado
+neste sistema (documentado como dependente do sistema), então a leitura foi feita por staging
+texture (`CopyResource` + `Map`/`Unmap` + cópia para memória Go): mediana **2 627 µs**, p95
+**4 524 µs** para o quadro 1920×1080 inteiro.
 
-Ainda **não** confirmados: recriação após perda real (troca de modo, UAC, tela bloqueada), cópia
-para staging texture com `Map`, e composição de várias saídas em uma região única.
+Comparação com o GDI: os 21–35 ms medidos no [RES-001](RES-001-jpeg-gdi-1080p-performance.md)
+incluem `BitBlt` **e a cópia dos pixels para a memória do sistema**. O DXGI no host mediu ~0,5 ms
+de aquisição (p95) mais ~4,5 ms de leitura na CPU (p95), cerca de 5 ms no total, bem abaixo do
+GDI. O ganho no caminho completo do produto ainda depende de reaproveitar os retângulos sujos na
+codificação.
+
+Ainda **não** confirmados: recriação após perda real (troca de modo, UAC, tela bloqueada) e
+composição de várias saídas em uma região única.
 
 ## Conclusões
 
 1. **Confirmado:** a Desktop Duplication funciona no Windows 10 e na GPU do mantenedor sem CGO,
-   entrega retângulos sujos e a aquisição isolada custa ~0,5 ms p95 (timeout 0), contra os
-   21–35 ms do GDI que incluem a cópia para a CPU. Isso habilita o ADR-0002 (captura principal
-   DXGI) e a codificação só das regiões alteradas; falta medir a leitura de pixels na CPU.
+   entrega retângulos sujos e a captura completa (aquisição + leitura na CPU) custa ~5 ms p95,
+   contra os 21–35 ms do GDI. Isso habilita o ADR-0002 (captura principal DXGI) e a codificação
+   só das regiões alteradas.
 2. Pendente: recriação após perda real da duplicação (troca de modo, UAC, tela bloqueada), a
    cópia para staging texture com `Map` e a composição de várias saídas. Até lá, o produto não
    pode depender da recuperação automática.
