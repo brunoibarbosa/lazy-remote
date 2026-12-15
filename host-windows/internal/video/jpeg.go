@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"image"
-	"image/jpeg"
+
+	"github.com/gen2brain/jpegn"
 
 	"lazy-remote/host-windows/internal/protocol"
 )
@@ -15,8 +16,9 @@ const DefaultJPEGQuality = 80
 // ErrInvalidFrame indicates a captured frame with inconsistent geometry or pixels.
 var ErrInvalidFrame = errors.New("video: invalid raw frame")
 
-// JPEGEncoder implements Encoder using Go's standard image/jpeg. It expects
-// top-down BGRA pixels, the layout produced by the Windows GDI capturer.
+// JPEGEncoder implements Encoder using jpegn, a pure-Go JPEG codec with SIMD
+// kernels (ADR-0009): several times faster than image/jpeg at the same quality.
+// It expects top-down BGRA pixels, the layout produced by the Windows capturers.
 type JPEGEncoder struct {
 	Quality int
 }
@@ -61,7 +63,7 @@ func (e *JPEGEncoder) Encode(frame RawFrame, _ bool) ([]byte, bool, error) {
 		quality = DefaultJPEGQuality
 	}
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
+	if err := jpegn.Encode(&buf, img, &jpegn.EncodeOptions{Quality: quality}); err != nil {
 		return nil, false, err
 	}
 	return buf.Bytes(), true, nil
