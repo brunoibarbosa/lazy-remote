@@ -107,8 +107,10 @@ codificação.
 leitura pela CPU; `-capturer`, 5 s): região 3840×1080 em (−1920, 0), 2 saídas, quadro de 16,6 MB
 lido por chamada, mediana **5 071 µs**, p95 **6 225 µs** (o GDI na mesma região ficava em ~30 ms).
 
-Ainda **não** confirmado: recriação após perda real (troca de modo, UAC, tela bloqueada) e a
-validação da captura DXGI no aparelho.
+A validação no aparelho foi registrada no
+[VAL-002](../../quality/validations/VAL-002-dxgi-capture-validation.md) (composto 29,5 fps / 55 ms;
+individual 26,7 fps / 100 ms). Ainda **não** confirmado: recriação após perda real (troca de modo,
+UAC, tela bloqueada).
 
 ## Conclusões
 
