@@ -108,6 +108,30 @@ func runCapturer(seconds int) {
 	if _, err := c.Cursor(); err != nil {
 		fmt.Fprintf(os.Stderr, "bench-dxgi: cursor: %v\n", err)
 	}
+	// Steady state: which outputs actually reached the composed image? Each region is
+	// kept for a moment, since a region change recreates the destination texture.
+	for _, b := range bounds {
+		var frame video.RawFrame
+		for until := time.Now().Add(time.Second); time.Now().Before(until); {
+			var err error
+			frame, err = c.Capture(b)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "bench-dxgi: %v\n", err)
+				os.Exit(1)
+			}
+		}
+		nonZero, samples := 0, 0
+		for i := 0; i+2 < len(frame.Pixels); i += 4 * 97 {
+			for k := 0; k < 3; k++ {
+				samples++
+				if frame.Pixels[i+k] != 0 {
+					nonZero++
+				}
+			}
+		}
+		fmt.Printf("output %dx%d at (%d,%d): non-zero %.1f%%\n",
+			b.W, b.H, b.X, b.Y, 100*float64(nonZero)/float64(samples))
+	}
 	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
 	fmt.Printf("capturer: region %dx%d at (%d,%d), %d outputs, %d frames (%d changed), %d bytes/frame\n",
 		region.W, region.H, region.X, region.Y, len(bounds), len(times), changed, pixels)

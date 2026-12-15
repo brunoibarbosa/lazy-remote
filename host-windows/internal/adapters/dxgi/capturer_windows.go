@@ -279,7 +279,10 @@ func (c *Capturer) ensureLocked(region video.Rect) error {
 		return fmt.Errorf("dxgi: CreateTexture2D(staging): 0x%08x", uint32(hr))
 	}
 	c.region = region
-	return nil
+	// The new textures start black and a duplication only delivers what changed
+	// since the last acquire: recreate them so every output sends a full frame
+	// again, even a monitor that has been static since the last region.
+	return c.refreshOutputsLocked()
 }
 
 // copyLocked copies the intersection inter of one output texture into dest.
