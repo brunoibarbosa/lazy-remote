@@ -1,0 +1,116 @@
+---
+id: RES-002
+title: Captura DXGI Desktop Duplication sem CGO
+status: In Progress
+created: 2026-12-14
+updated: 2026-12-15
+related: [ADR-0002, ADR-0005, ADR-0008, SPEC-003, FR-002, NFR-001]
+---
+
+# RES-002 — Captura DXGI Desktop Duplication sem CGO
+
+## Pergunta
+
+A Desktop Duplication do DXGI pode ser criada e usada por tabela de métodos (sem CGO) no
+Windows do mantenedor, entregando a região do desktop virtual ou de um monitor com custo menor
+que o GDI e informando os retângulos alterados? O que acontece quando a duplicação é perdida
+(troca de modo, UAC, tela bloqueada) e como recriá-la?
+
+## Contexto
+
+- O [ADR-0002](../../architecture/adr/ADR-0002-video-pipeline.md) decide DXGI Desktop Duplication
+  como captura principal e GDI como alternativa; nenhuma das duas foi confirmada.
+- O [ADR-0005](../../architecture/adr/ADR-0005-host-boundaries-and-packages.md) (regra 4) exige
+  chamadas COM por tabela de métodos, restritas a `adapters/dxgi`, sem CGO.
+- A [SPEC-003](../../specs/SPEC-003-screen-streaming.md) captura uma região do desktop virtual;
+  com o [ADR-0008](../../architecture/adr/ADR-0008-multi-monitor-capture.md) a duplicação é
+  criada por saída e composta pelo adaptador.
+- O [RES-001](RES-001-jpeg-gdi-1080p-performance.md) mediu o GDI em ~21–35 ms por quadro de
+  1080p no host do mantenedor. Encodar só as regiões alteradas só é possível se a captura
+  informar o que mudou.
+
+## Método
+
+1. Leitura da documentação oficial da Microsoft e dos ADRs/SPEC acima.
+2. **Executado em 2026-12-14 e 15, pelo gate:** ferramenta manual (`build tag manual`, não é
+   teste por [RULE-002](../../product/rules.md)) sobre o adaptador `internal/adapters/dxgi`, que
+   cria o dispositivo D3D11, duplica a saída 0 e mede:
+   - tempo de `AcquireNextFrame` por quadro entregue (com timeout de 16 ms e com timeout 0);
+   - quantidade e área dos retângulos sujos (`GetFrameDirtyRects`);
+   - timeouts e, se ocorrer, a perda da duplicação com o tempo de recriação.
+
+   Não foram executados: a cópia para staging texture com `Map`, nem a provocação de perda
+   (troca de resolução ou bloqueio de tela).
+3. Comparação com o GDI medido no `RES-001`, na mesma máquina.
+
+## Resultados
+
+Documentado até o experimento; a medição no host do mantenedor está abaixo.
+
+### Documentado (Microsoft)
+
+- `D3D11CreateDevice` cria o dispositivo e o contexto; a duplicação exige um dispositivo com
+  `D3D11_CREATE_DEVICE_BGRA_SUPPORT` (`D3D11CreateDevice`, documentação Microsoft).
+- `IDXGIOutput1::DuplicateOutput` é criado **por saída** e devolve `IDXGIOutputDuplication`
+  (documentação Microsoft; também citado no ADR-0008).
+- `AcquireNextFrame(timeout)` entrega o próximo quadro ou `DXGI_ERROR_WAIT_TIMEOUT`; a superfície
+  vem como `IDXGIResource`, e é preciso `ReleaseFrame` antes do próximo `AcquireNextFrame`.
+- `GetFrameDirtyRects` e `GetFrameMoveRects` descrevem o que mudou; o ponteiro é entregue à parte
+  por `GetFramePointerShape` (documentação Microsoft).
+- A textura da GPU só é lida pela CPU por uma staging texture (`CopyResource` + `Map`).
+- A duplicação é perdida com `DXGI_ERROR_ACCESS_LOST` em troca de modo, tela segura/UAC ou troca
+  de desktop, e precisa ser recriada (documentação Microsoft; ADR-0002 já prevê a recriação).
+
+### Confirmado no host do mantenedor (2026-12-14 e 15)
+
+Ambiente: Windows 10 Pro, Ryzen 5 3600 (6 núcleos), NVIDIA GeForce RTX 3060, monitor a ~75 Hz
+(NFR-001 mede a 60 Hz), Go 1.24.2, pela ferramenta manual `host-windows/cmd/bench-dxgi` sobre o
+adaptador `internal/adapters/dxgi` (COM por tabela de métodos, sem CGO). Duplicação da **saída 0**
+do adaptador (não necessariamente o monitor principal). O conteúdo da tela não foi controlado (o
+terminal do agente estava em atividade); a área suja é indicativa e inclui o primeiro quadro após
+a duplicação, que costuma vir inteiro sujo. Percentil por posto mais próximo.
+
+| Medida | Rodada A: `-seconds 10 -timeout 16` | Rodada B: `-seconds 5 -timeout 0` |
+|---|---|---|
+| Duplicação criada e usada sem CGO | sim | sim |
+| Quadros entregues | 777 | 378 |
+| fps efetivos | 77,7 | 75,6 |
+| `AcquireNextFrame` mediana | 12 848 µs | 0 µs |
+| `AcquireNextFrame` p95 | 14 034 µs | 512 µs |
+| Timeouts | 0 | 1 633 485 |
+| Retângulos sujos por quadro | 1,0 | 1,0 |
+| Área suja por quadro | 1 597 198 px | 1 494 055 px |
+| `DXGI_ERROR_ACCESS_LOST` | 0 | 0 |
+
+Na rodada A o tempo inclui a espera pelo próximo quadro (~13 ms a 75 Hz); na rodada B (timeout 0)
+ele mede o custo puro da aquisição.
+
+Comparação com o GDI: os 21–35 ms medidos no [RES-001](RES-001-jpeg-gdi-1080p-performance.md)
+incluem `BitBlt` **e a cópia dos pixels para a memória do sistema**; os ~0,5 ms do DXGI no p95 são
+só a aquisição, **sem ler os pixels na CPU** (a leitura por staging texture não foi medida). A
+aquisição isolada é muito mais barata; a economia do caminho completo ainda não foi medida.
+
+Ainda **não** confirmados: recriação após perda real (troca de modo, UAC, tela bloqueada), cópia
+para staging texture com `Map`, e composição de várias saídas em uma região única.
+
+## Conclusões
+
+1. **Confirmado:** a Desktop Duplication funciona no Windows 10 e na GPU do mantenedor sem CGO,
+   entrega retângulos sujos e a aquisição isolada custa ~0,5 ms p95 (timeout 0), contra os
+   21–35 ms do GDI que incluem a cópia para a CPU. Isso habilita o ADR-0002 (captura principal
+   DXGI) e a codificação só das regiões alteradas; falta medir a leitura de pixels na CPU.
+2. Pendente: recriação após perda real da duplicação (troca de modo, UAC, tela bloqueada), a
+   cópia para staging texture com `Map` e a composição de várias saídas. Até lá, o produto não
+   pode depender da recuperação automática.
+3. O status permanece `In Progress` enquanto os itens do ponto 2 não forem confirmados; a
+   implementação do adaptador de produção segue o roteiro da Onda 1 depois disso.
+
+## Evidências
+
+- Ferramenta: `host-windows/cmd/bench-dxgi` (build tag `manual`); execução de 10 s (timeout
+  16 ms) e de 5 s (timeout 0), em 2026-12-14, sem saída de pixels.
+- Desktop Duplication API: <https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/desktop-dup-api>
+- `IDXGIOutput1::DuplicateOutput`: <https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgioutput1-duplicateoutput>
+- `IDXGIOutputDuplication`: <https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nn-dxgi1_2-idxgioutputduplication>
+- `D3D11CreateDevice`: <https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-d3d11createdevice>
+- RES-001: captura GDI medida no host.
