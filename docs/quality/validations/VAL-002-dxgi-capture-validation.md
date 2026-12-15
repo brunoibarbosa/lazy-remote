@@ -47,11 +47,29 @@ Referência da mesma metodologia com captura GDI ([RES-001](../../knowledge/rese
 23,4 fps / 82 ms no composto e 26,1 fps / 103 ms no individual. A captura DXGI melhorou o composto
 e deixou o individual no limite, porque em 1920×1080 o gargalo passa a ser a codificação JPEG.
 
+### Rodadas com o codec JPEG SIMD (ADR-0009, 2026-12-15)
+
+Procedimento idêntico (animação, USB, modo instrumentado), agora com o `jpegn` no host. Antes
+destas rodadas o medidor passou a ser zerado a cada `StreamConfig` novo: com o host reiniciado, o
+deslocamento de relógio da sessão anterior gerava um p95 inválido.
+
+| Condição | fps | Latência p95 | Decodificação p95 | NFR-001 |
+|---|---|---|---|---|
+| Composto | 29,5 | 50 ms | 23 ms | atende |
+| Monitor individual 1920×1080 | 29,6 | 42 ms | 22 ms | atende |
+
+As duas condições ficam no teto de 30 fps. Evolução no mesmo aparelho e método:
+
+| Condição | GDI + JPEG padrão | DXGI + JPEG padrão | DXGI + JPEG SIMD |
+|---|---|---|---|
+| Composto | 23,4 fps / 82 ms | 29,5 fps / 55 ms | 29,5 fps / 50 ms |
+| Individual 1080p | 26,1 fps / 103 ms | 26,7 fps / 100 ms | 29,6 fps / 42 ms |
+
 ## Conclusão
 
-A captura DXGI atende a NFR-001 nas duas condições medidas no aparelho: o modo composto com
-folga e o monitor individual 1920×1080 no limite (p95 = 100 ms). O monitor individual continua
-limitado pelo encode JPEG, o que mantém a Onda 2 (codec de vídeo) como próximo passo.
+A captura DXGI e o codec JPEG SIMD atendem a NFR-001 com folga nas duas condições medidas no
+aparelho (30 fps é o teto configurado, e ambas ficam nele). Com o encode fora do caminho, a
+decodificação (~22 ms) e a rede passam a ser a maior parte da latência.
 
 Pendente: repetir com um desktop real e Wi-Fi (a condição de NFR-001), provocar a perda da
 duplicação (UAC, troca de modo, bloqueio de tela) e registrar a recriação, e confirmar o

@@ -666,6 +666,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         when (message) {
             is StreamConfig -> {
                 video.onStreamConfig(message.configId)
+                // Um novo fluxo pode vir de outro processo do host, com outra base
+                // de relógio: descarta o deslocamento e as amostras anteriores.
+                latencyMeter.reset()
                 _frames.value = null
                 _ui.update {
                     it.copy(
