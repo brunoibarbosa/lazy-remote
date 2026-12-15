@@ -90,6 +90,10 @@ qualidade entre os codificadores, só ilustram a ordem de grandeza da banda.
 - Módulo temporário de medição: `%LOCALAPPDATA%\Temp\jpegbench` (fora do repositório).
 - Medição H.264: `%LOCALAPPDATA%\Temp\ffmpeg\bench-h264.sh` e a build portátil em
   `%LOCALAPPDATA%\Temp\ffmpeg` (fora do repositório).
+- Integração H.264 no aparelho (2026-12-15): o host codificou e enviou os quadros, mas o
+  `MediaCodec` do cliente não consumiu nenhum buffer de entrada (0 de 46 tentativas) nesta
+  configuração. A decodificação H.264 no cliente fica pendente de depuração; o caminho JPEG
+  permanece o validado.
 - `jpegn` v0.7.2, MIT: <https://github.com/gen2brain/jpegn>.
 - `ffmpeg` ausente no host em 2026-12-15.
 - RES-001 (JPEG padrão) e RES-002 (captura DXGI).

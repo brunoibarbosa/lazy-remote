@@ -20,6 +20,7 @@ import (
 
 	"lazy-remote/host-windows/internal/adapters/display"
 	"lazy-remote/host-windows/internal/adapters/dxgi"
+	"lazy-remote/host-windows/internal/adapters/ffmpegenc"
 	"lazy-remote/host-windows/internal/adapters/gdi"
 	"lazy-remote/host-windows/internal/adapters/sendinput"
 	"lazy-remote/host-windows/internal/adapters/winconsole"
@@ -39,6 +40,7 @@ func main() {
 
 func run() int {
 	port := flag.Uint("port", uint(protocol.DefaultPort), "Porta TCP de escuta na rede local")
+	codec := flag.String("codec", "jpeg", "Codec de vídeo: jpeg ou h264 (h264 exige ffmpeg no PATH)")
 	flag.Parse()
 
 	if *port == 0 || *port > 65535 {
@@ -72,9 +74,45 @@ func run() int {
 	}
 	defer capturer.Close()
 	displays := display.New()
-	if _, err := displays.Layout(); err != nil {
+	layout, err := displays.Layout()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "Não foi possível ler o tamanho da tela: %v\n", err)
 		return 1
+	}
+
+	// The codec is chosen when the host starts: the server offers what the
+	// encoder produces, and the client must accept it (ADR-0002, ADR-0009).
+	codecs := []protocol.Codec{protocol.CodecJPEG}
+	var encoder video.Encoder
+	switch *codec {
+	case "jpeg":
+		encoder = video.NewJPEGEncoder()
+	case "h264":
+		path, found := ffmpegenc.Available()
+		if !found {
+			fmt.Fprintln(os.Stderr, "Codec H.264 pedido, mas o ffmpeg não foi encontrado no PATH.")
+			return 1
+		}
+		w, h, err := video.ComputeFrameSize(layout.Virtual.W, layout.Virtual.H)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Tamanho de quadro inválido: %v\n", err)
+			return 1
+		}
+		enc, err := ffmpegenc.New(path, w, h)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Não foi possível iniciar o codificador H.264: %v\n", err)
+			return 1
+		}
+		encoder = enc
+		codecs = []protocol.Codec{protocol.CodecH264}
+	default:
+		fmt.Fprintf(os.Stderr, "Codec desconhecido: %s (use jpeg ou h264).\n", *codec)
+		return 2
+	}
+	defer encoder.Close()
+	codecName := "JPEG"
+	if *codec == "h264" {
+		codecName = "H.264"
 	}
 
 	realClock := clock.NewRealClock()
@@ -97,16 +135,16 @@ func run() int {
 		Video: func() string {
 			layout, err := displays.Layout()
 			if err != nil {
-				return "JPEG"
+				return codecName
 			}
 			w, h, err := video.ComputeFrameSize(layout.Virtual.W, layout.Virtual.H)
 			if err != nil {
-				return "JPEG"
+				return codecName
 			}
 			if len(layout.Monitors) > 1 {
-				return fmt.Sprintf("JPEG %d×%d (%d telas)", w, h, len(layout.Monitors))
+				return fmt.Sprintf("%s %d×%d (%d telas)", codecName, w, h, len(layout.Monitors))
 			}
-			return fmt.Sprintf("JPEG %d×%d", w, h)
+			return fmt.Sprintf("%s %d×%d", codecName, w, h)
 		},
 	})
 	sessionManager, err := session.New(realClock, pairingManager, protocol.DefaultReconnectWindow, terminal)
@@ -124,7 +162,8 @@ func run() int {
 		Clock:     realClock,
 		Displays:  displays,
 		Capturer:  capturer,
-		Encoder:   video.NewJPEGEncoder(),
+		Codecs:    codecs,
+		Encoder:   encoder,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Não foi possível iniciar o servidor: %v\n", err)
