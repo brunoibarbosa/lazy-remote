@@ -191,7 +191,11 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 	cursorTimer := s.cfg.Clock.NewTimer(cursorInterval)
 	defer cursorTimer.Stop()
 
-	// Encoding runs in its own goroutine so capturing the next frame overlaps the
+	// jpegShortcut is true when the encoder can reuse the last payload, so an
+	// unchanged capture needs neither scaling nor pixel comparison.
+	jpegShortcut := s.cfg.Encoder.Codec() == protocol.CodecJPEG
+
+	// Encode runs in its own goroutine so capturing the next frame overlaps the
 	// (slower) encoding of the current one. The single-slot channel keeps at most one
 	// frame waiting: a new capture is dropped instead of queueing (SPEC-003, "Ritmo e
 	// descarte"). The item carries a snapshot of the stream config, because the
@@ -218,9 +222,13 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 		var last video.RawFrame
 		var lastData []byte
 		sameFrame := func(f video.RawFrame) bool {
-			return lastData != nil &&
-				f.Width == last.Width && f.Height == last.Height && f.Stride == last.Stride &&
-				bytes.Equal(f.Pixels, last.Pixels)
+			if lastData == nil || f.Width != last.Width || f.Height != last.Height || f.Stride != last.Stride {
+				return false
+			}
+			if !f.Changed {
+				return true // the capturer reported no change (DXGI dirty tracking)
+			}
+			return bytes.Equal(f.Pixels, last.Pixels)
 		}
 		for item := range encCh {
 			pending := encNeedKeyframe.Swap(false)
@@ -234,6 +242,9 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 				}); err == nil {
 					continue
 				}
+			}
+			if len(item.frame.Pixels) == 0 && !force {
+				continue // unchanged frame before any reference was encoded
 			}
 			data, keyframe, err := s.cfg.Encoder.Encode(item.frame, force)
 			if err != nil {
@@ -404,13 +415,25 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 				force = true
 				out.send(protocol.VideoState{State: protocol.VideoStateStreaming})
 			}
-			scaled, err := video.Scale(frame, g.frameW, g.frameH)
-			if err != nil {
-				needKeyframe = force
-				continue
+			item := encodeItem{force: force, configID: g.configID}
+			if frame.Changed || force || !jpegShortcut {
+				scaled, err := video.Scale(frame, g.frameW, g.frameH)
+				if err != nil {
+					needKeyframe = force
+					continue
+				}
+				item.frame = scaled
+			} else {
+				// Nothing changed on screen and the encoder can reuse the last JPEG:
+				// skip scaling and the pixel comparison. The frame keeps the current
+				// geometry and capture time so the client's latency stays honest.
+				item.frame = video.RawFrame{
+					Width: g.frameW, Height: g.frameH, Stride: g.frameW * 4,
+					CaptureUS: frame.CaptureUS,
+				}
 			}
 			select {
-			case encCh <- encodeItem{frame: scaled, force: force, configID: g.configID}:
+			case encCh <- item:
 				needKeyframe = false
 			default:
 				// The encoder is still busy with the previous frame: drop this one

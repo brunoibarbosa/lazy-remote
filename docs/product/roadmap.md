@@ -13,7 +13,7 @@ Ondas de melhoria pós-MVP, em ordem de prioridade (diagnóstico em [RES-001](..
 - **Onda 0 — sem tecnologia nova:** não recodificar quadro estático, sobrepor captura e codificação, medir JPEG em 1280×720 e implementar o modo instrumentado do cliente ([SPEC-003](../specs/SPEC-003-screen-streaming.md)).
 - **Onda 1 — captura na GPU:** DXGI Desktop Duplication, regiões sujas e cursor separado ([ADR-0002](../architecture/adr/ADR-0002-video-pipeline.md)); depende de `RES`/`VAL` pelo gate.
 - **Onda 2 — codec de vídeo:** `RES-003` decide entre H.264 com encoder de hardware via `ffmpeg` e JPEG com kernels SIMD (sem CGO), mantendo JPEG como fallback.
-- **Onda 3 — adaptatividade:** bitrate dinâmico, descarte por fila, tiles/regiões alteradas e escala automática quando a rede aperta.
+- **Onda 3 — adaptatividade:** bitrate dinâmico, descarte por fila, tiles/regiões alteradas, escala automática quando a rede aperta e alvo de fps adaptativo (45–60) conforme a decodificação medida no aparelho, testado ao final das ondas.
 - **Onda 4 — evolução:** troca automática de monitor ao cruzar a borda, `KEY_LOW_LATENCY` e áudio.
 
 - Pesquisas (`RES`) pendentes antes de depender de mecanismos apenas documentados: custo de TLS na latência, `MediaCodec`/`SurfaceView`, legibilidade de 12 pt e captura de texto do IME.

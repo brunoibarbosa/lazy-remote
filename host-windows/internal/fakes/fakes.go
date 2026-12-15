@@ -183,8 +183,11 @@ type FakeCapturer struct {
 	Frame       video.RawFrame
 	CursorState video.CursorState
 	CaptureErr  error
-	Closed      bool
-	regions     []video.Rect
+	// Stale marks the captured frame as unchanged since the last capture, as a
+	// DXGI duplication does when nothing on screen changed.
+	Stale   bool
+	Closed  bool
+	regions []video.Rect
 }
 
 // Capture records the requested region and returns the configured frame, or a black
@@ -197,12 +200,21 @@ func (c *FakeCapturer) Capture(region video.Rect) (video.RawFrame, error) {
 		return video.RawFrame{}, c.CaptureErr
 	}
 	if c.Frame.Width > 0 {
-		return c.Frame, nil
+		frame := c.Frame
+		frame.Changed = !c.Stale
+		return frame, nil
 	}
 	return video.RawFrame{
 		Width: region.W, Height: region.H, Stride: region.W * 4,
-		Pixels: make([]byte, region.W*region.H*4), Changed: true,
+		Pixels: make([]byte, region.W*region.H*4), Changed: !c.Stale,
 	}, nil
+}
+
+// SetStale marks the following captures as unchanged or changed again.
+func (c *FakeCapturer) SetStale(stale bool) {
+	c.mu.Lock()
+	c.Stale = stale
+	c.mu.Unlock()
 }
 
 // Regions returns every region passed to Capture, oldest first.

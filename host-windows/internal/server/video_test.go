@@ -184,6 +184,16 @@ func TestRunVideoReusesJPEGForUnchangedFrame(t *testing.T) {
 	capturer.SetFrame(changed)
 	nextFrame()
 
+	// A DXGI capture that reports no change takes the shortcut: no scaling and no
+	// encode, but a frame still goes out at the target rate.
+	capturer.SetStale(true)
+	for range 2 {
+		if frame := nextFrame(); len(frame.Data) != 2 {
+			t.Fatalf("unchanged frame payload = %d bytes, want 2", len(frame.Data))
+		}
+	}
+	capturer.SetStale(false)
+
 	close(done)
 	<-finished
 	if encoder.Calls != 2 {
