@@ -136,6 +136,7 @@ class VideoDecoder(
         // O decodificador espera os conjuntos de parâmetros em Annex B, com start code.
         format.setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.sps))
         format.setByteBuffer("csd-1", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.pps))
+        format.setInteger(MediaFormat.KEY_PRIORITY, 0) // tempo real
         val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         decoder.configure(format, surfaceView.holder.surface, null, 0)
         // O PTS enfileirado é o capture_us do host, então o callback de exibição
@@ -163,6 +164,9 @@ class VideoDecoder(
             // SPS/PPS já foram para csd-0/csd-1: reenviá-los em banda faz alguns
             // decodificadores (Qualcomm) recusarem o fluxo.
             val payload = if (csd != null) H264.withoutParameterSets(frame.data) else frame.data
+            // Um buffer só com parâmetros vira vazio depois da remoção: o MediaCodec
+            // não aceita um buffer de tamanho zero como se fosse um quadro.
+            if (payload.isEmpty()) return false
             val buffer = decoder.getInputBuffer(inputIndex)
             if (buffer == null) {
                 decoder.queueInputBuffer(inputIndex, 0, 0, frame.captureUs, 0)
