@@ -78,6 +78,7 @@ a do ADR-0002 (um monitor). Esta visão descreve a arquitetura em vigor para o M
 | [ADR-0006](adr/ADR-0006-android-client-architecture.md) | Módulos `:protocol`, `:client-core` (JVM) e `:app` (Android), `SurfaceView`, máquina de estados da sessão e reconexão limitada | Accepted |
 | [ADR-0007](adr/ADR-0007-client-session-states.md) | Revisão dos estados da sessão no cliente Android (`Idle` → `Pairing` → `Connecting` → `Active`/`Ended`, substituindo a decisão 4 de `ADR-0006`) | Accepted |
 | [ADR-0008](adr/ADR-0008-multi-monitor-capture.md) | Captura de todos os monitores como região do desktop virtual selecionável (composto ou monitor individual), cursor e entrada sobre o desktop virtual e pinça como zoom do vídeo nos dois modos | Accepted |
+| [ADR-0009](adr/ADR-0009-video-codec-selection.md) | H.264 via `ffmpeg` quando disponível e JPEG com SIMD (`jpegn`) como alternativa sempre disponível | Accepted |
 
 ## Pendências de confirmação
 

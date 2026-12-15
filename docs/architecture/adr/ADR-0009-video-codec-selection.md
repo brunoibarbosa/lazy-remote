@@ -1,7 +1,7 @@
 ---
 id: ADR-0009
 title: Codec de vídeo - H.264 opcional e JPEG com SIMD
-status: Proposed
+status: Accepted
 created: 2026-12-15
 updated: 2026-12-15
 related: [ADR-0002, SPEC-003, RES-003, FR-002, NFR-001]
