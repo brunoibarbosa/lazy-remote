@@ -68,6 +68,16 @@ sistema), descontando a linha de base de geração/cópia sem encode (914 ms):
 O NVENC foi medido com as configurações padrão de qualidade/bitrate; os tamanhos não comparam
 qualidade entre os codificadores, só ilustram a ordem de grandeza da banda.
 
+**Fim a fim no aparelho (2026-12-15, H.264 via `ffmpeg`):** Redmi Note 11, USB, decodificador de
+hardware `OMX.qcom.video.decoder.avc`: **29,0 fps**, latência **p95 71 ms**, decodificação
+p95 47 ms (NFR-001: ≥ 20 fps e ≤ 100 ms - atende).
+
+A primeira tentativa não exibia vídeo porque o `libx264` codificava **yuv444p** a partir da entrada
+BGRA: nenhum decodificador Android aceita 4:4:4, e o Qualcomm reportava erro de hardware
+(`0x80001009`). Com `-pix_fmt yuv420p -profile:v baseline -level 4.1` o fluxo decodifica no
+decodificador de hardware. O H.264 gasta mais na decodificação (p95 47 ms contra 22 ms do JPEG),
+mas entrega uma ordem de grandeza menos banda.
+
 ### Estimativas (não medidas)
 
 - Banda em JPEG a 30 fps: 199 KiB × 30 ≈ 5,8 MB/s ≈ 47 Mbit/s.

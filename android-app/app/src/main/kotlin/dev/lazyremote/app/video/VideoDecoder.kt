@@ -112,10 +112,18 @@ class VideoDecoder(
                     val frame = latest.getAndSet(null) ?: break
                     val rendered = try {
                         render(frame)
-                    } catch (e: Exception) {
+                    } catch (e: MediaCodec.CodecException) {
+                        Log.e("LazyRemoteVideo", "CodecException code=${e.errorCode} recoverable=${e.isRecoverable} transient=${e.isTransient} info=${e.diagnosticInfo}", e)
                         if (active) {
-                            // Codec broke (it may throw instead of returning -1): the
-                            // next keyframe restarts on the software decoder.
+                            softwareDecoder = true
+                            csd = null
+                            releaseCodec()
+                            onError()
+                        }
+                        false
+                    } catch (e: Exception) {
+                        Log.e("LazyRemoteVideo", "decode failed", e)
+                        if (active) {
                             softwareDecoder = true
                             csd = null
                             releaseCodec()
@@ -152,6 +160,8 @@ class VideoDecoder(
         // Um IDR de tela inteira é grande: pede buffers de entrada do tamanho do quadro.
         format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(frameW * frameH, 1 shl 20))
         val decoder = createAvcDecoder()
+        // configure() runs only after surfaceCreated; log it so a bad surface is visible.
+        Log.d("LazyRemoteVideo", "surface valid=${surfaceView.holder.surface.isValid}")
         decoder.configure(format, surfaceView.holder.surface, null, 0)
         // O PTS enfileirado é o capture_us do host, então o callback de exibição
         // devolve o mesmo identificador do quadro para a medição de latência.

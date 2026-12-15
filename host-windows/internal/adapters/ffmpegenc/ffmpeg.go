@@ -98,6 +98,10 @@ func (e *Encoder) start(width, height int) error {
 		"-s", fmt.Sprintf("%dx%d", width, height), "-r", "30",
 		"-i", "pipe:0",
 		"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
+		// Android decoders only take 8-bit 4:2:0; without this x264 picks
+		// yuv444p for the BGRA input and the codec refuses the stream (RES-003).
+		"-pix_fmt", "yuv420p", "-profile:v", "baseline", "-level", "4.1",
+		"-x264-params", "repeat-headers=1:annexb=1:aud=0",
 		"-g", "30", "-bf", "0", "-flush_packets", "1",
 		"-f", "h264", "pipe:1",
 	)
