@@ -233,6 +233,13 @@ func (c *FakeCapturer) SetCaptureErr(err error) {
 	c.mu.Unlock()
 }
 
+// SetFrame changes the synthetic captured frame while a pipeline is running.
+func (c *FakeCapturer) SetFrame(frame video.RawFrame) {
+	c.mu.Lock()
+	c.Frame = frame
+	c.mu.Unlock()
+}
+
 // Close marks the fake capturer closed.
 func (c *FakeCapturer) Close() error {
 	c.Closed = true

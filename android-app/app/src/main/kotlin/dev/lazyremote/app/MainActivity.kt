@@ -1,5 +1,6 @@
 package dev.lazyremote.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,6 +19,12 @@ class MainActivity : ComponentActivity() {
         vm.onAppForeground()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // `am start` em uma task existente entrega o extra por aqui, não por onCreate.
+        vm.setInstrumented(intent.getBooleanExtra(SessionViewModel.EXTRA_INSTRUMENTED, false))
+    }
+
     override fun onDestroy() {
         // Girar o aparelho recria a activity, mas a sessão continua no ViewModel.
         if (isFinishing) vm.onAppClosing()
@@ -32,6 +39,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Opção de desenvolvedor do modo instrumentado (SPEC-003), via adb:
+        // `am start ... --ez instrumented true`.
+        vm.setInstrumented(intent?.getBooleanExtra(SessionViewModel.EXTRA_INSTRUMENTED, false) == true)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {

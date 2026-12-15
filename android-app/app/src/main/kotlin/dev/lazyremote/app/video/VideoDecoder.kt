@@ -5,9 +5,12 @@ import android.graphics.Rect
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.SurfaceView
 import dev.lazyremote.client.FrameWindow
 import dev.lazyremote.protocol.Codec
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -32,12 +35,16 @@ class VideoDecoder(
     private val surfaceView: SurfaceView,
     private val onError: () -> Unit = {},
     private val onRendered: () -> Unit = {},
+    private val onTiming: (captureUs: Long, decodedUs: Long, displayedUs: Long) -> Unit = { _, _, _ -> },
 ) {
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "lazy-remote-video")
     }
     private val latest = AtomicReference<Frame?>(null)
     private val draining = AtomicBoolean(false)
+    // Instante em que o quadro de um PTS foi liberado ao renderizador (H.264), para o
+    // callback de exibição separar decodificação de exibição na medição (SPEC-003).
+    private val releasedAt = ConcurrentHashMap<Long, Long>()
 
     @Volatile
     private var released = false
@@ -78,9 +85,9 @@ class VideoDecoder(
     }
 
     /** Enfileira um quadro; só o mais recente sobrevive. */
-    fun decode(data: ByteArray, keyframe: Boolean) {
+    fun decode(data: ByteArray, keyframe: Boolean, captureUs: Long) {
         if (released || !active) return
-        latest.set(Frame(data, keyframe))
+        latest.set(Frame(data, keyframe, captureUs))
         scheduleDrain()
     }
 
@@ -112,7 +119,7 @@ class VideoDecoder(
         if (released || !active) return false
         return when (kind) {
             Codec.H264 -> decodeH264(frame)
-            Codec.JPEG -> drawJpeg(frame.data)
+            Codec.JPEG -> drawJpeg(frame)
             null -> false
         }
     }
@@ -124,6 +131,13 @@ class VideoDecoder(
         }
         val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         decoder.configure(format, surfaceView.holder.surface, null, 0)
+        // O PTS enfileirado é o capture_us do host, então o callback de exibição
+        // devolve o mesmo identificador do quadro para a medição de latência.
+        decoder.setOnFrameRenderedListener({ _, presentationTimeUs, nanoTime ->
+            val displayedUs = nanoTime / 1_000
+            val decodedUs = releasedAt.remove(presentationTimeUs) ?: displayedUs
+            onTiming(presentationTimeUs, decodedUs, displayedUs)
+        }, Handler(Looper.getMainLooper()))
         decoder.start()
         mediaCodec = decoder
     }
@@ -137,11 +151,11 @@ class VideoDecoder(
         if (inputIndex >= 0) {
             val buffer = decoder.getInputBuffer(inputIndex)
             if (buffer == null) {
-                decoder.queueInputBuffer(inputIndex, 0, 0, frame.captureUs(), 0)
+                decoder.queueInputBuffer(inputIndex, 0, 0, frame.captureUs, 0)
             } else {
                 buffer.clear()
                 buffer.put(frame.data)
-                decoder.queueInputBuffer(inputIndex, 0, frame.data.size, frame.captureUs(), 0)
+                decoder.queueInputBuffer(inputIndex, 0, frame.data.size, frame.captureUs, 0)
             }
         }
         var rendered = false
@@ -151,6 +165,8 @@ class VideoDecoder(
                 MediaCodec.INFO_TRY_AGAIN_LATER -> break
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
                 else -> if (outputIndex >= 0) {
+                    // Stored before releasing: the render callback may run immediately.
+                    releasedAt[info.presentationTimeUs] = System.nanoTime() / 1_000
                     decoder.releaseOutputBuffer(outputIndex, true)
                     rendered = true
                 }
@@ -159,9 +175,10 @@ class VideoDecoder(
         return rendered
     }
 
-    private fun drawJpeg(data: ByteArray): Boolean {
-        val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size)
+    private fun drawJpeg(frame: Frame): Boolean {
+        val bitmap = BitmapFactory.decodeByteArray(frame.data, 0, frame.data.size)
             ?: throw IllegalStateException("invalid JPEG frame")
+        val decodedUs = System.nanoTime() / 1_000
         try {
             val holder = surfaceView.holder
             // `lockCanvas` devolve null quando a superfície não está pronta: é erro, não
@@ -195,6 +212,7 @@ class VideoDecoder(
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }
+            onTiming(frame.captureUs, decodedUs, System.nanoTime() / 1_000)
             return true
         } finally {
             bitmap.recycle()
@@ -207,6 +225,7 @@ class VideoDecoder(
             runCatching { it.release() }
         }
         mediaCodec = null
+        releasedAt.clear()
     }
 
     /**
@@ -228,7 +247,5 @@ class VideoDecoder(
         executor.shutdown()
     }
 
-    private class Frame(val data: ByteArray, val keyframe: Boolean) {
-        fun captureUs(): Long = System.nanoTime() / 1_000
-    }
+    private class Frame(val data: ByteArray, val keyframe: Boolean, val captureUs: Long)
 }

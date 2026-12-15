@@ -109,6 +109,88 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	}
 }
 
+// SPEC-003 "Ritmo e descarte": on a still screen the host keeps sending a frame at
+// the target rate, but an unchanged JPEG frame is reused instead of encoded again.
+func TestRunVideoReusesJPEGForUnchangedFrame(t *testing.T) {
+	c := fakes.NewFakeClock(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
+	pm, err := pairing.New(c, &repeatingReader{b: 0x21})
+	if err != nil {
+		t.Fatalf("pairing.New: %v", err)
+	}
+	sm, err := session.New(c, pm, 30*time.Second, nopObserver{})
+	if err != nil {
+		t.Fatalf("session.New: %v", err)
+	}
+	static := video.RawFrame{
+		Width: 8, Height: 8, Stride: 8 * 4,
+		Pixels: make([]byte, 8*4*8), CaptureUS: 1, Changed: true,
+	}
+	capturer := &fakes.FakeCapturer{Frame: static, CursorState: video.CursorState{Visible: false}}
+	encoder := &fakes.FakeEncoder{CodecID: protocol.CodecJPEG, Payload: []byte{0xaa, 0xbb}}
+	srv, err := New(Config{
+		Listener: &fakesListener{}, Pairing: pm, Session: sm,
+		Injector: &fakes.FakeInjector{}, Clock: c, Capturer: capturer, Encoder: encoder,
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+	out := newOutbound(serverConn, serverConn, time.Second)
+	defer out.close(nil)
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		srv.runVideo(out, &videoController{}, &streamState{}, done)
+		close(finished)
+	}()
+
+	if _, ok := readMsg(t, clientConn).(protocol.MonitorList); !ok {
+		t.Fatal("expected MonitorList before StreamConfig")
+	}
+	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
+		t.Fatal("expected StreamConfig")
+	}
+	time.Sleep(20 * time.Millisecond)
+
+	// nextFrame advances one tick and reads up to the next VideoFrame.
+	nextFrame := func() protocol.VideoFrame {
+		// Let the encoder goroutine go back to waiting, so the next capture is not
+		// dropped by the single-slot channel for timing reasons only.
+		time.Sleep(10 * time.Millisecond)
+		_ = clientConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		c.Advance(time.Second / 30)
+		for {
+			switch msg := readMsg(t, clientConn).(type) {
+			case protocol.VideoFrame:
+				return msg
+			case protocol.CursorPosition:
+				continue
+			default:
+				t.Fatalf("unexpected message %T while waiting for a frame", msg)
+			}
+		}
+	}
+
+	for range 3 {
+		if frame := nextFrame(); len(frame.Data) != 2 {
+			t.Fatalf("frame payload = %d bytes, want 2", len(frame.Data))
+		}
+	}
+	changed := static
+	changed.Pixels = make([]byte, len(static.Pixels))
+	changed.Pixels[0] = 0xff
+	capturer.SetFrame(changed)
+	nextFrame()
+
+	close(done)
+	<-finished
+	if encoder.Calls != 2 {
+		t.Fatalf("encoder calls = %d, want 2 (first frame and the changed one)", encoder.Calls)
+	}
+}
+
 // SPEC-003: the cursor keeps flowing while the video is paused, only when it
 // changes, at the slow cursor cadence.
 func TestRunVideoSendsCursorChangesWhilePaused(t *testing.T) {

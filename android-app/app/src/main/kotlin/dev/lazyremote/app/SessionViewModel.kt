@@ -2,6 +2,7 @@ package dev.lazyremote.app
 
 import android.app.Application
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
@@ -17,6 +18,7 @@ import dev.lazyremote.client.KeyCodes
 import dev.lazyremote.client.KeyModifier
 import dev.lazyremote.client.KeyOutcome
 import dev.lazyremote.client.KeyboardController
+import dev.lazyremote.client.LatencyMeter
 import dev.lazyremote.client.ModifierBar
 import dev.lazyremote.client.ModifierMode
 import dev.lazyremote.client.ReconnectPolicy
@@ -72,6 +74,7 @@ import dev.lazyremote.protocol.VideoState
 import dev.lazyremote.protocol.WheelAxis
 import java.io.IOException
 import java.util.Base64
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -224,6 +227,15 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Decide quais quadros podem ir ao decodificador e quando o primeiro foi exibido. */
     private val video = VideoStreamReducer()
+
+    /**
+     * Modo instrumentado (SPEC-003, "Medição de NFR-001"): ligado por opção de
+     * desenvolvedor, registra fps e latência p95 no Logcat e nada fora dele.
+     */
+    private val latencyMeter = LatencyMeter()
+    @Volatile
+    private var instrumented = false
+    private var metricsJob: Job? = null
 
     /** Conexão autenticada; tentativas em andamento não passam por aqui. */
     private var connection: HostConnection? = null
@@ -585,6 +597,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         machine.on(SessionEvent.FingerprintMismatch)
         closeAll()
         video.reset()
+        latencyMeter.reset()
         _frames.value = null
         _ui.update {
             it.copy(
@@ -674,6 +687,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 // Só entrega ao decodificador o primeiro quadro-chave de cada configuração;
                 // `hasFrame` muda quando o decodificador confirma que desenhou o quadro.
                 if (video.onFrame(message.configId, message.keyframe) == VideoFrameDecision.DELIVER) {
+                    if (instrumented) latencyMeter.onFrameReceived(message.captureUs, nowUs())
                     _frames.value = message
                 }
             }
@@ -706,7 +720,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             }
             is InputAck -> inputQueue.onAck(message.lastSeq)
             is InputRejected -> Unit // diagnóstico sem registrar conteúdo (SPEC-005)
-            is Pong -> Unit
+            is Pong -> if (instrumented) latencyMeter.onPong(message.echoUs, message.responderUs, nowUs())
             is Close -> finishEnded(endReasonOf(message.reason))
             else -> Unit
         }
@@ -750,6 +764,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         modifiers.clear()
         imeCapture.reset()
         video.reset()
+        latencyMeter.reset()
         _frames.value = null
         _ui.update {
             it.copy(
@@ -1103,6 +1118,45 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Liga o modo instrumentado (SPEC-003). A opção de desenvolvedor é o extra de
+     * intent [EXTRA_INSTRUMENTED], sem controle visível; as métricas vão ao Logcat.
+     */
+    fun setInstrumented(enabled: Boolean) {
+        instrumented = enabled
+        if (!enabled) {
+            metricsJob?.cancel()
+            metricsJob = null
+            return
+        }
+        if (metricsJob?.isActive == true) return
+        metricsJob = viewModelScope.launch {
+            while (true) {
+                delay(1_000)
+                val metrics = latencyMeter.snapshot(nowUs())
+                Log.i(
+                    TAG_METRICS,
+                    String.format(
+                        Locale.US,
+                        "fps=%.1f p95=%dms dec=%dms frames=%d offset=%s",
+                        metrics.fps,
+                        metrics.p95LatencyUs / 1_000,
+                        metrics.p95DecodeUs / 1_000,
+                        metrics.frames,
+                        metrics.clockOffsetUs,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Instantes de decodificação e exibição de um quadro, vindos da thread de vídeo. */
+    fun onFrameTiming(captureUs: Long, decodedUs: Long, displayedUs: Long) {
+        if (instrumented) latencyMeter.onFrameDisplayed(captureUs, decodedUs, displayedUs)
+    }
+
+    private fun nowUs(): Long = System.nanoTime() / 1_000
+
     fun onVideoDecodeError() {
         // Chamado pela thread de vídeo.
         viewModelScope.launch {
@@ -1231,6 +1285,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         modifiers.clear()
         imeCapture.reset()
         video.reset()
+        latencyMeter.reset()
         _frames.value = null
         closeAll()
     }
@@ -1242,6 +1297,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         modifiers.clear()
         imeCapture.reset()
         video.reset()
+        latencyMeter.reset()
         _frames.value = null
         val address = if (reconnectAgain) _ui.value.address else ""
         _ui.value = UiState(address = address, knownHosts = loadKnownHosts())
@@ -1316,6 +1372,12 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         // A despedida já enfileirada ainda é executada.
         sendExecutor.shutdown()
         super.onCleared()
+    }
+
+    companion object {
+        /** Extra de intent que liga o modo instrumentado; não há controle visível. */
+        const val EXTRA_INSTRUMENTED = "instrumented"
+        private const val TAG_METRICS = "LazyRemoteMetrics"
     }
 
     // ---------------------------------------------------------------- auxiliares

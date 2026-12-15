@@ -753,6 +753,9 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect, came
             surfaceView,
             onError = { vm.onVideoDecodeError() },
             onRendered = { vm.onFrameRendered() },
+            onTiming = { captureUs, decodedUs, displayedUs ->
+                vm.onFrameTiming(captureUs, decodedUs, displayedUs)
+            },
         )
     }
 
@@ -786,7 +789,7 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect, came
     // quadro aceito, então este coletor o recebe ao começar em vez de perder o primeiro.
     LaunchedEffect(decoder, surfaceReady) {
         if (!surfaceReady) return@LaunchedEffect
-        vm.frames.collect { frame -> frame?.let { decoder.decode(it.data, it.keyframe) } }
+        vm.frames.collect { frame -> frame?.let { decoder.decode(it.data, it.keyframe, it.captureUs) } }
     }
 
     val density = LocalDensity.current

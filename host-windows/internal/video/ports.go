@@ -43,7 +43,9 @@ type CursorState struct {
 // (docs/architecture/adr/ADR-0008-multi-monitor-capture.md).
 type Capturer interface {
 	// Capture returns the pixels of region, in physical pixels of the virtual desktop.
-	// The frame has exactly region.W x region.H pixels.
+	// The frame has exactly region.W x region.H pixels. The returned frame is owned by
+	// the caller and stays valid after the call: implementations must not reuse its
+	// buffer for a later capture.
 	Capture(region Rect) (RawFrame, error)
 	// Cursor returns the cursor position in pixels of the virtual desktop.
 	Cursor() (CursorState, error)
@@ -53,6 +55,8 @@ type Capturer interface {
 // Encoder abstracts video frame encoding (JPEG in pure Go or optional H.264).
 type Encoder interface {
 	Codec() protocol.Codec
+	// Encode returns independent encoded data owned by the caller: it stays valid
+	// after the call and is never overwritten by a later Encode.
 	Encode(frame RawFrame, forceKeyframe bool) (data []byte, keyframe bool, err error)
 	Close() error
 }
