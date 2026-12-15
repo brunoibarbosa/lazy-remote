@@ -7,9 +7,13 @@ import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.SurfaceView
 import dev.lazyremote.client.FrameWindow
+import dev.lazyremote.client.H264
+import dev.lazyremote.client.H264ParameterSets
 import dev.lazyremote.protocol.Codec
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -60,6 +64,8 @@ class VideoDecoder(
     private var frameW = 0
     private var frameH = 0
     private var mediaCodec: MediaCodec? = null
+    // SPS/PPS do fluxo H.264: o MediaCodec exige-os no formato (csd-0/csd-1).
+    private var csd: H264ParameterSets? = null
 
     /** Atualiza o recorte visível do quadro; chamado na thread da interface. */
     fun setFrameWindow(window: FrameWindow) {
@@ -76,9 +82,9 @@ class VideoDecoder(
             frameW = frameWidth
             frameH = frameHeight
             releaseCodec()
-            if (codec == Codec.H264) {
-                runCatching { startH264() }.onFailure { onError() }
-            }
+            csd = null
+            // H.264 só inicia no primeiro quadro-chave: o MediaCodec exige SPS/PPS
+            // na configuração, e eles vêm dentro do próprio fluxo (decodeH264).
             // Desenha um quadro que tenha chegado antes do codec ficar pronto.
             scheduleDrain()
         }
@@ -125,10 +131,11 @@ class VideoDecoder(
     }
 
     private fun startH264() {
+        val params = csd ?: return
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, frameW, frameH)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-        }
+        // O decodificador espera os conjuntos de parâmetros em Annex B, com start code.
+        format.setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.sps))
+        format.setByteBuffer("csd-1", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.pps))
         val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         decoder.configure(format, surfaceView.holder.surface, null, 0)
         // O PTS enfileirado é o capture_us do host, então o callback de exibição
@@ -139,23 +146,30 @@ class VideoDecoder(
             onTiming(presentationTimeUs, decodedUs, displayedUs)
         }, Handler(Looper.getMainLooper()))
         decoder.start()
+        Log.i("LazyRemoteVideo", "H.264 ${decoder.name} ${frameW}x${frameH} sps=${params.sps.size} pps=${params.pps.size}")
         mediaCodec = decoder
     }
 
     private fun decodeH264(frame: Frame): Boolean {
-        val decoder = mediaCodec ?: run {
+        var decoder = mediaCodec
+        if (decoder == null) {
+            // Primeiro quadro-chave: guarda SPS/PPS e inicia o codec com eles.
+            csd = H264.parameterSets(frame.data) ?: csd
             runCatching { startH264() }.onFailure { onError() }
-            return false
+            decoder = mediaCodec ?: return false
         }
         val inputIndex = decoder.dequeueInputBuffer(10_000)
         if (inputIndex >= 0) {
+            // SPS/PPS já foram para csd-0/csd-1: reenviá-los em banda faz alguns
+            // decodificadores (Qualcomm) recusarem o fluxo.
+            val payload = if (csd != null) H264.withoutParameterSets(frame.data) else frame.data
             val buffer = decoder.getInputBuffer(inputIndex)
             if (buffer == null) {
                 decoder.queueInputBuffer(inputIndex, 0, 0, frame.captureUs, 0)
             } else {
                 buffer.clear()
-                buffer.put(frame.data)
-                decoder.queueInputBuffer(inputIndex, 0, frame.data.size, frame.captureUs, 0)
+                buffer.put(payload)
+                decoder.queueInputBuffer(inputIndex, 0, payload.size, frame.captureUs, 0)
             }
         }
         var rendered = false
