@@ -1169,7 +1169,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun recoverVideo() {
-        if (recoveryJob?.isActive == true || _ui.value.recovering) return
+        // Em "Recuperando", um novo erro ainda pede outro quadro-chave: o anterior
+        // pode ter sido descartado pelo decodificador.
+        if (recoveryJob?.isActive == true) return
         val seen = keyframeCount
         sendQuietly(KeyframeRequest)
         recoveryJob = viewModelScope.launch {

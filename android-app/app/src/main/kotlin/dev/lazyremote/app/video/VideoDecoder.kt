@@ -3,6 +3,7 @@ package dev.lazyremote.app.video
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.media.MediaCodec
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
@@ -66,6 +67,10 @@ class VideoDecoder(
     private var mediaCodec: MediaCodec? = null
     // SPS/PPS do fluxo H.264: o MediaCodec exige-os no formato (csd-0/csd-1).
     private var csd: H264ParameterSets? = null
+    // Alguns decodificadores de hardware recusam fluxos válidos; depois de uma
+    // falha o de software é tentado no próximo quadro-chave.
+    private var softwareDecoder = false
+    private var emptyInputTries = 0
 
     /** Atualiza o recorte visível do quadro; chamado na thread da interface. */
     fun setFrameWindow(window: FrameWindow) {
@@ -137,7 +142,7 @@ class VideoDecoder(
         format.setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.sps))
         format.setByteBuffer("csd-1", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.pps))
         format.setInteger(MediaFormat.KEY_PRIORITY, 0) // tempo real
-        val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        val decoder = createAvcDecoder()
         decoder.configure(format, surfaceView.holder.surface, null, 0)
         // O PTS enfileirado é o capture_us do host, então o callback de exibição
         // devolve o mesmo identificador do quadro para a medição de latência.
@@ -160,6 +165,20 @@ class VideoDecoder(
             decoder = mediaCodec ?: return false
         }
         val inputIndex = decoder.dequeueInputBuffer(10_000)
+        if (inputIndex < 0) {
+            emptyInputTries++
+            if (emptyInputTries >= 100) {
+                // O decodificador não devolve buffers: troca para o de software no
+                // próximo quadro-chave em vez de ficar preso em um codec quebrado.
+                emptyInputTries = 0
+                softwareDecoder = true
+                releaseCodec()
+                csd = null
+                onError()
+            }
+            return false
+        }
+        emptyInputTries = 0
         if (inputIndex >= 0) {
             // SPS/PPS já foram para csd-0/csd-1: reenviá-los em banda faz alguns
             // decodificadores (Qualcomm) recusarem o fluxo.
@@ -191,6 +210,19 @@ class VideoDecoder(
             }
         }
         return rendered
+    }
+
+    /** Decodificador AVC: de hardware por padrão, de software após uma falha dele. */
+    private fun createAvcDecoder(): MediaCodec {
+        if (softwareDecoder) {
+            val info = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { candidate ->
+                !candidate.isEncoder &&
+                    candidate.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true) } &&
+                    (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || candidate.isSoftwareOnly)
+            }
+            if (info != null) return MediaCodec.createByCodecName(info.name)
+        }
+        return MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     }
 
     private fun drawJpeg(frame: Frame): Boolean {
