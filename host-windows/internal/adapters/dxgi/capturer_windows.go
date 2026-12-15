@@ -28,7 +28,15 @@ const (
 	d3d11CPUAccessRead = 0x20000
 	d3d11MapRead       = 1
 	subresourceWhole   = 0
+
+	// refreshInterval bounds how often a lost or failed duplication is recreated
+	// (SPEC-003, "Captura": at most one attempt per second, never one per frame).
+	refreshInterval = time.Second
 )
+
+// errNoOutput means the capturer has no duplication to read from. It is returned
+// instead of a black frame so the video pipeline reports the failure (SPEC-003).
+var errNoOutput = errors.New("dxgi: no output available")
 
 // dxgiOutputDesc mirrors DXGI_OUTPUT_DESC.
 type dxgiOutputDesc struct {
@@ -73,7 +81,17 @@ type Capturer struct {
 	staging unsafe.Pointer
 	region  video.Rect
 	origin  time.Time
-	closed  bool
+	// lastRefresh is when the duplications were last recreated, successful or not;
+	// it paces the retry so a failing recreation is not attempted per frame.
+	// refreshErr is why the last attempt failed, so the retry keeps the reason in
+	// the log instead of replacing it with a generic "no output". outputErr is why
+	// the last attempt could not duplicate every enumerated output (a monitor off,
+	// a duplication busy): the composed mode still uses the others, but a region
+	// covered only by a failed output reports it.
+	lastRefresh time.Time
+	refreshErr  error
+	outputErr   error
+	closed      bool
 }
 
 // New creates the D3D11 device and duplicates every output of its adapter.
@@ -105,6 +123,12 @@ func (c *Capturer) Capture(region video.Rect) (video.RawFrame, error) {
 	if err := c.ensureLocked(region); err != nil {
 		return video.RawFrame{}, err
 	}
+	// A failed recreation leaves region without a duplication. Without this check
+	// the copy below would return the initial black texture as a valid frame,
+	// which the pipeline cannot tell apart from a screen that is really black.
+	if err := c.ensureCoveredLocked(region); err != nil {
+		return video.RawFrame{}, err
+	}
 
 	changed := false
 	lost := false
@@ -125,8 +149,6 @@ func (c *Capturer) Capture(region video.Rect) (video.RawFrame, error) {
 			comCall(o.dupl, 14) // ReleaseFrame (14)
 			changed = true
 		case hresultAccessLost:
-			// A mode change, secure desktop or desktop switch: recreate every
-			// duplication and keep the last composed image until new frames arrive.
 			lost = true
 		}
 		if lost {
@@ -134,8 +156,17 @@ func (c *Capturer) Capture(region video.Rect) (video.RawFrame, error) {
 		}
 	}
 	if lost {
-		if err := c.refreshOutputsLocked(); err != nil {
-			return video.RawFrame{}, err
+		// A mode change, secure desktop or desktop switch. Recreate at most once
+		// per refreshInterval and keep the last composed image meanwhile: retrying
+		// per frame would spin on a desktop that stays unavailable.
+		err := c.refreshIfDueLocked()
+		if !c.coveredLocked(region) {
+			// The recreation did not bring back a duplication for this region, not
+			// even a partial one: same failure as ensureCoveredLocked, no frame.
+			if err != nil {
+				return video.RawFrame{}, err
+			}
+			return video.RawFrame{}, c.coverageErrLocked(region)
 		}
 	}
 	return c.readLocked(region, changed)
@@ -188,11 +219,15 @@ func (c *Capturer) Close() error {
 }
 
 // refreshOutputsLocked recreates one duplication per output of the adapter.
-func (c *Capturer) refreshOutputsLocked() error {
+func (c *Capturer) refreshOutputsLocked() (err error) {
+	// Remember the outcome for the paced retry in refreshIfDueLocked.
+	defer func() { c.refreshErr = err }()
 	for _, o := range c.outputs {
 		comRelease(o.dupl)
 	}
 	c.outputs = nil
+	c.lastRefresh = time.Now()
+	c.outputErr = nil
 
 	var adapter unsafe.Pointer
 	if hr := comCall(c.dxgiDevice, 7, uintptr(unsafe.Pointer(&adapter))); failed(hr) || adapter == nil {
@@ -215,6 +250,14 @@ func (c *Capturer) refreshOutputsLocked() error {
 		if hr := comCall(out, 7, uintptr(unsafe.Pointer(&desc))); failed(hr) { // IDXGIOutput::GetDesc (7)
 			comRelease(out)
 			last = fmt.Errorf("dxgi: output %d desc: 0x%08x", i, uint32(hr))
+			continue
+		}
+		if desc.attachedToDesktop == 0 {
+			// Monitor off or disconnected: there is no content to capture. It stays
+			// out of the duplications, and picking it as the source is a capture
+			// failure (SPEC-003, "Erros"), not a black screen.
+			comRelease(out)
+			last = fmt.Errorf("dxgi: output %d not attached to the desktop", i)
 			continue
 		}
 		var out1 unsafe.Pointer
@@ -241,9 +284,58 @@ func (c *Capturer) refreshOutputsLocked() error {
 		if last != nil {
 			return last
 		}
-		return errors.New("dxgi: no output available")
+		return errNoOutput
 	}
+	// A partial failure keeps the composed mode working with the rest, but the
+	// reason stays available for a region no duplication covers.
+	c.outputErr = last
 	return nil
+}
+
+// ensureCoveredLocked makes sure some duplication can supply region, rebuilding
+// the duplications when none can, at most once per refreshInterval. A region no
+// duplication covers would otherwise come back as the initial black texture.
+func (c *Capturer) ensureCoveredLocked(region video.Rect) error {
+	if c.coveredLocked(region) {
+		return nil
+	}
+	if err := c.refreshIfDueLocked(); err != nil {
+		return err
+	}
+	if c.coveredLocked(region) {
+		return nil
+	}
+	return c.coverageErrLocked(region)
+}
+
+// coverageErrLocked explains why region cannot be composed: the failure of the
+// output that should supply it, or the lack of any duplication overlapping it.
+func (c *Capturer) coverageErrLocked(region video.Rect) error {
+	if c.outputErr != nil {
+		return c.outputErr
+	}
+	return fmt.Errorf("dxgi: no duplication covers %d,%d %dx%d", region.X, region.Y, region.W, region.H)
+}
+
+// coveredLocked reports whether a duplication can supply part of region.
+func (c *Capturer) coveredLocked(region video.Rect) bool {
+	for _, o := range c.outputs {
+		if !intersect(o.bounds, region).Empty() {
+			return true
+		}
+	}
+	return false
+}
+
+// refreshIfDueLocked rebuilds the duplications unless they were rebuilt less than
+// refreshInterval ago, and otherwise reports the reason of the last failure: a
+// desktop that stays unavailable must not be retried on every captured frame
+// (SPEC-003, "Captura").
+func (c *Capturer) refreshIfDueLocked() error {
+	if time.Since(c.lastRefresh) < refreshInterval {
+		return c.refreshErr
+	}
+	return c.refreshOutputsLocked()
 }
 
 // ensureLocked (re)creates the destination and staging textures for region.

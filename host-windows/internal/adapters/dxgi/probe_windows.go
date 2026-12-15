@@ -184,6 +184,14 @@ func Probe(duration time.Duration, timeoutMS uintptr, readPixels bool) (ProbeRes
 // comCall invokes vtable method index of a COM object. obj is the COM pointer
 // (an unsafe.Pointer so the GC never mistakes it for a Go pointer); the caller
 // passes the remaining uintptr arguments.
+//
+// //go:uintptrescapes moves to the heap every Go value whose address the caller
+// converted to uintptr (out-parameters and input buffers). Without it such a value
+// can stay on the goroutine stack, and a stack growth between the conversion and the
+// COM call moves the stack: Windows then writes the out-parameter into the old
+// frame and the call returns S_OK with a null result.
+//
+//go:uintptrescapes
 func comCall(obj unsafe.Pointer, index int, args ...uintptr) uintptr {
 	// A COM object begins with a pointer to its vtable of function pointers.
 	vtable := (*[64]uintptr)(*(*unsafe.Pointer)(obj))
