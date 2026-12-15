@@ -50,8 +50,9 @@ func Available() (string, bool) {
 func (*Encoder) Codec() protocol.Codec { return protocol.CodecH264 }
 
 // Encode writes one frame and returns the next encoded packet. A frame size
-// change restarts ffmpeg; a forced keyframe restarts it too, because an external
-// process cannot be asked for an IDR otherwise.
+// change restarts ffmpeg. A requested keyframe does not: the -g 30 GOP already
+// emits an IDR every second, and restarting the process on every request would
+// churn when a client retries after a decode error.
 func (e *Encoder) Encode(frame video.RawFrame, forceKeyframe bool) ([]byte, bool, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -61,7 +62,7 @@ func (e *Encoder) Encode(frame video.RawFrame, forceKeyframe bool) ([]byte, bool
 	if len(frame.Pixels) != frame.Width*frame.Height*4 {
 		return nil, false, video.ErrInvalidFrame
 	}
-	if frame.Width != e.width || frame.Height != e.height || forceKeyframe {
+	if frame.Width != e.width || frame.Height != e.height {
 		if err := e.restart(frame.Width, frame.Height); err != nil {
 			return nil, false, err
 		}
