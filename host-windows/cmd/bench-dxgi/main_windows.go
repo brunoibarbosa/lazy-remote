@@ -18,13 +18,20 @@ import (
 	"time"
 
 	"lazy-remote/host-windows/internal/adapters/dxgi"
+	"lazy-remote/host-windows/internal/video"
 )
 
 func main() {
 	seconds := flag.Int("seconds", 10, "measured duration")
 	timeout := flag.Int("timeout", 16, "AcquireNextFrame timeout in ms (0 = measure the pure cost)")
 	read := flag.Bool("read", false, "also copy the desktop image to CPU memory (MapDesktopSurface)")
+	capturer := flag.Bool("capturer", false, "measure the production Capturer (composed region + readback)")
 	flag.Parse()
+
+	if *capturer {
+		runCapturer(*seconds)
+		return
+	}
 
 	result, err := dxgi.Probe(time.Duration(*seconds)*time.Second, uintptr(*timeout), *read)
 	if err != nil {
@@ -59,6 +66,53 @@ func main() {
 			percentile(reads, 0.5).Microseconds(), percentile(reads, 0.95).Microseconds(),
 			len(reads), result.MapUnsupported)
 	}
+}
+
+// runCapturer exercises the production Capturer: region composition, readback
+// and cursor, one frame per loop, for the given duration.
+func runCapturer(seconds int) {
+	c, err := dxgi.New()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bench-dxgi: %v\n", err)
+		os.Exit(1)
+	}
+	defer c.Close()
+	bounds := c.OutputBounds()
+	if len(bounds) == 0 {
+		fmt.Fprintln(os.Stderr, "bench-dxgi: no output bounds")
+		os.Exit(1)
+	}
+	region := bounds[0]
+	for _, b := range bounds[1:] {
+		left, top := min(region.X, b.X), min(region.Y, b.Y)
+		right, bottom := max(region.X+region.W, b.X+b.W), max(region.Y+region.H, b.Y+b.H)
+		region = video.Rect{X: left, Y: top, W: right - left, H: bottom - top}
+	}
+	var times []time.Duration
+	var pixels int
+	changed := 0
+	deadline := time.Now().Add(time.Duration(seconds) * time.Second)
+	for time.Now().Before(deadline) {
+		t0 := time.Now()
+		frame, err := c.Capture(region)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "bench-dxgi: %v\n", err)
+			os.Exit(1)
+		}
+		times = append(times, time.Since(t0))
+		pixels = len(frame.Pixels)
+		if frame.Changed {
+			changed++
+		}
+	}
+	if _, err := c.Cursor(); err != nil {
+		fmt.Fprintf(os.Stderr, "bench-dxgi: cursor: %v\n", err)
+	}
+	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
+	fmt.Printf("capturer: region %dx%d at (%d,%d), %d outputs, %d frames (%d changed), %d bytes/frame\n",
+		region.W, region.H, region.X, region.Y, len(bounds), len(times), changed, pixels)
+	fmt.Printf("capture median %6d us  p95 %6d us\n",
+		percentile(times, 0.5).Microseconds(), percentile(times, 0.95).Microseconds())
 }
 
 // percentile uses the nearest-rank convention: the value at index ceil(n*p)-1.

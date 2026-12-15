@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"lazy-remote/host-windows/internal/adapters/display"
+	"lazy-remote/host-windows/internal/adapters/dxgi"
 	"lazy-remote/host-windows/internal/adapters/gdi"
 	"lazy-remote/host-windows/internal/adapters/sendinput"
 	"lazy-remote/host-windows/internal/adapters/winconsole"
@@ -60,7 +61,15 @@ func run() int {
 		return 1
 	}
 
-	capturer := gdi.New()
+	// DXGI Desktop Duplication is the primary capture (ADR-0002); GDI is the
+	// alternative when the duplication cannot be created.
+	var capturer video.Capturer
+	if d, err := dxgi.New(); err == nil {
+		capturer = d
+	} else {
+		fmt.Fprintf(os.Stderr, "Captura DXGI indisponível (%v); usando GDI.\n", err)
+		capturer = gdi.New()
+	}
 	defer capturer.Close()
 	displays := display.New()
 	if _, err := displays.Layout(); err != nil {

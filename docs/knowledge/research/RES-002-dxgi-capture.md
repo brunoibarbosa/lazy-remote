@@ -91,14 +91,24 @@ neste sistema (documentado como dependente do sistema), então a leitura foi fei
 texture (`CopyResource` + `Map`/`Unmap` + cópia para memória Go): mediana **2 627 µs**, p95
 **4 524 µs** para o quadro 1920×1080 inteiro.
 
+**Capturador de produção** (`dxgi.New` + `Capture`, 5 s, pela flag `-capturer`): região do desktop
+virtual 3840×1080 com origem em (−1920, 0), **2 saídas duplicadas e compostas** na região, 937
+quadros (394 com mudança), 16 588 800 bytes por quadro (3840×1080×4). Captura + composição +
+leitura na CPU: mediana **5 071 µs**, p95 **6 225 µs**; o cursor foi lido sem erro. Isso confirma
+também a composição de várias saídas em uma região única.
+
 Comparação com o GDI: os 21–35 ms medidos no [RES-001](RES-001-jpeg-gdi-1080p-performance.md)
 incluem `BitBlt` **e a cópia dos pixels para a memória do sistema**. O DXGI no host mediu ~0,5 ms
 de aquisição (p95) mais ~4,5 ms de leitura na CPU (p95), cerca de 5 ms no total, bem abaixo do
 GDI. O ganho no caminho completo do produto ainda depende de reaproveitar os retângulos sujos na
 codificação.
 
-Ainda **não** confirmados: recriação após perda real (troca de modo, UAC, tela bloqueada) e
-composição de várias saídas em uma região única.
+**Captura de produção** (`Capturer` DXGI: uma duplicação por saída, composição na região pedida e
+leitura pela CPU; `-capturer`, 5 s): região 3840×1080 em (−1920, 0), 2 saídas, quadro de 16,6 MB
+lido por chamada, mediana **5 071 µs**, p95 **6 225 µs** (o GDI na mesma região ficava em ~30 ms).
+
+Ainda **não** confirmado: recriação após perda real (troca de modo, UAC, tela bloqueada) e a
+validação da captura DXGI no aparelho.
 
 ## Conclusões
 
@@ -106,9 +116,8 @@ composição de várias saídas em uma região única.
    entrega retângulos sujos e a captura completa (aquisição + leitura na CPU) custa ~5 ms p95,
    contra os 21–35 ms do GDI. Isso habilita o ADR-0002 (captura principal DXGI) e a codificação
    só das regiões alteradas.
-2. Pendente: recriação após perda real da duplicação (troca de modo, UAC, tela bloqueada), a
-   cópia para staging texture com `Map` e a composição de várias saídas. Até lá, o produto não
-   pode depender da recuperação automática.
+2. Pendente: recriação após perda real da duplicação (troca de modo, UAC, tela bloqueada). Até
+   lá, o produto não pode depender da recuperação automática.
 3. O status permanece `In Progress` enquanto os itens do ponto 2 não forem confirmados; a
    implementação do adaptador de produção segue o roteiro da Onda 1 depois disso.
 
