@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"testing"
 	"time"
@@ -272,6 +273,81 @@ func TestRunVideoSendsCursorChangesWhilePaused(t *testing.T) {
 	got, ok := readMsg(t, clientConn).(protocol.CursorPosition)
 	if !ok || got.X != 30 || got.Y != 40 || !got.Visible {
 		t.Fatalf("cursor after move = %#v", got)
+	}
+}
+
+// SPEC-003 "Tela protegida" / AC-11: a capturer reporting a protected screen
+// (secure desktop) makes the host announce VideoState(3) once, keep the session
+// alive without frames, and announce VideoState(1) with a keyframe when the
+// capture recovers.
+func TestRunVideoAnnouncesProtectedScreen(t *testing.T) {
+	c := fakes.NewFakeClock(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
+	pm, err := pairing.New(c, &repeatingReader{b: 0x21})
+	if err != nil {
+		t.Fatalf("pairing.New: %v", err)
+	}
+	sm, err := session.New(c, pm, 30*time.Second, nopObserver{})
+	if err != nil {
+		t.Fatalf("session.New: %v", err)
+	}
+	capturer := &fakes.FakeCapturer{
+		CaptureErr: fmt.Errorf("%w: input desktop %q", video.ErrProtectedScreen, "Winlogon"),
+	}
+	srv, err := New(Config{
+		Listener: &fakesListener{}, Pairing: pm, Session: sm,
+		Injector: &fakes.FakeInjector{}, Clock: c, Capturer: capturer,
+		Encoder: &fakes.FakeEncoder{CodecID: protocol.CodecJPEG, Payload: []byte{1}},
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+	out := newOutbound(serverConn, serverConn, time.Second)
+	defer out.close(nil)
+	done := make(chan struct{})
+	defer close(done)
+	go srv.runVideo(out, &videoController{}, &streamState{}, done)
+
+	if _, ok := readMsg(t, clientConn).(protocol.MonitorList); !ok {
+		t.Fatal("expected MonitorList before StreamConfig")
+	}
+	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
+		t.Fatal("expected StreamConfig")
+	}
+	time.Sleep(20 * time.Millisecond)
+	c.Advance(time.Second / 30)
+	if state, ok := readMsg(t, clientConn).(protocol.VideoState); !ok || state.State != protocol.VideoStateProtectedScreen {
+		t.Fatalf("expected VideoState(protected screen), got %#v", state)
+	}
+
+	// Still protected: the state is not repeated and no frame is sent.
+	c.Advance(time.Second / 30)
+	_ = clientConn.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+	if msg, err := protocol.ReadMessage(clientConn); err == nil {
+		t.Fatalf("protected capture sent %T, want nothing", msg)
+	}
+
+	capturer.SetCaptureErr(nil)
+	_ = clientConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	c.Advance(time.Second / 30)
+	var gotStreaming bool
+	var frame protocol.VideoFrame
+	for !gotStreaming || frame.Data == nil {
+		switch msg := readMsg(t, clientConn).(type) {
+		case protocol.VideoState:
+			gotStreaming = msg.State == protocol.VideoStateStreaming
+		case protocol.CursorPosition:
+		case protocol.VideoFrame:
+			frame = msg
+		default:
+			t.Fatalf("unexpected message %T after recovery", msg)
+		}
+	}
+	if !frame.Keyframe {
+		t.Fatal("first frame after a protected screen is not a keyframe")
 	}
 }
 

@@ -3,7 +3,7 @@ id: SPEC-003
 title: Transmissão e visualização da tela
 status: Approved
 created: 2026-12-09
-updated: 2026-12-11
+updated: 2026-12-15
 related: [FR-002, FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0008, SPEC-001, SPEC-004, SPEC-005, SPEC-006]
 superseded_by:
 ---
@@ -221,8 +221,11 @@ iniciar a sessão; interromper é pausar o vídeo sem encerrar a sessão.
 - Quando a área de trabalho segura (UAC, tela de bloqueio, Ctrl+Alt+Del) está ativa, ela não é capturada nem recebe
   entrada ([ADR-0002](../architecture/adr/ADR-0002-video-pipeline.md), [ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)).
 - O host envia `VideoState(3)` ao detectar que a captura ficou indisponível por esse motivo, e `VideoState(1)` com
-  quadro-chave quando volta. **O mecanismo de detecção no host está pendente de pesquisa**; até lá, o host envia
-  `VideoState(3)` quando a captura falha por acesso negado (documentado para Desktop Duplication).
+  quadro-chave quando volta. A detecção implementada usa dois sinais documentados: `E_ACCESSDENIED` ao criar a
+  duplicação (a Microsoft documenta que só um processo LOCAL_SYSTEM acessa o desktop seguro) e o nome do desktop de
+  entrada diferente de `Default` (`OpenInputDesktop`/`GetUserObjectInformationW`). O bloqueio de tela foi
+  confirmado no VAL-002; UAC e troca de modo ainda não foram exercitados, e a primeira fase da tela de bloqueio,
+  antes do pedido de senha, continua sendo capturada.
 
 ### Medição de NFR-001
 
@@ -458,7 +461,7 @@ de aviso com dica, sem depender só de cor.
 | Duplicação DXGI por saída e composição sem CGO; `BitBlt` do desktop virtual com origem negativa; DPI por monitor; `GetCursorPos` e `SendInput` com `MOUSEEVENTF_VIRTUALDESK` em multitelas | ADR-0008 | Pesquisa (`RES`) e validação (`VAL`), pelo gate |
 | Comportamento de monitores desligados, desconectados, em suspensão e mudança de escala durante a sessão | ADR-0008 | Pesquisa (`RES`) / validação (`VAL`) |
 | Disponibilidade e parâmetros do `ffmpeg` | ADR-0002 | Pesquisa (`RES`) pelo gate |
-| Detecção da tela protegida no host | ADR-0002 | Pesquisa (`RES`) |
+| Detecção da tela protegida no host | ADR-0002 | Pesquisa (`RES`): o bloqueio de tela foi confirmado (VAL-002); faltam UAC e troca de modo |
 | Latência do `MediaCodec` e `KEY_LOW_LATENCY` no aparelho do mantenedor | ADR-0002, ADR-0006 | Pesquisa (`RES`) |
 | Zoom local no H.264 mantido em `1,0×`: ampliar sem crescer a `Surface` exigiria `SurfaceTexture`/`TextureView`, que exige novo ADR | ADR-0006, ADR-0008, FR-003 | Decisão do mantenedor na aprovação; validação no aparelho |
 | Monitor em retrato: limite de 1920×1080 por eixo ou por área | FR-002, ADR-0002 | Escalada ao mantenedor |
@@ -472,3 +475,4 @@ de aviso com dica, sem depender só de cor.
 |---|---|---|
 | 2026-12-11 | Captura de todos os monitores, modos composto e monitor individual, `MonitorList`/`MonitorSelect`, cursor no desktop virtual e zoom por pinça no vídeo | Pedido do mantenedor de 2026-12-11; [ADR-0008](../architecture/adr/ADR-0008-multi-monitor-capture.md) |
 | 2026-12-12 | Superfície limitada à área útil abaixo da barra; zoom e pan aplicados ao conteúdo (JPEG) e H.264 em `1,0×` | Correção da sobreposição da barra superior com o vídeo ampliado; limitação do H.264 registrada |
+| 2026-12-15 | Detecção da tela protegida por acesso negado à duplicação e pelo desktop de entrada; fallback GDI para a região quando a duplicação não pode ser criada | Implementação validada no bloqueio de tela (VAL-002); UAC e troca de modo pendentes |

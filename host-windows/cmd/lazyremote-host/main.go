@@ -64,13 +64,21 @@ func run() int {
 	}
 
 	// DXGI Desktop Duplication is the primary capture (ADR-0002); GDI is the
-	// alternative when the duplication cannot be created.
+	// alternative for the region when a duplication cannot be created
+	// (SPEC-003, "Erros"), announced in the terminal.
+	gdiCapturer := gdi.New()
 	var capturer video.Capturer
 	if d, err := dxgi.New(); err == nil {
-		capturer = d
+		capturer = &video.Fallback{
+			Primary:   d,
+			Secondary: gdiCapturer,
+			OnFallback: func(err error) {
+				fmt.Fprintf(os.Stderr, "Captura em modo compatível (mais lento): %v\n", err)
+			},
+		}
 	} else {
-		fmt.Fprintf(os.Stderr, "Captura DXGI indisponível (%v); usando GDI.\n", err)
-		capturer = gdi.New()
+		fmt.Fprintf(os.Stderr, "Captura em modo compatível (mais lento): DXGI indisponível (%v).\n", err)
+		capturer = gdiCapturer
 	}
 	defer capturer.Close()
 	displays := display.New()

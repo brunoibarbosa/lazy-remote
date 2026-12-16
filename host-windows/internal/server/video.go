@@ -401,6 +401,7 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 				if errors.Is(err, video.ErrProtectedScreen) {
 					if !protected {
 						protected = true
+						log.Printf("server: protected screen (%v); video not sent until it ends", err)
 						out.send(protocol.VideoState{State: protocol.VideoStateProtectedScreen})
 					}
 				} else if !captureErrLogged {

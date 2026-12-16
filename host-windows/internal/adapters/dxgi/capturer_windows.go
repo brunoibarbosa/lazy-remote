@@ -65,10 +65,22 @@ type output struct {
 	bounds video.Rect
 }
 
+// failedOutput is an output that could not be duplicated, with its desktop
+// rectangle when known, and why.
+type failedOutput struct {
+	bounds video.Rect
+	err    error
+}
+
 // Capturer implements video.Capturer with DXGI Desktop Duplication: one
 // duplication per output, composed into the requested region of the virtual
 // desktop (ADR-0002, ADR-0008). Calls to the Windows COM interfaces go through
 // comCall, in this adapter only, without CGO (ADR-0005 rule 4).
+//
+// The device is created on the default adapter and only that adapter's outputs
+// are enumerated: with monitors on several adapters, the other adapter's area
+// is not covered (it stays black in the composed mode, and the individual mode
+// of such a monitor fails and the caller can fall back to GDI).
 type Capturer struct {
 	mu         sync.Mutex
 	device     unsafe.Pointer
@@ -91,7 +103,15 @@ type Capturer struct {
 	lastRefresh time.Time
 	refreshErr  error
 	outputErr   error
-	closed      bool
+	// failed holds the outputs that could not be duplicated, with their desktop
+	// rectangle when known; unknownFailure marks a failure that happened before
+	// the rectangle was known (enumeration or description). A region overlapping
+	// one of them is not fully captured, even when other duplications cover it,
+	// so Capture reports the failure instead of leaving a black area there
+	// (SPEC-003, "Erros": GDI for the region).
+	failed         []failedOutput
+	unknownFailure bool
+	closed         bool
 }
 
 // New creates the D3D11 device and duplicates every output of its adapter.
@@ -156,11 +176,17 @@ func (c *Capturer) Capture(region video.Rect) (video.RawFrame, error) {
 		}
 	}
 	if lost {
-		// A mode change, secure desktop or desktop switch. Recreate at most once
-		// per refreshInterval and keep the last composed image meanwhile: retrying
-		// per frame would spin on a desktop that stays unavailable.
+		// A secure desktop (lock screen, UAC, Ctrl+Alt+Del) cannot be captured:
+		// report it so the server sends VideoState(3) instead of a frame
+		// (SPEC-003, "Tela protegida"). Any other loss is a mode or desktop
+		// change: recreate at most once per refreshInterval and keep the last
+		// composed image meanwhile, because retrying per frame would spin on a
+		// desktop that stays unavailable.
+		if secure, name := secureDesktop(); secure {
+			return video.RawFrame{}, fmt.Errorf("%w: input desktop %q", video.ErrProtectedScreen, name)
+		}
 		err := c.refreshIfDueLocked()
-		if !c.coveredLocked(region) {
+		if !c.coversLocked(region) {
 			// The recreation did not bring back a duplication for this region, not
 			// even a partial one: same failure as ensureCoveredLocked, no frame.
 			if err != nil {
@@ -228,6 +254,8 @@ func (c *Capturer) refreshOutputsLocked() (err error) {
 	c.outputs = nil
 	c.lastRefresh = time.Now()
 	c.outputErr = nil
+	c.failed = nil
+	c.unknownFailure = false
 
 	var adapter unsafe.Pointer
 	if hr := comCall(c.dxgiDevice, 7, uintptr(unsafe.Pointer(&adapter))); failed(hr) || adapter == nil {
@@ -244,41 +272,56 @@ func (c *Capturer) refreshOutputsLocked() (err error) {
 		}
 		if failed(hr) || out == nil {
 			last = fmt.Errorf("dxgi: EnumOutputs(%d): 0x%08x", i, uint32(hr))
+			// The remaining outputs are unknown: no region can be assumed covered.
+			c.unknownFailure = true
 			break
 		}
 		var desc dxgiOutputDesc
 		if hr := comCall(out, 7, uintptr(unsafe.Pointer(&desc))); failed(hr) { // IDXGIOutput::GetDesc (7)
 			comRelease(out)
 			last = fmt.Errorf("dxgi: output %d desc: 0x%08x", i, uint32(hr))
+			c.unknownFailure = true
 			continue
 		}
+		// Desktop coordinates in physical pixels; rotation is not handled yet
+		// (landscape monitors only in the MVP).
+		bounds := video.Rect{X: int(desc.rect.left), Y: int(desc.rect.top), W: int(desc.rect.right - desc.rect.left), H: int(desc.rect.bottom - desc.rect.top)}
 		if desc.attachedToDesktop == 0 {
 			// Monitor off or disconnected: there is no content to capture. It stays
-			// out of the duplications, and picking it as the source is a capture
-			// failure (SPEC-003, "Erros"), not a black screen.
+			// out of the duplications, and its area is a capture failure
+			// (SPEC-003, "Erros"), not a black screen.
 			comRelease(out)
 			last = fmt.Errorf("dxgi: output %d not attached to the desktop", i)
+			c.failed = append(c.failed, failedOutput{bounds: bounds, err: last})
 			continue
 		}
 		var out1 unsafe.Pointer
-		if hr := queryInterface(out, &iidIDXGIOutput1, &out1); failed(hr) {
+		if hr := queryInterface(out, &iidIDXGIOutput1, &out1); failed(hr) || out1 == nil {
 			comRelease(out)
 			last = fmt.Errorf("dxgi: output %d IDXGIOutput1: 0x%08x", i, uint32(hr))
+			c.failed = append(c.failed, failedOutput{bounds: bounds, err: last})
 			continue
 		}
 		dupl, hr := duplicateOutput(out1, c.device)
 		comRelease(out1)
 		comRelease(out)
-		if failed(hr) {
+		if failed(hr) || dupl == nil {
 			last = fmt.Errorf("dxgi: output %d DuplicateOutput: 0x%08x", i, uint32(hr))
+			if uint32(hr) == hresultAccessDenied {
+				// E_ACCESSDENIED is how the secure desktop denies capture: only a
+				// LOCAL_SYSTEM process can access it (Microsoft documentation of
+				// DuplicateOutput). The input desktop check names the cause.
+				secure, reason := secureDesktop()
+				if secure {
+					last = fmt.Errorf("%w: %s", video.ErrProtectedScreen, reason)
+				} else {
+					last = fmt.Errorf("dxgi: output %d DuplicateOutput: 0x%08x (input desktop: %s)", i, uint32(hr), reason)
+				}
+			}
+			c.failed = append(c.failed, failedOutput{bounds: bounds, err: last})
 			continue
 		}
-		c.outputs = append(c.outputs, &output{
-			dupl: dupl,
-			// Desktop coordinates in physical pixels; rotation is not handled yet
-			// (landscape monitors only in the MVP).
-			bounds: video.Rect{X: int(desc.rect.left), Y: int(desc.rect.top), W: int(desc.rect.right - desc.rect.left), H: int(desc.rect.bottom - desc.rect.top)},
-		})
+		c.outputs = append(c.outputs, &output{dupl: dupl, bounds: bounds})
 	}
 	if len(c.outputs) == 0 {
 		if last != nil {
@@ -292,39 +335,58 @@ func (c *Capturer) refreshOutputsLocked() (err error) {
 	return nil
 }
 
-// ensureCoveredLocked makes sure some duplication can supply region, rebuilding
-// the duplications when none can, at most once per refreshInterval. A region no
-// duplication covers would otherwise come back as the initial black texture.
+// ensureCoveredLocked makes sure region is fully supplied by the duplications,
+// rebuilding them when it is not, at most once per refreshInterval. A region no
+// duplication covers, or one overlapping a failed output, would otherwise come
+// back as the initial black texture.
 func (c *Capturer) ensureCoveredLocked(region video.Rect) error {
-	if c.coveredLocked(region) {
+	if c.coversLocked(region) {
 		return nil
 	}
 	if err := c.refreshIfDueLocked(); err != nil {
 		return err
 	}
-	if c.coveredLocked(region) {
+	if c.coversLocked(region) {
 		return nil
 	}
 	return c.coverageErrLocked(region)
 }
 
-// coverageErrLocked explains why region cannot be composed: the failure of the
-// output that should supply it, or the lack of any duplication overlapping it.
+// coverageErrLocked explains why region cannot be composed: the failure of an
+// output overlapping it, or the lack of any duplication overlapping it.
 func (c *Capturer) coverageErrLocked(region video.Rect) error {
+	for _, f := range c.failed {
+		if !intersect(f.bounds, region).Empty() {
+			return f.err
+		}
+	}
 	if c.outputErr != nil {
 		return c.outputErr
 	}
 	return fmt.Errorf("dxgi: no duplication covers %d,%d %dx%d", region.X, region.Y, region.W, region.H)
 }
 
-// coveredLocked reports whether a duplication can supply part of region.
-func (c *Capturer) coveredLocked(region video.Rect) bool {
+// coversLocked reports whether region is fully supplied: some duplication
+// overlaps it, and no output that failed to duplicate overlaps it. A partially
+// covered region is reported as a failure so the caller can fall back to GDI
+// instead of accepting a black area (SPEC-003, "Erros").
+func (c *Capturer) coversLocked(region video.Rect) bool {
+	overlaps := false
 	for _, o := range c.outputs {
 		if !intersect(o.bounds, region).Empty() {
-			return true
+			overlaps = true
+			break
 		}
 	}
-	return false
+	if !overlaps || c.unknownFailure {
+		return false
+	}
+	for _, f := range c.failed {
+		if !intersect(f.bounds, region).Empty() {
+			return false
+		}
+	}
+	return true
 }
 
 // refreshIfDueLocked rebuilds the duplications unless they were rebuilt less than

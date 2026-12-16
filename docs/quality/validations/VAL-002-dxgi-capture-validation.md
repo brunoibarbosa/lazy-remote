@@ -94,13 +94,13 @@ saída descartada), o que não dá para provocar pelo app.
 | Verificação | Resultado | Observação |
 |---|---|---|
 | Captura sem duplicação falha em vez de entregar quadro preto | aprovado | com a recriação forçada a falhar, `Capture` devolveu erro e o host registrou `capture failed, video not sent` com o motivo da falha |
-| Falha parcial: monitor sem duplicação deixa de vir preto com sucesso | aprovado | com uma saída descartada pela instrumentação, a região daquele monitor devolveu erro (`dxgi: output 1 not captured`, mensagem criada pela própria instrumentação para simular a falha da saída); a região do monitor capturado e o composto continuaram sem erro |
+| Falha parcial: monitor sem duplicação deixa de vir preto com sucesso | aprovado por instrumentação | com uma saída descartada pela instrumentação, a região daquele monitor devolveu erro (`dxgi: output 1 not captured`, mensagem criada pela própria instrumentação para simular a falha da saída - não existe no código entregue); a região do monitor capturado e o composto continuaram sem erro. O caminho `failedOutput`/`coversLocked` de produção não foi exercitado nesta rodada |
 | Ritmo das novas tentativas | aprovado | 8 tentativas em ~8,1 s (uma por segundo) no app; e uma recriação por segundo em 4 s de chamadas seguidas (132 chamadas, 132 erros) na execução direta |
 | Cliente durante a falha | aprovado | "Trocando de tela…" sobre o último quadro, 0 fps, nenhum quadro preto enviado |
 | Retomada depois da falha | aprovado | eliminada a causa, o vídeo voltou em ~1 s ("Tela 2", ~24,5 fps) e o log manteve um único aviso |
-| Conferência visual no app depois das mudanças na regra de cobertura | não repetida | no fim da rodada a sessão do Windows estava bloqueada (`LockApp`) e o aparelho saiu do `adb`; a captura continuou devolvendo quadro sem erro, mas o conteúdo só foi conferido no app na rodada anterior |
+| Conferência visual no app depois das mudanças na regra de cobertura | aprovado em 2026-12-15, na retomada | na rodada anterior não tinha sido possível: sessão do Windows bloqueada (`LockApp`) e aparelho fora do `adb`. Ver a seção abaixo |
 
-Pendente, fora desta correção:
+Pendente, fora desta correção (estado na época):
 
 - repetir com uma perda real de duplicação (UAC, bloqueio de tela, troca de modo) sem instrumentação;
 - `VideoState(3)` para tela protegida: o RES-002 registra `DXGI_ERROR_ACCESS_LOST` para tela
@@ -108,6 +108,97 @@ Pendente, fora desta correção:
   pesquisa própria antes de ir ao produto;
 - fallback GDI para a região de uma saída que falhou (SPEC-003, "Erros"); hoje o modo composto segue
   com as demais saídas e a área da saída que falhou fica preta.
+
+As três pendências acima foram resolvidas nas seções abaixo, com exceção de UAC e troca de modo,
+que continuam sem exercício.
+
+## Conferência visual retomada (2026-12-15)
+
+O aparelho foi reconectado por USB e a conferência interrompida foi refeita com o host
+compilado do fonte no commit `3eed0c3` (working tree limpo naquele momento):
+
+- Host compilado do fonte do commit `3eed0c3` e iniciado nesta máquina; `adb reverse tcp:47321`; app conectado
+  pelo endereço `127.0.0.1:47321` e pelo PIN de 6 dígitos exibido no terminal.
+- Sessão ativa no host: `Vídeo: JPEG 1920×540 (2 telas)`, sem erro de captura no log.
+- **Prova de que o vídeo é ao vivo** (não um quadro congelado): uma janela magenta de 400×300 foi
+  exibida por alguns segundos no desktop do Windows e a captura do aparelho foi lida durante a
+  exibição, encontrando a cor na tela do app (486 amostras com R>200, G<90, B>200 em grade de 4
+  px). A cor não existe na interface do app, então ela só pode ter chegado pelo fluxo de vídeo.
+
+| Verificação | Resultado | Observação |
+|---|---|---|
+| Vídeo ao vivo no modo "Todas as telas" | aprovado | janela magenta do desktop visível no aparelho durante a exibição |
+| Host sem erro de captura | aprovado | log com a sessão ativa e nenhum `capture failed` |
+
+A janela de teste e o host foram encerrados ao final; o aparelho ficou com a sessão encerrada e
+o `adb reverse` foi removido.
+
+## Fallback GDI (2026-12-15)
+
+Rodada com o host compilado do working tree desta entrega (não commitado sobre `3eed0c3`).
+
+A SPEC-003 ("Erros") manda usar GDI para a região e avisar no terminal quando a duplicação
+DXGI não pode ser criada para uma saída. O host agora compõe `video.Fallback` (DXGI primário,
+GDI secundário) e o adaptador DXGI registra cada saída que falhou, com o retângulo dela, para
+que uma região parcialmente coberta não volte preta com sucesso.
+
+**(a) DXGI indisponível na inicialização → GDI, validado na máquina real.** A falha foi
+provocada de verdade, sem instrumentação: quatro processos auxiliares segurando uma duplicação
+cada esgotam o limite documentado de quatro aplicações de duplicação concorrentes por sessão.
+Ao iniciar o host nessa condição:
+
+- terminal: `Captura em modo compatível (mais lento): DXGI indisponível (dxgi: output 1 DuplicateOutput: 0x887a0022).`
+  (`0x887a0022` é `DXGI_ERROR_NOT_CURRENTLY_AVAILABLE`, o limite do DXGI);
+- o app conectado por USB e PIN mostrou o vídeo ao vivo capturado por GDI: o mesmo teste da
+  janela magenta da conferência visual acima, executado de novo nesta rodada (486 amostras).
+
+**(b) Troca para GDI no meio da sessão (`video.Fallback`)**: verificada por teste de unidade,
+não reproduzida na máquina real. O limite de processos só bloqueia a criação inicial, porque a
+recriação do host libera as duplicações dele antes de recriar.
+
+| Verificação | Resultado | Observação |
+|---|---|---|
+| Mensagem da SPEC no terminal | aprovado (caminho de inicialização) | texto `Captura em modo compatível (mais lento): DXGI indisponível (...)` com o erro real do DXGI; a SPEC cita a primeira frase |
+| GDI assume a região e o app recebe vídeo | aprovado | janela magenta do desktop visível no aparelho |
+| Troca para GDI no meio da sessão (`video.Fallback`) | verificado por teste de unidade | `fallback_test.go`: usa o secundário na falha, avisa uma vez por episódio, não captura tela protegida e devolve os dois erros quando ambos falham |
+
+Premissa do adaptador DXGI (registrada no código): o dispositivo é criado no adaptador padrão e
+só as saídas desse adaptador são enumeradas; monitores em outro adaptador não são cobertos pelo
+DXGI (o modo individual deles falha e cai no fallback; no composto, a área fica preta).
+
+## Tela protegida (2026-12-15)
+
+Rodada com o host compilado do working tree desta entrega (não commitado sobre `3eed0c3`).
+
+Perda real de duplicação por bloqueio de tela, sem instrumentação, com o host e o app
+conectados por USB. O mecanismo no adaptador DXGI: ao receber `DXGI_ERROR_ACCESS_LOST`, ele
+consulta o desktop de entrada (`OpenInputDesktop` + `GetUserObjectInformationW(UOI_NAME)`:
+`"Default"` no desktop normal, `"Winlogon"` na tela segura); `DuplicateOutput` com
+`E_ACCESSDENIED` também é tratado como tela protegida, porque a documentação da Microsoft diz
+que só um processo LOCAL_SYSTEM acessa o desktop seguro. O servidor envia `VideoState(3)` uma
+vez, e `VideoState(1)` com quadro-chave quando a captura volta.
+
+- Rodada 1: a checagem do desktop não classificou o bloqueio e o host tentou GDI na área segura
+  (`gdi: Identificador inválido`); nenhum `VideoState(3)` foi enviado e o app ficou com o último
+  quadro. O adaptador foi corrigido a partir disso.
+- Rodada 2: o host registrou `server: protected screen` no bloqueio; as capturas do aparelho não
+  serviram (a tela do celular apagou durante o teste), mas o mantenedor relatou que o app exibiu a
+  mensagem de bloqueio quando a tela do Windows passou a pedir a senha.
+- Rodada 3: o host registrou `server: protected screen` de novo, e depois do destrancamento o
+  vídeo retomou: o mesmo teste da janela magenta foi executado de novo no aparelho (486 amostras).
+  As capturas do aparelho durante o bloqueio continuaram escuras, sem conferência visual própria.
+
+| Verificação | Resultado | Observação |
+|---|---|---|
+| `VideoState(3)` anunciado no bloqueio real | aprovado | `protected screen` no log do host nas rodadas 2 e 3 |
+| Aviso no app | aprovado pelo relato do mantenedor | mensagem de bloqueio exibida quando o Windows pediu a senha; não confirmada por captura de tela |
+| Retomada com `VideoState(1)` e quadro-chave após destrancar | aprovado | vídeo ao vivo no aparelho depois do bloqueio (janela magenta) |
+| Detecção na fase inicial da tela de bloqueio | não cobre | o mantenedor observou que o vídeo continuou chegando na primeira fase da tela de bloqueio, antes do pedido de senha; a duplicação só é perdida quando o Windows mostra o pedido de credencial |
+
+A causa exata da perda por UAC e por troca de modo não foi exercitada; a detecção se apoia nos
+dois sinais documentados acima. Limitação conhecida: quando o DXGI não inicia e o GDI é o único
+capturador (host em modo compatível desde o início), a tela protegida não é anunciada - o GDI
+falha com erro genérico (`gdi: Identificador inválido`) em vez de `VideoState(3)`.
 
 ## Conclusão
 

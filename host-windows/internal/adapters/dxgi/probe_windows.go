@@ -28,8 +28,9 @@ var (
 
 const (
 	// HRESULT codes, as returned by the COM calls in the low 32 bits.
-	hresultWaitTimeout = 0x887A0027 // DXGI_ERROR_WAIT_TIMEOUT
-	hresultAccessLost  = 0x887A0026 // DXGI_ERROR_ACCESS_LOST
+	hresultWaitTimeout  = 0x887A0027 // DXGI_ERROR_WAIT_TIMEOUT
+	hresultAccessLost   = 0x887A0026 // DXGI_ERROR_ACCESS_LOST
+	hresultAccessDenied = 0x80070005 // E_ACCESSDENIED
 
 	d3dDriverTypeHardware = 1
 	d3d11SDKVersion       = 7
@@ -231,7 +232,7 @@ func createDevice() (device, dxgiDevice, context unsafe.Pointer, err error) {
 	if failed(hr) {
 		return nil, nil, nil, fmt.Errorf("D3D11CreateDevice: 0x%08x", uint32(hr))
 	}
-	if hr := queryInterface(device, &iidIDXGIDevice, &dxgiDevice); failed(hr) {
+	if hr := queryInterface(device, &iidIDXGIDevice, &dxgiDevice); failed(hr) || dxgiDevice == nil {
 		comRelease(device)
 		comRelease(context)
 		return nil, nil, nil, fmt.Errorf("IDXGIDevice: 0x%08x", uint32(hr))

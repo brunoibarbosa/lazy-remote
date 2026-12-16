@@ -41,7 +41,8 @@ que o GDI e informando os retângulos alterados? O que acontece quando a duplica
    - **feito depois:** leitura dos pixels na CPU (`MapDesktopSurface`; como não é
      suportado neste sistema, a cópia para uma staging texture com `CopyResource` + `Map`).
 
-   Não foi executado: provocar a perda da duplicação (troca de resolução ou bloqueio de tela).
+   Não foi executado: troca de resolução nem UAC. O bloqueio de tela foi executado em
+   2026-12-15, com o host e o app conectados (ver "Confirmado no host do mantenedor").
 3. Comparação com o GDI medido no `RES-001`, na mesma máquina.
 
 ## Resultados
@@ -109,8 +110,27 @@ lido por chamada, mediana **5 071 µs**, p95 **6 225 µs** (o GDI na mesma regi�
 
 A validação no aparelho foi registrada no
 [VAL-002](../../quality/validations/VAL-002-dxgi-capture-validation.md) (composto 29,5 fps / 55 ms;
-individual 26,7 fps / 100 ms). Ainda **não** confirmado: recriação após perda real (troca de modo,
-UAC, tela bloqueada).
+individual 26,7 fps / 100 ms). Ainda **não** confirmado: recriação após perda real por UAC ou
+troca de modo (o bloqueio de tela foi confirmado em 2026-12-15, abaixo).
+
+### Confirmado no host do mantenedor (2026-12-15)
+
+- **Limite de duplicações:** quatro processos auxiliares segurando uma duplicação cada esgotam o
+  limite documentado (quatro aplicações de duplicação concorrentes por sessão) e
+  `DuplicateOutput` passa a devolver `0x887a0022` (`DXGI_ERROR_NOT_CURRENTLY_AVAILABLE`). O host
+  caiu para GDI com a mensagem da SPEC-003; o vídeo continuou no aparelho
+  ([VAL-002](../../quality/validations/VAL-002-dxgi-capture-validation.md)).
+- **Detecção de tela protegida:** `OpenInputDesktop` + `GetUserObjectInformationW(UOI_NAME)`
+  devolve `"Default"` no desktop normal. No bloqueio de tela, o host recebeu
+  `DXGI_ERROR_ACCESS_LOST` na aquisição e `E_ACCESSDENIED` ao recriar a duplicação; a leitura do
+  nome do desktop no instante do bloqueio não classificou a tela como segura na primeira rodada
+  (o valor lido não foi registrado), então o adaptador passou a tratar `E_ACCESSDENIED` do
+  `DuplicateOutput` como tela protegida, que é o que a documentação da Microsoft descreve (só um
+  processo LOCAL_SYSTEM acessa o desktop seguro). O app recebeu `VideoState(3)` e o vídeo
+  retomou após destrancar ([VAL-002](../../quality/validations/VAL-002-dxgi-capture-validation.md)).
+  Observação do mantenedor: a primeira fase da tela de bloqueio (antes do pedido de senha)
+  continua sendo capturada; a duplicação só é perdida quando o Windows mostra o pedido de
+  credencial.
 
 ## Conclusões
 
@@ -118,9 +138,11 @@ UAC, tela bloqueada).
    entrega retângulos sujos e a captura completa (aquisição + leitura na CPU) custa ~5 ms p95,
    contra os 21–35 ms do GDI. Isso habilita o ADR-0002 (captura principal DXGI) e a codificação
    só das regiões alteradas.
-2. Pendente: recriação após perda real da duplicação (troca de modo, UAC, tela bloqueada). Até
-   lá, o produto não pode depender da recuperação automática.
-3. O status permanece `In Progress` enquanto os itens do ponto 2 não forem confirmados; a
+2. **Confirmado no bloqueio de tela (2026-12-15):** a duplicação é perdida com
+   `DXGI_ERROR_ACCESS_LOST` e a recriação é negada com `E_ACCESSDENIED` enquanto o desktop
+   seguro está ativo; o host anuncia tela protegida e o vídeo retoma depois de destrancar. UAC e
+   troca de modo continuam sem exercício.
+3. O status permanece `In Progress` enquanto UAC e troca de modo não forem confirmados; a
    implementação do adaptador de produção segue o roteiro da Onda 1 depois disso.
 
 ## Evidências
