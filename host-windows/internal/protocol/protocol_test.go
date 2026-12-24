@@ -257,7 +257,7 @@ func TestInputOutOfDomainDecodesForInputRejected(t *testing.T) {
 	}
 }
 
-// TestIsAllowedLANAddr verifies SPEC-001 AC-14: private and local IPv4/IPv6 ranges
+// TestIsAllowedLANAddr verifies SPEC-001 AC-14 and SPEC-002 AC-8: private and local IPv4/IPv6 ranges
 // are accepted and public or invalid addresses are rejected.
 func TestIsAllowedLANAddr(t *testing.T) {
 	cases := []struct {

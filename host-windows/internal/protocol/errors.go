@@ -15,7 +15,7 @@ var (
 	// ErrUnknownMessageType indicates a frame type undefined in the protocol.
 	ErrUnknownMessageType = errors.New("protocol: unknown message type")
 
-	// ErrMalformedFrame indicates a truncated header/payload or unexpected payload length.
+	// ErrMalformedFrame indicates a complete frame whose payload length does not fit its type or fields.
 	ErrMalformedFrame = errors.New("protocol: malformed frame")
 
 	// ErrInvalidUTF8 indicates a str16 field containing invalid UTF-8 bytes.

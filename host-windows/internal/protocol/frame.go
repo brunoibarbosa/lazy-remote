@@ -20,17 +20,11 @@ type Frame struct {
 }
 
 // ReadHeader reads and validates a 6-byte frame header without reading the payload.
-// If the stream ends cleanly before the first byte, io.EOF is returned unchanged.
-// If the stream ends mid-header, ErrMalformedFrame is returned.
+// If the stream ends cleanly before the first byte, io.EOF is returned. A stream that
+// ends mid-header is a lost link, not a violation by the peer: io.ErrUnexpectedEOF.
 func ReadHeader(r io.Reader) (FrameHeader, error) {
 	var raw [HeaderSize]byte
 	if _, err := io.ReadFull(r, raw[:]); err != nil {
-		if errors.Is(err, io.EOF) {
-			return FrameHeader{}, io.EOF
-		}
-		if errors.Is(err, io.ErrUnexpectedEOF) {
-			return FrameHeader{}, wrapError(ErrMalformedFrame, "truncated frame header")
-		}
 		return FrameHeader{}, err
 	}
 
@@ -50,6 +44,7 @@ func ReadHeader(r io.Reader) (FrameHeader, error) {
 
 // ReadFrame reads a complete frame from r. Oversized payloads and non-zero flags
 // fail during header inspection before any payload bytes are allocated or read.
+// A stream that ends mid-payload returns io.ErrUnexpectedEOF, as in ReadHeader.
 func ReadFrame(r io.Reader) (Frame, error) {
 	h, err := ReadHeader(r)
 	if err != nil {
@@ -61,8 +56,9 @@ func ReadFrame(r io.Reader) (Frame, error) {
 
 	payload := make([]byte, h.Length)
 	if _, err := io.ReadFull(r, payload); err != nil {
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-			return Frame{}, wrapError(ErrMalformedFrame, "truncated payload for type 0x%02x", uint8(h.Type))
+		if errors.Is(err, io.EOF) {
+			// The header announced a payload, so ending here still cuts the frame.
+			err = io.ErrUnexpectedEOF
 		}
 		return Frame{}, err
 	}

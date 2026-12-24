@@ -8,6 +8,12 @@
       "note": "Header declares payload length 4194305 (> 4 MiB); must fail before reading payload"
     },
     {
+      "name": "oversized_payload_above_2_gib",
+      "hex": "2000ffffffff",
+      "error": "payload_too_large",
+      "note": "Payload length 4294967295; a signed 32-bit reader sees a negative number"
+    },
+    {
       "name": "nonzero_flags",
       "hex": "320100000000",
       "error": "nonzero_flags",
@@ -22,14 +28,14 @@
     {
       "name": "truncated_header",
       "hex": "20000000",
-      "error": "malformed_frame",
-      "note": "Only 4 header bytes instead of 6"
+      "error": "truncated_stream",
+      "note": "The stream ends after 4 of the 6 header bytes: a lost link, not a violation"
     },
     {
       "name": "truncated_payload",
       "hex": "20000000000800000001",
-      "error": "malformed_frame",
-      "note": "Ping declares 8 payload bytes but only 4 are available"
+      "error": "truncated_stream",
+      "note": "The stream ends after 4 of the 8 payload bytes of a Ping: a lost link, not a violation"
     },
     {
       "name": "wrong_fixed_length_ping",

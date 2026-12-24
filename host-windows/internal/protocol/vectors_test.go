@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"testing/iotest"
 
 	"lazy-remote/host-windows/internal/protocol"
 )
@@ -142,6 +143,7 @@ func TestInvalidVectorsContract(t *testing.T) {
 		"malformed_frame":     protocol.ErrMalformedFrame,
 		"invalid_utf8":        protocol.ErrInvalidUTF8,
 		"invalid_field_value": protocol.ErrInvalidFieldValue,
+		"truncated_stream":    io.ErrUnexpectedEOF,
 	}
 
 	for _, vec := range ivf.Vectors {
@@ -174,6 +176,26 @@ func TestInvalidVectorsContract(t *testing.T) {
 				t.Errorf("ReadMessage(net.Pipe): got msg=%#v err=%v, want %v", msg, err, wantErr)
 			}
 		})
+	}
+}
+
+// TestLinkCutIsNotAProtocolError verifies SPEC-001 AC-18: a stream that ends early is a
+// lost link, never a violation by the peer. TLS reports a record cut in transit as
+// io.ErrUnexpectedEOF even between two frames.
+func TestLinkCutIsNotAProtocolError(t *testing.T) {
+	frame, err := protocol.EncodeMessage(protocol.Text{Seq: 1, Text: "abc"})
+	if err != nil {
+		t.Fatalf("EncodeMessage: %v", err)
+	}
+	for cut := 0; cut < len(frame); cut++ {
+		r := io.MultiReader(bytes.NewReader(frame[:cut]), iotest.ErrReader(io.ErrUnexpectedEOF))
+		for name, stream := range map[string]io.Reader{"eof": bytes.NewReader(frame[:cut]), "tls": r} {
+			_, err := protocol.ReadMessage(stream)
+			var violation *protocol.Error
+			if err == nil || errors.As(err, &violation) {
+				t.Errorf("%s after %d bytes: err = %v, want a link error", name, cut, err)
+			}
+		}
 	}
 }
 

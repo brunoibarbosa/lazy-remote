@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * SPEC-001 AC-1 e AC-2 com os mesmos vetores do host Go (`testdata/protocol/`). Os arquivos
+ * SPEC-001 AC-1, AC-2 e AC-18 com os mesmos vetores do host Go (`testdata/protocol/`). Os arquivos
  * são fixos e nunca regerados a partir deste código.
  */
 class VectorsTest {
@@ -126,10 +126,14 @@ class VectorsTest {
             val error = runCatching {
                 FrameReader(ByteArrayInputStream(hex(vector.text("hex")))).read()
             }.exceptionOrNull()
-            // Payload cortado pelo fim do stream é `EOFException`: o cliente o trata como queda.
-            val rejected = error is ProtocolException ||
-                (name == "truncated_payload" && error is EOFException)
-            assertTrue(rejected, "$name deveria ser recusado, obtido: $error")
+            // Quadro cortado pelo fim do stream é queda da conexão, nunca violação do host.
+            val lostLink = error is TruncatedFrameException || error is EOFException
+            val expected = if (vector.text("error") == "truncated_stream") {
+                lostLink
+            } else {
+                error is ProtocolException && !lostLink
+            }
+            assertTrue(expected, "$name deveria ser recusado como ${vector.text("error")}, obtido: $error")
         }
     }
 }

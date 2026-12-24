@@ -14,7 +14,7 @@ Dados de referência compartilhados entre o host Go (`host-windows/internal/prot
 
 ### `valid-frames.json`
 
-Lista de quadros válidos cobrindo todos os 24 tipos de mensagem da versão 1 do protocolo. Cada item tem:
+Lista de quadros válidos cobrindo todos os 26 tipos de mensagem da versão 2 do protocolo. Cada item tem:
 
 | Campo | Tipo | Descrição |
 |---|---|---|
@@ -30,12 +30,12 @@ As suítes de contrato em Go e Kotlin devem verificar nas duas direções:
 
 ### `invalid-frames.json`
 
-Lista de quadros inválidos que devem ser rejeitados com erro de protocolo (`Close(protocol_error)`), sem aplicar
-efeitos. Cada item tem:
+Lista de quadros que não podem ser aceitos nem aplicados. Todos são erro de protocolo (`Close(protocol_error)`), exceto os
+de categoria `truncated_stream`: neles a conexão acaba no meio do quadro, o que é queda e mantém o token. Cada item tem:
 
 | Campo | Tipo | Descrição |
 |---|---|---|
 | `name` | string | Identificador único do caso inválido |
 | `hex` | string | Sequência de bytes entregue ao leitor de quadros/mensagens |
-| `error` | string | Categoria de erro esperada (`payload_too_large`, `nonzero_flags`, `unknown_type`, `malformed_frame`, `invalid_utf8`, `invalid_field_value`) |
+| `error` | string | Categoria de erro esperada (`payload_too_large`, `nonzero_flags`, `unknown_type`, `malformed_frame`, `invalid_utf8`, `invalid_field_value`, `truncated_stream`) |
 | `note` | string | Motivo da rejeição segundo a especificação |

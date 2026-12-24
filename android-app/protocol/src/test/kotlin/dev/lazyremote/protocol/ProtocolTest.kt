@@ -19,6 +19,16 @@ class ProtocolTest {
         )
     }
 
+    /** SPEC-001, Handshake de versão: a host that offers something new still offers what this version knows. */
+    @Test
+    fun `an unknown codec in the hello is ignored`() {
+        val payload = byteArrayOf(0, PROTOCOL_VERSION.toByte(), 1, 3, 9, 2, 1)
+        assertEquals(
+            Hello(PROTOCOL_VERSION, Role.HOST, listOf(Codec.JPEG, Codec.H264)),
+            decodePayload(MsgType.HELLO, payload),
+        )
+    }
+
     @Test
     fun `mensagens de ida e volta preservam conteudo`() {
         val token = ByteArray(TOKEN_LENGTH) { (it * 7).toByte() }

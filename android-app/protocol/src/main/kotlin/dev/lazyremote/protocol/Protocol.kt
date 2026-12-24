@@ -45,8 +45,10 @@ enum class Codec(val code: Int) {
     JPEG(2);
 
     companion object {
-        fun fromCode(code: Int): Codec = entries.firstOrNull { it.code == code }
-            ?: throw ProtocolException("codec inválido: $code")
+        /** The codec with this code, or null when this version does not know it. */
+        fun find(code: Int): Codec? = entries.firstOrNull { it.code == code }
+
+        fun fromCode(code: Int): Codec = find(code) ?: throw ProtocolException("codec inválido: $code")
     }
 }
 
@@ -499,7 +501,8 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
             val version = r.u16()
             val role = Role.fromCode(r.u8())
             val count = r.u8()
-            val codecs = List(count) { Codec.fromCode(r.u8()) }
+            // The host may offer a codec newer than this version: only the ones both know matter.
+            val codecs = List(count) { r.u8() }.mapNotNull(Codec::find)
             Hello(version, role, codecs)
         }
         MsgType.PAIR_REQUEST -> {
@@ -648,7 +651,10 @@ class FrameReader(private val input: InputStream) {
             ((header[3].toInt() and 0xff) shl 16) or
             ((header[4].toInt() and 0xff) shl 8) or
             (header[5].toInt() and 0xff)
-        if (length > MAX_PAYLOAD_SIZE) throw ProtocolException("payload grande demais: $length")
+        // A length of 2 GiB or more shows up as a negative number.
+        if (length < 0 || length > MAX_PAYLOAD_SIZE) {
+            throw ProtocolException("payload grande demais: ${length.toUInt()}")
+        }
         val payload = ByteArray(length)
         var offset = 0
         while (offset < length) {
