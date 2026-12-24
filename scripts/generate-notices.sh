@@ -1,6 +1,7 @@
 #!/bin/sh
 # Generates THIRD_PARTY_NOTICES.md from the dependencies shipped with the product: the ones compiled
-# into the host executable (go-licenses) and the ones packed in the app's release build (Gradle).
+# into the host executable (go-licenses) and the ones packed in the app's release build (Gradle). The
+# app part, with the licence texts, also goes into the app, where the licences screen shows it.
 #
 #   sh scripts/generate-notices.sh
 #
@@ -143,6 +144,57 @@ END {
 sort -f "$tmp_dir/app-unsorted.tsv" > "$tmp_dir/app.tsv"
 [ -s "$tmp_dir/app.tsv" ] || fail "nenhuma dependência encontrada no aplicativo"
 
+# The official text of each open source licence of the app is in third-party/. Components with their own
+# terms only give their address. A licence missing here stops the script, so no text is ever left out.
+app_licence() { # $1 = component, $2 = licence; prints "terms" or the text file and its title
+    case $2 in
+        Apache-2.0) printf 'third-party/Apache-2.0.txt\tApache License 2.0' ;;
+        'BSD License')
+            # BSD texts name their authors, so each component needs its own.
+            case $1 in
+                androidx.camera:camera-core) printf 'third-party/libyuv-BSD-3-Clause.txt\tBSD License (libyuv)' ;;
+            esac
+            ;;
+        'Android Software Development Kit License' | 'ML Kit Terms of Service') printf 'terms' ;;
+    esac
+}
+
+: > "$tmp_dir/app-components.txt"
+: > "$tmp_dir/app-licences.tsv"
+while IFS="$tab" read -r name version licence url; do
+    terms=
+    rest=$licence
+    while [ -n "$rest" ]; do
+        case $rest in
+            *', '*) one=${rest%%, *} rest=${rest#*, } ;;
+            *) one=$rest rest= ;;
+        esac
+        text=$(app_licence "$name" "$one")
+        case $text in
+            '') fail "sem o texto da licença \"$one\" de $name em third-party/" ;;
+            terms)
+                [ -n "$url" ] || fail "sem o endereço dos termos de $name"
+                terms=$url
+                ;;
+            *) printf '%s\t%s\n' "$one" "$text" >> "$tmp_dir/app-licences.tsv" ;;
+        esac
+    done
+    printf '@component\t%s\t%s\t%s\t%s\n' "$name" "$version" "$licence" "$terms" >> "$tmp_dir/app-components.txt"
+done < "$tmp_dir/app.tsv"
+sort -u "$tmp_dir/app-licences.tsv" > "$tmp_dir/app-texts.tsv"
+
+app_out="$root/android-app/app/src/main/res/raw/third_party_licenses.txt"
+{
+    cat "$tmp_dir/app-components.txt"
+    while IFS="$tab" read -r licence file title; do
+        printf '@text\t%s\t%s\n' "$licence" "$title"
+        tr -d '\r' < "$file"
+    done < "$tmp_dir/app-texts.tsv"
+} > "$tmp_dir/app-licences.txt"
+
+# The licences reproduced in this notice for the app.
+reproduced=$(cut -f 1 "$tmp_dir/app-texts.tsv" | tr '\n' '|')
+
 table() {
     printf '| Componente | Versão | Licença |\n|---|---|---|\n'
     awk -F "$tab" '{ printf "| `%s` | %s | %s |\n", $1, $2, $3 }' "$1"
@@ -150,13 +202,16 @@ table() {
 
 summary() {
     printf '| Licença | Windows | App | Texto |\n|---|---|---|---|\n'
-    awk -F "$tab" '
+    awk -F "$tab" -v reproduced="|$reproduced" '
         { total[$3]++; count[$3, FILENAME ~ /host\.tsv$/]++; if (!($3 in url)) url[$3] = $4 }
         END {
             for (licence in total) {
                 links = url[licence]
-                gsub(/,/, ">, <", links)
-                text = count[licence, 1] ? "Reproduzido abaixo" : "<" links ">"
+                gsub(/, */, ">, <", links)
+                parts = split(licence, part, ", ")
+                all = 1
+                for (i = 1; i <= parts; i++) if (!index(reproduced, "|" part[i] "|")) all = 0
+                text = count[licence, 1] || all ? "Reproduzido abaixo" : "<" links ">"
                 printf "| %s | %d | %d | %s |\n", licence, count[licence, 1], count[licence, 0], text
             }
         }' "$tmp_dir/host.tsv" "$tmp_dir/app.tsv" | sort -f
@@ -183,7 +238,33 @@ TEXT
     table "$tmp_dir/app.tsv"
     printf '\n## Textos das licenças do programa do Windows\n'
     cat "$tmp_dir/host-texts.md"
+    printf '## Textos das licenças do aplicativo Android\n'
+    while IFS="$tab" read -r licence file title; do
+        printf '\n### %s\n\n```text\n' "$title"
+        tr -d '\r' < "$file"
+        printf '```\n'
+    done < "$tmp_dir/app-texts.tsv"
 } > "$tmp_dir/notices.md"
+
+# The screen in the app must list what this notice lists, and give the text or the terms of each licence.
+awk '/^## Aplicativo Android$/ { inside = 1; next } /^## / { inside = 0 } inside && /^\| `/' "$tmp_dir/notices.md" |
+    sed -e 's/^| `//' -e 's/` | /\t/' -e 's/ | /\t/' -e 's/ |$//' > "$tmp_dir/notice-app.tsv"
+grep "^@component$tab" "$tmp_dir/app-licences.txt" | cut -f 2-4 > "$tmp_dir/screen-app.tsv"
+cmp -s "$tmp_dir/notice-app.tsv" "$tmp_dir/screen-app.tsv" ||
+    fail "a lista do aplicativo difere da parte do app no aviso"
+uncovered=$(awk -F "$tab" '
+    $1 == "@text" { text[$2] = 1; next }
+    $1 == "@component" { components[++n] = $0 }
+    END {
+        for (c = 1; c <= n; c++) {
+            split(components[c], field, "\t")
+            parts = split(field[4], part, ", ")
+            for (i = 1; i <= parts; i++) if (!(part[i] in text) && field[5] == "") print field[2] ": " part[i]
+        }
+    }' "$tmp_dir/app-licences.txt")
+[ -z "$uncovered" ] || fail "licenças sem texto nem termos: $uncovered"
+mkdir -p "$(dirname "$app_out")"
+cp "$tmp_dir/app-licences.txt" "$app_out"
 
 # One final newline, no trailing blank lines.
 awk '{ line[NR] = $0 } NF { last = NR } END { for (i = 1; i <= last; i++) print line[i] }' \
@@ -191,7 +272,8 @@ awk '{ line[NR] = $0 } NF { last = NR } END { for (i = 1; i <= last; i++) print 
 
 host_count=$(awk 'END { print NR }' "$tmp_dir/host.tsv")
 app_count=$(awk 'END { print NR }' "$tmp_dir/app.tsv")
-echo "generate-notices: THIRD_PARTY_NOTICES.md atualizado ($host_count no Windows, $app_count no app)"
+counts="$host_count no Windows, $app_count no app"
+echo "generate-notices: THIRD_PARTY_NOTICES.md e licenças do app atualizados ($counts)"
 
 permissive='(Apache-2\.0|MIT|ISC|BSD-[23]-Clause|BSD License)'
 review=$(cut -f 3 "$tmp_dir/host.tsv" "$tmp_dir/app.tsv" | sort | uniq -c |
