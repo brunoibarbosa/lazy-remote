@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
+/** SPEC-003 AC-12. */
 class LatencyMeterTest {
 
     private fun meterWithOffset(): LatencyMeter {

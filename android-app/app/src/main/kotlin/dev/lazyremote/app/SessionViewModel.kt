@@ -3,6 +3,10 @@ package dev.lazyremote.app
 import android.app.Application
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
@@ -12,6 +16,10 @@ import dev.lazyremote.app.net.HostConnection
 import dev.lazyremote.client.AbortHandle
 import dev.lazyremote.client.Camera
 import dev.lazyremote.client.ClientInput
+import dev.lazyremote.client.ControlMode
+import dev.lazyremote.client.CursorFollower
+import dev.lazyremote.client.FramePoint
+import dev.lazyremote.client.GestureAction
 import dev.lazyremote.client.ImeCapture
 import dev.lazyremote.client.InputQueue
 import dev.lazyremote.client.KeyCodes
@@ -21,6 +29,7 @@ import dev.lazyremote.client.KeyboardController
 import dev.lazyremote.client.LatencyMeter
 import dev.lazyremote.client.ModifierBar
 import dev.lazyremote.client.ModifierMode
+import dev.lazyremote.client.PauseControl
 import dev.lazyremote.client.ReconnectPolicy
 import dev.lazyremote.client.Reconnector
 import dev.lazyremote.client.ScreenSelection
@@ -29,7 +38,6 @@ import dev.lazyremote.client.SessionMachine
 import dev.lazyremote.client.SessionState
 import dev.lazyremote.client.VideoFrameDecision
 import dev.lazyremote.client.VideoStreamReducer
-import dev.lazyremote.client.WheelAccumulator
 import dev.lazyremote.client.abortable
 import dev.lazyremote.client.followCursor
 import dev.lazyremote.client.panCamera
@@ -68,10 +76,7 @@ import dev.lazyremote.protocol.StreamConfig
 import dev.lazyremote.protocol.Text
 import dev.lazyremote.protocol.TruncatedFrameException
 import dev.lazyremote.protocol.VideoFrame
-import dev.lazyremote.protocol.VideoPause
-import dev.lazyremote.protocol.VideoResume
 import dev.lazyremote.protocol.VideoState
-import dev.lazyremote.protocol.WheelAxis
 import java.io.IOException
 import java.util.Base64
 import java.util.Locale
@@ -94,9 +99,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Telas do cliente, uma para cada estado visual de SPEC-002 e SPEC-006. */
 enum class Screen { CONNECT, PIN, CONNECTING, SESSION, ENDED }
 
-/** Modo de controle da sessão (SPEC-004). */
-enum class ControlMode { TRACKPAD, DIRECT }
-
 /** Motivo exibido na tela `Ended`; os textos ficam nos recursos de string (SPEC-006). */
 enum class EndReason {
     ENDED_BY_CLIENT,
@@ -105,7 +107,10 @@ enum class EndReason {
     CONNECTION_LOST,
     PROTOCOL_ERROR,
     VERSION_INCOMPATIBLE,
-    NO_COMMON_CODEC,
+    NO_COMMON_CODEC;
+
+    /** The two programs cannot work together as they are, so trying the same address again is useless. */
+    val incompatible: Boolean get() = this == VERSION_INCOMPATIBLE || this == NO_COMMON_CODEC
 }
 
 /** Posição do cursor recebida do host, em pixels do quadro (SPEC-003). */
@@ -132,6 +137,8 @@ data class UiState(
     val protectedScreen: Boolean = false,
     val recovering: Boolean = false,
     val hasFrame: Boolean = false,
+    /** The image comes from the stream the host sends now; right after a reconnection it is still the old one. */
+    val imageCurrent: Boolean = false,
     val endedReason: EndReason? = null,
     val cursor: CursorUi? = null,
     val camera: Camera = Camera(),
@@ -145,17 +152,14 @@ data class UiState(
     /** A sessão aceita entrada do usuário (SPEC-004 e SPEC-005). */
     val inputEnabled: Boolean get() = state == SessionState.ACTIVE
 
+    /** Touches over the video. In Direct mode they point at the image, so it must be the current one. */
+    val touchEnabled: Boolean get() = inputEnabled && (controlMode == ControlMode.TRACKPAD || imageCurrent)
+
     /** Zoom diferente de 100%, que mostra o botão de redefinir (SPEC-004). */
     val zoomed: Boolean get() = camera.zoom > 1f
 }
 
 private val CLIENT_CODECS = setOf(Codec.JPEG, Codec.H264)
-
-/** Sensibilidade do trackpad; cada pixel deslizado vale mais que um pixel do cursor. */
-private const val TRACKPAD_SENSITIVITY = 1.6f
-
-/** Limite de `dx`/`dy` de `MouseMoveRelative` (SPEC-001). */
-private const val MAX_RELATIVE = 2048
 
 /** Último `seq` válido de `u32` antes de encerrar a sessão (SPEC-001). */
 private const val MAX_SEQ = 0xFFFF_FFFFL
@@ -195,8 +199,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private val machine = SessionMachine()
     private val inputQueue = InputQueue()
     private val modifiers = ModifierBar()
-    private val keyboard = KeyboardController(modifiers)
     private val imeCapture = ImeCapture()
+    private val keyboard = KeyboardController(modifiers, imeCapture)
     private val reconnectPolicy = ReconnectPolicy()
     private val reconnector = Reconnector(reconnectPolicy) { SystemClock.elapsedRealtime() }
     private val prefs = app.getSharedPreferences("lazy-remote", 0)
@@ -227,6 +231,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Decide quais quadros podem ir ao decodificador e quando o primeiro foi exibido. */
     private val video = VideoStreamReducer()
+    private val cursorFollower = CursorFollower()
 
     /**
      * Modo instrumentado (SPEC-003, "Medição de NFR-001"): ligado por opção de
@@ -246,17 +251,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private var lockoutJob: Job? = null
     private var recoveryJob: Job? = null
 
-    /** O app está em segundo plano (`onStop` até `onStart`). */
-    private var inBackground = false
-
-    /** O vídeo foi pausado pelo app ao ir para segundo plano, não pelo usuário (SPEC-006). */
-    private var backgroundPaused = false
-
-    /** Quadros-chave recebidos, para detectar se a recuperação de vídeo respondeu em 1 s. */
-    private var keyframeCount: Int = 0
-
-    private val scrollVertical = WheelAccumulator()
-    private val scrollHorizontal = WheelAccumulator()
+    /** Pausa do usuário e do app em segundo plano (SPEC-003 e SPEC-006). */
+    private val pause = PauseControl()
 
     // ---------------------------------------------------------------- endereço e pareamento
 
@@ -280,7 +276,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(message = getApplication<Application>().getString(R.string.qr_invalid)) }
             return false
         }
-        _ui.update { it.copy(address = trimmed, message = null, notice = null) }
+        if (trimmed == _ui.value.address) _ui.update { it.copy(message = null, notice = null) }
+        else onAddressChange(trimmed)
         return true
     }
 
@@ -507,10 +504,11 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 // esconder o vídeo antigo atrás do indicador de carregamento.
                 streamConfig = if (resumed) it.streamConfig else null,
                 hasFrame = resumed && it.hasFrame,
+                imageCurrent = false,
+                controlMode = if (resumed) it.controlMode else ControlMode.TRACKPAD,
                 camera = if (resumed) it.camera else Camera(),
                 // O host reenvia `MonitorList` e começa de novo pelo composto.
                 screens = ScreenSelection(),
-                paused = false,
                 protectedScreen = false,
                 recovering = false,
                 cursor = null,
@@ -524,8 +522,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         if (resumed) {
             sendQuietly(KeyframeRequest)
         }
-        // A conexão pode voltar com o app em segundo plano: ninguém decodifica o vídeo.
-        if (inBackground) pauseForBackground()
+        applyPause(pause.onConnected(resumed))
     }
 
     private fun onRejected(message: AuthRejected) {
@@ -615,6 +612,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 modifierModes = INACTIVE_MODIFIERS,
                 streamConfig = null,
                 hasFrame = false,
+                imageCurrent = false,
                 camera = Camera(),
                 screens = ScreenSelection(),
                 cursor = null,
@@ -670,26 +668,23 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 // de relógio: descarta o deslocamento e as amostras anteriores.
                 latencyMeter.reset()
                 _frames.value = null
+                stopRecovery()
                 _ui.update {
                     it.copy(
                         streamConfig = message,
                         hasFrame = false,
+                        imageCurrent = false,
                         // Nova região, nova geometria: zoom em 100% e centralizado (SPEC-003).
                         camera = Camera(),
                         cursor = null,
-                        recovering = false,
                     )
                 }
             }
             is VideoFrame -> {
-                if (message.keyframe) {
-                    keyframeCount += 1
-                    recoveryJob?.cancel()
-                    recoveryJob = null
-                }
                 // Só entrega ao decodificador o primeiro quadro-chave de cada configuração;
                 // `hasFrame` muda quando o decodificador confirma que desenhou o quadro.
                 if (video.onFrame(message.configId, message.keyframe) == VideoFrameDecision.DELIVER) {
+                    if (message.keyframe) stopRecovery()
                     if (instrumented) latencyMeter.onFrameReceived(message.captureUs, nowUs())
                     _frames.value = message
                 }
@@ -698,26 +693,16 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             is CursorPosition -> {
                 val config = _ui.value.streamConfig
                 if (config != null && message.configId == config.configId) {
-                    val camera = followCursor(
-                        _ui.value.camera,
-                        message.x.toFloat(),
-                        message.y.toFloat(),
-                        config.frameW,
-                        config.frameH,
-                    )
-                    _ui.update {
-                        it.copy(
-                            cursor = CursorUi(message.x.toFloat(), message.y.toFloat(), message.visible),
-                            camera = camera,
-                        )
-                    }
+                    val cursor = CursorUi(message.x.toFloat(), message.y.toFloat(), message.visible)
+                    _ui.update { it.copy(cursor = cursor) }
+                    if (cursorFollower.onCursor()) goAfterCursor()
                 }
             }
             is VideoState -> _ui.update {
                 when (message.state) {
-                    VideoState.STREAMING -> it.copy(paused = false, protectedScreen = false, recovering = false)
-                    VideoState.PAUSED -> it.copy(paused = true)
+                    VideoState.STREAMING -> it.copy(protectedScreen = false)
                     VideoState.PROTECTED_SCREEN -> it.copy(protectedScreen = true)
+                    // `PAUSED` só confirma o que o app pediu, e pode chegar depois de um pedido mais novo.
                     else -> it
                 }
             }
@@ -759,7 +744,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         if (machine.state != SessionState.ACTIVE) return
         val detectedAt = SystemClock.elapsedRealtime()
         machine.on(SessionEvent.ConnectionLost)
-        backgroundPaused = false
+        pause.onDisconnected()
         inputQueue.discardUnconfirmed()
         recoveryJob?.cancel()
         recoveryJob = null
@@ -849,118 +834,68 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- entrada de mouse e toque
 
-    fun trackpadTap() {
-        clickLeft()
-        sendEvents(keyboard.commandClick())
+    /** A finger landed on the video area, or the last one left it. */
+    fun onTouching(touching: Boolean) {
+        val pointing = touching && _ui.value.controlMode == ControlMode.DIRECT
+        if (cursorFollower.onFinger(pointing)) goAfterCursor()
     }
 
-    /** Clique direito por toque com dois dedos no modo Trackpad (SPEC-004). */
-    fun trackpadRightClick() {
-        sendInput { MouseButtonEvent(it, MouseButton.RIGHT, true) }
-        sendInput { MouseButtonEvent(it, MouseButton.RIGHT, false) }
-        sendEvents(keyboard.commandClick())
+    /**
+     * Carries out what the touch gestures decided over the image of [configId]. The host can have changed
+     * the stream meanwhile, and then the action points at an image that no longer exists.
+     */
+    fun onGesture(action: GestureAction, configId: Long) {
+        if (action != GestureAction.Release && configId != _ui.value.streamConfig?.configId) return
+        when (action) {
+            is GestureAction.Click -> {
+                sendEvents(keyboard.finishTyping())
+                action.at?.let(::moveTo)
+                sendInput { MouseButtonEvent(it, action.button, true) }
+                sendInput { MouseButtonEvent(it, action.button, false) }
+                sendEvents(keyboard.commandClick())
+                syncImeField()
+            }
+            is GestureAction.Press -> {
+                sendEvents(keyboard.finishTyping())
+                action.at?.let(::moveTo)
+                _ui.update { it.copy(dragging = true) }
+                sendInput { MouseButtonEvent(it, MouseButton.LEFT, true) }
+                syncImeField()
+            }
+            GestureAction.Release -> releaseDrag()
+            is GestureAction.MoveBy ->
+                sendInput { MouseMoveRelative(it, action.dx.toShort(), action.dy.toShort()) }
+            is GestureAction.MoveTo -> moveTo(action.at)
+            is GestureAction.Scroll -> sendInput { MouseWheel(it, action.axis, action.delta) }
+            is GestureAction.Pan -> applyPan(action.dx, action.dy)
+            is GestureAction.Zoom -> applyZoom(action.factor, action.focus.x, action.focus.y)
+        }
     }
 
-    /** Deslizar um dedo no modo Trackpad move o cursor de forma relativa. */
-    fun trackpadMove(dx: Float, dy: Float) {
-        // O deslize escala com o desktop virtual para continuar atravessando todas as telas.
-        val sensitivity = TRACKPAD_SENSITIVITY * _ui.value.screens.trackpadScale()
-        val scaledX = (dx * sensitivity).coerceIn(-MAX_RELATIVE.toFloat(), MAX_RELATIVE.toFloat())
-        val scaledY = (dy * sensitivity).coerceIn(-MAX_RELATIVE.toFloat(), MAX_RELATIVE.toFloat())
-        if (scaledX.toInt() == 0 && scaledY.toInt() == 0) return
-        sendInput { MouseMoveRelative(it, scaledX.toInt().toShort(), scaledY.toInt().toShort()) }
-    }
-
-    fun trackpadDragStart() {
-        _ui.update { it.copy(dragging = true) }
-        sendInput { MouseButtonEvent(it, MouseButton.LEFT, true) }
-    }
-
-    fun trackpadDrag(dx: Int, dy: Int) {
-        if (dx == 0 && dy == 0) return
-        sendInput { MouseMoveRelative(it, dx.coerceIn(-2048, 2048).toShort(), dy.coerceIn(-2048, 2048).toShort()) }
-    }
-
-    fun trackpadDragEnd() {
+    /** Ends a drag wherever it is, so the left button never stays pressed on the computer. */
+    private fun releaseDrag() {
+        if (!_ui.value.dragging) return
         _ui.update { it.copy(dragging = false) }
+        sendEvents(keyboard.finishTyping())
         sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
         sendEvents(keyboard.commandClick())
+        syncImeField()
     }
 
-    fun directTap(frameX: Float, frameY: Float) {
-        moveAbsolute(frameX.toInt(), frameY.toInt())
-        clickLeft()
-        sendEvents(keyboard.commandClick())
-    }
-
-    /** Clique direito por toque com dois dedos no modo Toque Direto (SPEC-004). */
-    fun directRightClick(frameX: Float, frameY: Float) {
-        moveAbsolute(frameX.toInt(), frameY.toInt())
-        sendInput { MouseButtonEvent(it, MouseButton.RIGHT, true) }
-        sendInput { MouseButtonEvent(it, MouseButton.RIGHT, false) }
-        sendEvents(keyboard.commandClick())
-    }
-
-    /** Um dedo arrastando sem clique longo move o cursor no modo Toque Direto. */
-    fun directMove(frameX: Float, frameY: Float) {
-        moveAbsolute(frameX.toInt(), frameY.toInt())
-    }
-
-    fun directDragStart(frameX: Float, frameY: Float) {
-        _ui.update { it.copy(dragging = true) }
-        moveAbsolute(frameX.toInt(), frameY.toInt())
-        sendInput { MouseButtonEvent(it, MouseButton.LEFT, true) }
-    }
-
-    fun directDragMove(frameX: Float, frameY: Float) {
-        moveAbsolute(frameX.toInt(), frameY.toInt())
-    }
-
-    fun directDragEnd(frameX: Float, frameY: Float) {
-        moveAbsolute(frameX.toInt(), frameY.toInt())
-        _ui.update { it.copy(dragging = false) }
-        sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
-        sendEvents(keyboard.commandClick())
-    }
-
-    private fun clickLeft() {
-        sendInput { MouseButtonEvent(it, MouseButton.LEFT, true) }
-        sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
-    }
-
-    private fun moveAbsolute(x: Int, y: Int) {
+    private fun moveTo(at: FramePoint) {
         val config = _ui.value.streamConfig ?: return
         sendInput {
             MouseMoveAbsolute(
                 it,
                 config.configId,
-                x.coerceIn(0, config.frameW - 1),
-                y.coerceIn(0, config.frameH - 1),
+                at.x.toInt().coerceIn(0, config.frameW - 1),
+                at.y.toInt().coerceIn(0, config.frameH - 1),
             )
         }
     }
 
-    /** Rolagem de dois dedos; pixels viram passos de 120 unidades (SPEC-004). */
-    fun scroll(dpX: Float, dpY: Float) {
-        if (kotlin.math.abs(dpY) >= kotlin.math.abs(dpX)) {
-            scrollHorizontal.reset()
-            scrollVertical.add(dpY).forEach { delta ->
-                sendInput { MouseWheel(it, WheelAxis.VERTICAL, delta) }
-            }
-        } else {
-            scrollVertical.reset()
-            scrollHorizontal.add(dpX).forEach { delta ->
-                sendInput { MouseWheel(it, WheelAxis.HORIZONTAL, delta) }
-            }
-        }
-    }
-
     fun toggleControlMode() {
-        if (_ui.value.dragging) {
-            _ui.update { it.copy(dragging = false) }
-            sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
-            sendEvents(keyboard.commandClick())
-        }
+        releaseDrag()
         val next = when (_ui.value.controlMode) {
             ControlMode.TRACKPAD -> ControlMode.DIRECT
             ControlMode.DIRECT -> ControlMode.TRACKPAD
@@ -979,43 +914,39 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         val state = _ui.value
         val (next, send) = state.screens.request(source, enabled = state.inputEnabled && !state.paused)
         if (send == null) return
-        if (state.dragging) {
-            _ui.update { it.copy(dragging = false) }
-            sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
-            sendEvents(keyboard.commandClick())
-        }
+        releaseDrag()
         _ui.update { it.copy(screens = next) }
         sendQuietly(MonitorSelect(send))
     }
 
     // ---------------------------------------------------------------- zoom e câmera
 
-    fun applyZoom(factor: Float, focusFrameX: Float, focusFrameY: Float) {
+    private fun applyZoom(factor: Float, focusFrameX: Float, focusFrameY: Float) {
         val config = _ui.value.streamConfig ?: return
         // O H.264 é decodificado direto na superfície e não pode ser ampliado sem que a
         // superfície cresça sobre a barra; nele o vídeo fica em 1× (SPEC-003).
         if (config.codec != Codec.JPEG) return
+        cursorFollower.onViewChosen()
         _ui.update {
             it.copy(camera = zoomCamera(it.camera, factor, focusFrameX, focusFrameY, config.frameW, config.frameH))
         }
     }
 
-    fun applyPan(dxFrame: Float, dyFrame: Float) {
+    private fun applyPan(dxFrame: Float, dyFrame: Float) {
         val config = _ui.value.streamConfig ?: return
         if (config.codec != Codec.JPEG) return
+        cursorFollower.onViewChosen()
         _ui.update { it.copy(camera = panCamera(it.camera, dxFrame, dyFrame, config.frameW, config.frameH)) }
     }
 
-    /**
-     * Desloca a câmera a partir de um movimento de dedos na tela. O conteúdo acompanha o
-     * dedo, por isso o deslocamento do quadro é oposto ao da tela (SPEC-004).
-     */
-    fun panByScreen(dxScreen: Float, dyScreen: Float, viewportWidth: Float) {
-        val config = _ui.value.streamConfig ?: return
-        val zoom = _ui.value.camera.zoom
-        if (viewportWidth <= 0f || zoom <= 1f) return
-        val scale = config.frameW / (viewportWidth * zoom)
-        applyPan(-dxScreen * scale, -dyScreen * scale)
+    /** Keeps the cursor in the visible part of an enlarged video. */
+    private fun goAfterCursor() {
+        _ui.update {
+            val cursor = it.cursor ?: return
+            val config = it.streamConfig ?: return
+            val camera = followCursor(it.camera, cursor.x, cursor.y, cursor.visible, config.frameW, config.frameH)
+            it.copy(camera = camera)
+        }
     }
 
     fun resetZoom() {
@@ -1024,52 +955,74 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- teclado
 
+    /** The invisible IME field. Compose state, not a `StateFlow`: a text field needs its value updated at once. */
+    var imeField by mutableStateOf(TextFieldValue(""))
+        private set
+
+    /** The [ImeCapture.generation] that [imeField] shows, handed back with each change made to it. */
+    var imeGeneration by mutableIntStateOf(0)
+        private set
+
     fun showKeyboard() {
         _ui.update { it.copy(keyboardVisible = true, notice = null) }
     }
 
     /** Oculta o teclado e solta qualquer modificador pressionado (SPEC-005). */
     fun hideKeyboard() {
-        sendEvents(modifiers.releaseAll())
-        imeCapture.reset()
+        sendEvents(keyboard.hideKeyboard())
+        syncImeField()
         _ui.update { it.copy(keyboardVisible = false, modifierModes = INACTIVE_MODIFIERS) }
     }
 
     /** Campo do IME novo, com o sentinela e sem histórico. */
-    fun newImeField(): TextFieldValue {
+    fun newImeField() {
         imeCapture.reset()
-        val text = imeCapture.displayedValue()
-        return TextFieldValue(text, TextRange(text.length))
+        showImeField()
     }
 
     /**
      * Captura o campo do IME sem perder caracteres: composição fica local, o delta
-     * confirmado vira `Backspace` e/ou `Text` (SPEC-005). Devolve o campo corrigido quando
-     * o sentinela precisa ser restaurado.
+     * confirmado vira `Backspace` e/ou `Text` (SPEC-005). `generation` is the one of the field
+     * the phone's keyboard changed.
      */
-    fun onImeValueChange(value: TextFieldValue): TextFieldValue? {
-        if (!_ui.value.inputEnabled || !_ui.value.keyboardVisible) return null
+    fun onImeValueChange(value: TextFieldValue, generation: Int) {
+        if (!_ui.value.inputEnabled || !_ui.value.keyboardVisible) return
         val composition = value.composition
-        val update = imeCapture.update(
+        val events = keyboard.imeChanged(
             value.text,
             composition?.start ?: -1,
             composition?.end ?: -1,
-        )
-        if (update.removed > 0) {
-            sendEvents(keyboard.backspaces(update.removed))
-            sendEvents(keyboard.commandClick())
+            generation,
+        ) ?: return
+        // The text field is controlled: it keeps what the phone's keyboard wrote unless it has to be rewritten.
+        imeField = value.withCursorAfterSentinel()
+        sendEvents(events)
+        syncImeField()
+    }
+
+    /** Redraws the field when the keyboard logic rewrote it; the new text also restarts the phone's keyboard. */
+    private fun syncImeField() {
+        if (imeGeneration != imeCapture.generation || imeField.text != imeCapture.displayedValue()) showImeField()
+    }
+
+    /** The phone's keyboard can take the cursor to the start of the field, where the sentinel has to stay. */
+    private fun TextFieldValue.withCursorAfterSentinel(): TextFieldValue =
+        if (text.isEmpty() || selection.min >= 1) {
+            this
+        } else {
+            copy(selection = TextRange(maxOf(1, selection.start), maxOf(1, selection.end)))
         }
-        if (update.committed.isNotEmpty()) sendEvents(keyboard.commitText(update.committed).events)
-        if (update.restoreSentinel) {
-            val text = imeCapture.displayedValue()
-            return TextFieldValue(text, TextRange(text.length))
-        }
-        return null
+
+    private fun showImeField() {
+        val text = imeCapture.displayedValue()
+        imeField = TextFieldValue(text, TextRange(text.length))
+        imeGeneration = imeCapture.generation
     }
 
     fun tapSpecialKey(code: Int) {
         val outcome = keyboard.specialKey(code)
         sendEvents(outcome.events)
+        syncImeField()
         if (outcome.warning == KeyOutcome.Warning.CTRL_ALT_DEL) {
             _ui.update { it.copy(notice = getApplication<Application>().getString(R.string.ctrl_alt_del_blocked)) }
         } else {
@@ -1084,19 +1037,14 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun tapModifier(modifier: KeyModifier) {
         _ui.update { it.copy(notice = null) }
-        sendEvents(modifiers.tap(modifier, SystemClock.elapsedRealtime()))
-        syncModifierModes()
+        sendEvents(keyboard.tapModifier(modifier, SystemClock.elapsedRealtime()))
+        syncImeField()
     }
 
     fun longPressModifier(modifier: KeyModifier) {
         _ui.update { it.copy(notice = null) }
-        sendEvents(modifiers.longPress(modifier))
-        syncModifierModes()
-    }
-
-    private fun syncModifierModes() {
-        val modes = KeyModifier.entries.associateWith { modifiers.mode(it) }
-        _ui.update { it.copy(modifierModes = modes) }
+        sendEvents(keyboard.longPressModifier(modifier))
+        syncImeField()
     }
 
     fun tapEscape() = tapSpecialKey(KeyCodes.ESC)
@@ -1104,19 +1052,34 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- vídeo
 
     fun togglePause() {
-        val paused = !_ui.value.paused
-        sendQuietly(if (paused) VideoPause else VideoResume)
-        _ui.update { it.copy(paused = paused, protectedScreen = false) }
+        if (_ui.value.inputEnabled) applyPause(pause.toggle())
     }
 
-    /** Chamado pela thread de vídeo quando o decodificador desenhou um quadro. */
-    fun onFrameRendered() {
-        if (_ui.value.hasFrame) return
+    /** Envia o que a pausa pede ao host e mostra o estado dela. */
+    private fun applyPause(messages: List<Message>) {
+        messages.forEach(::sendQuietly)
+        _ui.update {
+            it.copy(
+                paused = it.inputEnabled && pause.paused,
+                // Depois de uma pausa, o host avisa de novo se a tela ainda estiver protegida.
+                protectedScreen = it.protectedScreen && messages.isEmpty(),
+            )
+        }
+    }
+
+    /** Chamado pela thread de vídeo quando o decodificador desenhou um quadro de [configId]. */
+    fun onFrameRendered(configId: Long) {
+        if (_ui.value.imageCurrent) return
         viewModelScope.launch {
-            if (video.onRendered()) {
+            if (video.onRendered(configId)) {
                 _ui.update {
-                    it.copy(hasFrame = true, recovering = false, screens = it.screens.onFrameRendered())
+                    it.copy(
+                        hasFrame = true,
+                        imageCurrent = true,
+                        screens = it.screens.onFrameRendered(),
+                    )
                 }
+                applyPause(pause.onImage())
             }
         }
     }
@@ -1172,15 +1135,20 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         // Em "Recuperando", um novo erro ainda pede outro quadro-chave: o anterior
         // pode ter sido descartado pelo decodificador.
         if (recoveryJob?.isActive == true) return
-        val seen = keyframeCount
         sendQuietly(KeyframeRequest)
         recoveryJob = viewModelScope.launch {
             // SPEC-003: só mostra "Recuperando vídeo…" se o quadro-chave não chegar em 1 s.
             delay(1_000)
-            if (keyframeCount == seen) {
-                _ui.update { it.copy(recovering = true) }
-            }
+            video.onKeyframeLate()
+            _ui.update { it.copy(recovering = video.recovering) }
         }
+    }
+
+    /** O quadro-chave chegou, ou não é mais esperado. */
+    private fun stopRecovery() {
+        recoveryJob?.cancel()
+        recoveryJob = null
+        if (_ui.value.recovering) _ui.update { it.copy(recovering = false) }
     }
 
     /** Pede um quadro-chave novo, por exemplo ao recriar a superfície de vídeo. */
@@ -1207,24 +1175,13 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      * `ReleaseAll` e `VideoPause` saem na ordem pela fila única de envio.
      */
     fun onAppBackground() {
-        if (inBackground) return
-        inBackground = true
-        if (!_ui.value.inputEnabled) return
-        if (_ui.value.dragging) {
-            sendInput { MouseButtonEvent(it, MouseButton.LEFT, false) }
-            _ui.update { it.copy(dragging = false) }
+        if (pause.inBackground) return
+        if (_ui.value.inputEnabled) {
+            releaseDrag()
+            hideKeyboard()
+            sendInput { ReleaseAll(it) }
         }
-        hideKeyboard()
-        sendInput { ReleaseAll(it) }
-        pauseForBackground()
-    }
-
-    /** Pausa o vídeo por causa do segundo plano, sem mexer numa pausa feita pelo usuário. */
-    private fun pauseForBackground() {
-        if (_ui.value.paused || backgroundPaused) return
-        backgroundPaused = true
-        sendQuietly(VideoPause)
-        _ui.update { it.copy(paused = true, protectedScreen = false) }
+        applyPause(pause.onBackground())
     }
 
     /**
@@ -1232,17 +1189,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      * quadro-chave. Sem sessão ativa (por exemplo, durante uma reconexão), não envia nada: o
      * fluxo de reconexão já pede o quadro-chave.
      */
-    fun onAppForeground() {
-        if (!inBackground) return
-        inBackground = false
-        if (!backgroundPaused) return
-        backgroundPaused = false
-        _ui.update { it.copy(paused = false) }
-        if (_ui.value.inputEnabled) {
-            sendQuietly(VideoResume)
-            sendQuietly(KeyframeRequest)
-        }
-    }
+    fun onAppForeground() = applyPause(pause.onForeground())
 
     /**
      * Activity sendo finalizada (inclusive pela lista de recentes): `Close(ended_by_client)`
@@ -1259,7 +1206,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         // Um encerramento atrasado não pode aparecer por cima da tela de conexão, e a
         // primeira decisão vence.
         if (_ui.value.screen == Screen.CONNECT || machine.state == SessionState.ENDED) return
-        backgroundPaused = false
+        pause.onDisconnected()
         machine.on(SessionEvent.Ended(closeReasonOf(reason)))
         _ui.update {
             it.copy(
@@ -1279,14 +1226,13 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 protectedScreen = false,
                 recovering = false,
                 hasFrame = false,
+                imageCurrent = false,
                 reconnectAttempt = 0,
                 reconnectTotal = 0,
                 lockoutSeconds = 0,
             )
         }
         inputQueue.discardUnconfirmed()
-        scrollVertical.reset()
-        scrollHorizontal.reset()
         modifiers.clear()
         imeCapture.reset()
         video.reset()
@@ -1295,8 +1241,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         closeAll()
     }
 
-    /** Volta para a tela de Conectar, com o endereço quando a ação pede (SPEC-006). */
-    fun backToConnect(reconnectAgain: Boolean) {
+    /** Leaves the ended session. The address stays when connecting again can work. */
+    fun leaveEnded() {
         closeAll()
         machine.reset()
         modifiers.clear()
@@ -1304,7 +1250,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         video.reset()
         latencyMeter.reset()
         _frames.value = null
-        val address = if (reconnectAgain) _ui.value.address else ""
+        val address = if (_ui.value.endedReason?.incompatible == true) "" else _ui.value.address
         _ui.value = UiState(address = address, knownHosts = loadKnownHosts())
     }
 
@@ -1317,6 +1263,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 is ClientInput.TypedText -> sendInput { Text(it, input.text) }
             }
         }
+        // A key or a click can release a modifier: the bar always shows what is really pressed.
+        _ui.update { state -> state.copy(modifierModes = KeyModifier.entries.associateWith { modifiers.mode(it) }) }
     }
 
     private fun sendInput(factory: (Long) -> InputMessage) {

@@ -23,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** SPEC-002 AC-11. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReconnectorTest {
 
@@ -85,6 +86,7 @@ class BlockingIoTest {
         override fun close() = closed.countDown()
     }
 
+    /** SPEC-006 AC-1, AC-7. */
     @Test
     fun `despedida com escrita travada fecha a conexao no prazo`() {
         val writer = Executors.newSingleThreadExecutor()

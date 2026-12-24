@@ -10,12 +10,13 @@ private const val FRAME_W = 1920
 private const val FRAME_H = 1080
 private val phone = videoViewport(1080f, 2000f, FRAME_W, FRAME_H)
 
-/** Pinça como transformação local do vídeo, nos dois modos de controle (SPEC-004, AC-21 a AC-23). */
+/** Pinça como transformação local do vídeo, nos dois modos de controle (SPEC-004 AC-4 a AC-6). */
 class ViewTransformTest {
 
     private fun frameOf(camera: Camera, screen: ScreenPoint): FramePoint =
         assertNotNull(touchToFrame(screen.x, screen.y, phone, camera, FRAME_W, FRAME_H))
 
+    /** SPEC-003 AC-21. */
     @Test
     fun `pinca mantem o pixel sob o ponto focal e nao passa de 4x`() {
         var camera = Camera()
@@ -37,9 +38,11 @@ class ViewTransformTest {
         assertEquals(Camera(), back)
     }
 
+    /** SPEC-003 AC-22. */
     @Test
     fun `toque depois da pinca converte com zoom e deslocamento correntes`() {
-        // AC-22: zoom 2,5x; o centro do vídeo na tela cai no centro do recorte visível.
+        // SPEC-004, "Conversão de coordenadas", com zoom 2,5x: o centro do vídeo na tela cai no centro
+        // do recorte visível.
         val camera = zoomCamera(Camera(), 2.5f, 960f, 540f, FRAME_W, FRAME_H)
         val center = frameOf(camera, ScreenPoint(phone.x + phone.w / 2f, phone.y + phone.h / 2f))
         assertEquals(960f, center.x, 0.5f)
@@ -58,10 +61,10 @@ class ViewTransformTest {
 
     @Test
     fun `no trackpad com zoom a visualizacao acompanha o cursor sem expor area vazia`() {
-        // AC-21: cursor se movendo para a direita com 2x.
+        // SPEC-004 AC-6, SPEC-003 AC-21: cursor se movendo para a direita com 2x.
         var camera = zoomCamera(Camera(), 2f, 480f, 270f, FRAME_W, FRAME_H)
         for (x in 400..1900 step 50) {
-            camera = followCursor(camera, x.toFloat(), 270f, FRAME_W, FRAME_H)
+            camera = followCursor(camera, x.toFloat(), 270f, true, FRAME_W, FRAME_H)
             val screen = frameToScreen(camera, phone, FRAME_W, FRAME_H, x.toFloat(), 270f)
             assertNotNull(screen, "cursor em $x ficou fora da área visível")
             assertTrue(camera.panX in 0f..(FRAME_W - FRAME_W / camera.zoom))
@@ -69,9 +72,26 @@ class ViewTransformTest {
         assertEquals(FRAME_W - FRAME_W / 2f, camera.panX, 0.5f)
     }
 
+    /** SPEC-004 AC-6: the margin is 10% of the visible part, at each of its edges. */
+    @Test
+    fun `view moves only when the cursor enters the margin`() {
+        // It shows 960 x 540 pixels of the frame, from (480, 270) on: the margins are 96 and 54 pixels wide.
+        val camera = Camera(2f, 480f, 270f)
+        fun after(x: Float, y: Float) = followCursor(camera, x, y, true, FRAME_W, FRAME_H)
+        for ((x, y) in listOf(577f to 540f, 1343f to 540f, 960f to 325f, 960f to 755f)) {
+            assertEquals(camera, after(x, y), "$x, $y")
+        }
+        assertEquals(479f, after(575f, 540f).panX, 0.01f)
+        assertEquals(481f, after(1345f, 540f).panX, 0.01f)
+        assertEquals(269f, after(960f, 323f).panY, 0.01f)
+        assertEquals(271f, after(960f, 757f).panY, 0.01f)
+    }
+
+    /** SPEC-003 AC-23. */
     @Test
     fun `girar o celular preserva o zoom e nunca expõe area vazia`() {
-        // AC-23: a câmera vive em pixels do quadro; outro contêiner só muda o retângulo do vídeo.
+        // SPEC-004, "Casos-limite" (rotação): a câmera vive em pixels do quadro; outro contêiner só
+        // muda o retângulo do vídeo.
         val camera = zoomCamera(Camera(), 2f, 1800f, 1000f, FRAME_W, FRAME_H)
         val landscape = videoViewport(2000f, 1080f, FRAME_W, FRAME_H)
         assertEquals(camera, clampCamera(camera, FRAME_W, FRAME_H))
@@ -86,20 +106,12 @@ class ViewTransformTest {
     }
 
     @Test
-    fun `nova configuracao redefine o zoom e o deslocamento`() {
-        assertEquals(Camera(), Camera())
-        val zoomed = zoomCamera(Camera(), 3f, 100f, 100f, FRAME_W, FRAME_H)
-        // O app troca a câmera por Camera() em cada StreamConfig; com outro quadro ela é válida.
-        assertEquals(1f, clampCamera(Camera(), 1280, 720).zoom, 0.001f)
-        assertTrue(zoomed.zoom > 1f)
-    }
-
-    @Test
     fun `toque nas barras do contorno e ignorado com zoom`() {
         val camera = zoomCamera(Camera(), 2f, 960f, 540f, FRAME_W, FRAME_H)
         assertNull(touchToFrame(5f, 5f, phone, camera, FRAME_W, FRAME_H))
     }
 
+    /** SPEC-004 AC-17. */
     @Test
     fun `quadro de monitor com origem negativa usa so pixels do quadro`() {
         // A câmera não conhece o desktop virtual: o quadro 1920x540 do composto converte igual.

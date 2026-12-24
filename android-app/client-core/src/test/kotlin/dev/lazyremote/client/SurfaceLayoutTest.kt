@@ -121,6 +121,7 @@ class SurfaceLayoutTest {
         )
     }
 
+    /** SPEC-003 AC-7. */
     @Test
     fun `em nenhum zoom ou pan a transformacao expoe area vazia`() {
         val cameras = listOf(

@@ -1,8 +1,8 @@
-// Versões a conferir quando o Android SDK estiver instalado.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.jaredsburrows.license")
 }
 
 android {
@@ -29,6 +29,26 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    lint {
+        warningsAsErrors = true
+        // New library versions appear on their own, without any change here, so they are not warnings.
+        informational += "GradleDependency"
+        // The launcher icon waits for an approved design.
+        informational += "MissingApplicationIcon"
+    }
+}
+
+// Input of scripts/generate-notices.sh. Nothing is copied into the APK.
+licenseReport {
+    generateCsvReport = true
+    generateHtmlReport = false
+    generateJsonReport = false
+    generateTextReport = false
+    copyCsvReportToAssets = false
+    copyHtmlReportToAssets = false
+    copyJsonReportToAssets = false
+    copyTextReportToAssets = false
 }
 
 dependencies {

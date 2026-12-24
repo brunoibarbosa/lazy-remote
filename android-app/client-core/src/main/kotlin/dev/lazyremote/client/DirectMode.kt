@@ -163,19 +163,21 @@ fun frameToScreen(
 }
 
 /**
- * Move a câmera para manter o cursor fora da margem de 10% da área visível, sem expor
- * área vazia além do quadro (SPEC-004, AC-6). Sem zoom, nada muda.
+ * Moves the camera to keep the cursor out of the 10% margin of the visible area, without
+ * exposing anything beyond the frame. Nothing changes without zoom or with a cursor that is not
+ * [visible]: it is on another screen, or Windows hid it while typing.
  */
 fun followCursor(
     camera: Camera,
     frameX: Float,
     frameY: Float,
+    visible: Boolean,
     frameW: Int,
     frameH: Int,
     margin: Float = 0.1f,
 ): Camera {
     val current = clampCamera(camera, frameW, frameH)
-    if (current.zoom <= 1f) return current
+    if (!visible || current.zoom <= 1f) return current
     val visibleW = frameW / current.zoom
     val visibleH = frameH / current.zoom
     val boundedMargin = margin.coerceIn(0f, 0.5f)
@@ -191,34 +193,64 @@ fun followCursor(
 }
 
 /**
+ * Tells when [followCursor] applies. In Direct mode a finger points at the image, so moving the
+ * image would change what is under the finger: the view waits for it to leave.
+ */
+class CursorFollower {
+    private var pointing = false
+    private var waiting = false
+
+    /** The cursor moved. Returns whether the view goes after it now. */
+    fun onCursor(): Boolean {
+        waiting = pointing
+        return !pointing
+    }
+
+    /** A finger started or stopped [pointing] at the image. Returns whether the view goes after the cursor now. */
+    fun onFinger(pointing: Boolean): Boolean {
+        this.pointing = pointing
+        if (pointing || !waiting) return false
+        waiting = false
+        return true
+    }
+
+    /** The user moved or resized the image: what they chose to see wins over the cursor. */
+    fun onViewChosen() {
+        waiting = false
+    }
+}
+
+/**
  * Repetição de toque no modo Toque Direto (SPEC-004): dois toques a até 300 ms e 24 dp
- * reaproveitam o ponto do primeiro, para o Windows reconhecer o duplo clique sem
- * microdeslocamento do dedo. A tolerância é recebida em pixels da tela.
+ * reaproveitam o pixel do quadro do primeiro, para o Windows reconhecer o duplo clique sem
+ * microdeslocamento do dedo. Guardar o pixel, e não o ponto da tela, mantém o alvo mesmo
+ * quando a imagem ampliada se move entre os toques. A tolerância é recebida em pixels da tela.
  */
 class DoubleTapTracker(
     private val intervalMs: Long = 300L,
     private val tolerancePx: Float = 24f,
 ) {
-    private var lastAtMs: Long? = null
-    private var lastPoint: ScreenPoint? = null
+    private class Tap(val upAtMs: Long, val point: ScreenPoint, val target: FramePoint)
 
-    /** Devolve o ponto a usar no toque atual, repetindo o anterior dentro da tolerância. */
-    fun reuse(nowMs: Long, point: ScreenPoint): ScreenPoint {
-        val previousAt = lastAtMs
-        val previous = lastPoint
-        val repeated = previous != null && previousAt != null &&
-            nowMs - previousAt in 0L..intervalMs &&
-            hypot(point.x - previous.x, point.y - previous.y) <= tolerancePx
-        val chosen = if (repeated) previous!! else point
-        lastAtMs = nowMs
-        lastPoint = chosen
-        return chosen
+    private var last: Tap? = null
+
+    /**
+     * Devolve o pixel a clicar: [target], ou o do toque anterior se [point] o repete. O intervalo vai do fim de
+     * um toque ao começo do outro, como no Android: a duração do segundo toque não conta.
+     */
+    fun reuse(downAtMs: Long, upAtMs: Long, point: ScreenPoint, target: FramePoint): FramePoint {
+        val previous = last?.takeIf {
+            downAtMs - it.upAtMs in 0L..intervalMs &&
+                hypot(point.x - it.point.x, point.y - it.point.y) <= tolerancePx
+        }
+        val tap = Tap(upAtMs, previous?.point ?: point, previous?.target ?: target)
+        last = tap
+        return tap.target
     }
 
     /** Esquece o toque anterior, usado ao trocar de modo ou de conexão. */
     fun reset() {
-        lastAtMs = null
-        lastPoint = null
+        last = null
     }
 }
 

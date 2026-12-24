@@ -88,7 +88,7 @@ class ScreenSelectionTest {
 
     @Test
     fun `tela exibida desconectada volta ao composto com aviso`() {
-        // SPEC-003, Cenário 12 e AC-24.
+        // SPEC-003 AC-24 e Cenário 12.
         val viewing = ScreenSelection().onMonitorList(list(2, monitor(1, 0), monitor(2, 1920)))
         val after = viewing.onMonitorList(single)
         assertEquals(0, after.source)
@@ -117,7 +117,7 @@ class ScreenSelectionTest {
 
     @Test
     fun `lista nova invalida indices anteriores`() {
-        // AC-25: com a lista reduzida, o índice 2 deixa de ser aceito.
+        // SPEC-003 AC-25: com a lista reduzida, o índice 2 deixa de ser aceito.
         val state = ScreenSelection().onMonitorList(dual).onMonitorList(single)
         assertNull(state.request(2, enabled = true).second)
     }

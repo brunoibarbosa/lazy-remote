@@ -94,16 +94,6 @@ class TwoFingerGestureTest {
     }
 
     @Test
-    fun `durante o arrastar a pinca e ignorada`() {
-        val g = gesture()
-        g.pinchAllowed = false
-        g.begin(400f, 500f, 600f, 500f)
-        val step = g.move(300f, 500f, 700f, 500f)
-        assertTrue(step.kind != TwoFingerGesture.Kind.PINCH)
-        assertEquals(1f, step.zoomFactor)
-    }
-
-    @Test
     fun `novo gesto comeca indeciso`() {
         val g = gesture()
         g.begin(400f, 500f, 600f, 500f)

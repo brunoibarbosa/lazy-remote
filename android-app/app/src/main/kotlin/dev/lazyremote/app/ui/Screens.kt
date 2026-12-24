@@ -3,8 +3,11 @@ package dev.lazyremote.app.ui
 import dev.lazyremote.app.R
 
 import android.os.SystemClock
+import android.text.InputType
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.ViewTreeObserver
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -47,11 +51,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -59,67 +65,97 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import dev.lazyremote.app.ControlMode
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import dev.lazyremote.app.EndReason
 import dev.lazyremote.app.Screen
 import dev.lazyremote.app.SessionViewModel
 import dev.lazyremote.app.UiState
 import dev.lazyremote.app.qr.QrScannerDialog
 import dev.lazyremote.app.video.VideoDecoder
+import dev.lazyremote.client.BackAction
 import dev.lazyremote.client.Camera
-import dev.lazyremote.client.DoubleTapTracker
-import dev.lazyremote.client.FramePoint
+import dev.lazyremote.client.ControlMode
+import dev.lazyremote.client.Finger
+import dev.lazyremote.client.GestureAction
 import dev.lazyremote.client.KeyCodes
 import dev.lazyremote.client.KeyModifier
 import dev.lazyremote.client.ModifierMode
 import dev.lazyremote.client.Rect
-import dev.lazyremote.client.ScreenPoint
+import dev.lazyremote.client.SessionGestures
 import dev.lazyremote.client.SessionState
-import dev.lazyremote.client.TwoFingerGesture
+import dev.lazyremote.client.TouchSample
+import dev.lazyremote.client.VideoFraming
 import dev.lazyremote.protocol.SOURCE_COMPOSITE
+import dev.lazyremote.client.backAction
 import dev.lazyremote.client.frameToScreen
 import dev.lazyremote.client.surfaceLayout
-import dev.lazyremote.client.touchToFrame
 import dev.lazyremote.client.videoViewport
 import dev.lazyremote.client.visibleFrame
 import dev.lazyremote.protocol.Codec
-import kotlin.math.roundToInt
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun LazyRemoteApp(vm: SessionViewModel) {
     val ui by vm.ui.collectAsState()
+    // The question belongs to the session screen and goes away with it.
+    var confirmingEnd by remember(ui.screen) { mutableStateOf(false) }
+
+    val back = backAction(ui.state)
+    BackHandler(enabled = back != null) {
+        when (back) {
+            BackAction.EDIT_ADDRESS -> vm.backToConnectFromPin()
+            BackAction.CANCEL_CONNECTING -> vm.cancelConnecting()
+            BackAction.CONFIRM_END -> confirmingEnd = true
+            BackAction.LEAVE_ENDED -> vm.leaveEnded()
+            null -> Unit
+        }
+    }
+
     when (ui.screen) {
         Screen.CONNECT -> ConnectScreen(ui, vm)
         Screen.PIN -> PinScreen(ui, vm)
         Screen.CONNECTING -> ConnectingScreen(ui, onCancel = vm::cancelConnecting)
-        Screen.SESSION -> SessionScreen(ui, vm)
+        Screen.SESSION -> SessionScreen(
+            ui = ui,
+            vm = vm,
+            confirmingEnd = confirmingEnd,
+            onConfirmingEndChange = { confirmingEnd = it },
+        )
         Screen.ENDED -> EndedScreen(ui, vm)
     }
     if (ui.hostChanged) {
@@ -332,29 +368,40 @@ private fun ConnectingScreen(ui: UiState, onCancel: () -> Unit) {
 // ------------------------------------------------------------------ sessão
 
 @Composable
-private fun SessionScreen(ui: UiState, vm: SessionViewModel) {
-    var confirmEnd by remember { mutableStateOf(false) }
+private fun SessionScreen(
+    ui: UiState,
+    vm: SessionViewModel,
+    confirmingEnd: Boolean,
+    onConfirmingEndChange: (Boolean) -> Unit,
+) {
     var functionKeys by remember { mutableStateOf(false) }
     var modeNotice by remember { mutableStateOf<String?>(null) }
     val noticeTrackpad = stringResource(R.string.mode_notice_trackpad)
     val noticeDirect = stringResource(R.string.mode_notice_direct)
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    if (confirmEnd) {
+    // Nobody touches the phone while only watching, and that must not turn its screen off.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+
+    if (confirmingEnd) {
         AlertDialog(
-            onDismissRequest = { confirmEnd = false },
+            onDismissRequest = { onConfirmingEndChange(false) },
             title = { Text(stringResource(R.string.session_end_confirm_title)) },
             text = { Text(stringResource(R.string.session_end_confirm_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirmEnd = false
+                        onConfirmingEndChange(false)
                         vm.endSession()
                     },
                 ) { Text(stringResource(R.string.session_end_confirm_action)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmEnd = false }) {
+                TextButton(onClick = { onConfirmingEndChange(false) }) {
                     Text(stringResource(R.string.session_cancel))
                 }
             },
@@ -415,7 +462,7 @@ private fun SessionScreen(ui: UiState, vm: SessionViewModel) {
             onTogglePause = vm::togglePause,
             onZoomReset = vm::resetZoom,
             onSelectScreen = vm::selectScreen,
-            onEnd = { confirmEnd = true },
+            onEnd = { onConfirmingEndChange(true) },
         )
         ui.notice?.let { notice ->
             Text(
@@ -456,6 +503,7 @@ private fun SessionScreen(ui: UiState, vm: SessionViewModel) {
                 onModifierLongPress = vm::longPressModifier,
             )
             ImeField(vm = vm, visible = ui.keyboardVisible)
+            KeyboardHiddenBySystem(onHidden = vm::hideKeyboard)
         }
     }
 }
@@ -593,7 +641,6 @@ private fun VideoArea(ui: UiState, vm: SessionViewModel) {
     // (limitação registrada na SPEC-003). A câmera efetiva mantém desenho, cursor e toque
     // coerentes em qualquer codec.
     val camera = if (config?.codec == Codec.JPEG) ui.camera else Camera()
-    val zoomed by rememberUpdatedState(camera.zoom > 1f)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black).clipToBounds()) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
@@ -605,101 +652,38 @@ private fun VideoArea(ui: UiState, vm: SessionViewModel) {
                 Rect(0f, 0f, widthPx, heightPx)
             }
         }
-        val frameAt: (Offset) -> FramePoint? by rememberUpdatedState { position ->
-            if (config == null) {
-                null
-            } else {
-                touchToFrame(position.x, position.y, viewport, camera, config.frameW, config.frameH)
-            }
-        }
-        // O ponto focal da pinça pode cair nas barras: usa o ponto mais próximo do vídeo.
-        val focusAt: (Offset) -> FramePoint? by rememberUpdatedState { position ->
-            frameAt(
-                Offset(
-                    position.x.coerceIn(viewport.x, viewport.x + viewport.w - 0.01f),
-                    position.y.coerceIn(viewport.y, viewport.y + viewport.h - 0.01f),
-                ),
-            )
-        }
-        // SPEC-004: o segundo toque do duplo clique reaproveita o ponto do primeiro.
-        val tapTolerancePx = with(density) { 24.dp.toPx() }
-        val twoFingerSlopPx = with(density) { 10.dp.toPx() }
-        val pinchThresholdPx = with(density) { 12.dp.toPx() }
-        val doubleTap = remember(tapTolerancePx) { DoubleTapTracker(tolerancePx = tapTolerancePx) }
-        LaunchedEffect(ui.controlMode) { doubleTap.reset() }
-
         if (config != null) {
             VideoSurface(ui = ui, vm = vm, viewport = viewport, camera = camera)
             CursorOverlay(ui = ui, viewport = viewport, camera = camera)
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .sessionGestures(
-                        enabled = ui.inputEnabled,
-                        mode = ui.controlMode,
-                        isZoomed = { zoomed },
-                        viewport = viewport,
-                        frameAt = { frameAt(it) },
-                        twoFingerSlopPx = twoFingerSlopPx,
-                        pinchThresholdPx = pinchThresholdPx,
-                        onTap = { screen ->
-                            if (ui.controlMode == ControlMode.TRACKPAD) {
-                                vm.trackpadTap()
-                            } else {
-                                val point = doubleTap.reuse(
-                                    SystemClock.elapsedRealtime(),
-                                    ScreenPoint(screen.x, screen.y),
-                                )
-                                frameAt(Offset(point.x, point.y))?.let { vm.directTap(it.x, it.y) }
-                            }
-                        },
-                        onTwoFingerTap = { frame ->
-                            if (ui.controlMode == ControlMode.TRACKPAD) {
-                                vm.trackpadRightClick()
-                            } else {
-                                frame?.let { vm.directRightClick(it.x, it.y) }
-                            }
-                        },
-                        onLongPressStart = { frame ->
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (ui.controlMode == ControlMode.TRACKPAD) {
-                                vm.trackpadDragStart()
-                            } else {
-                                frame?.let { vm.directDragStart(it.x, it.y) }
-                            }
-                        },
-                        onCursorMove = { delta, frame ->
-                            if (ui.controlMode == ControlMode.TRACKPAD) {
-                                vm.trackpadMove(delta.x, delta.y)
-                            } else {
-                                frame?.let { vm.directMove(it.x, it.y) }
-                            }
-                        },
-                        onDrag = { delta, frame ->
-                            if (ui.controlMode == ControlMode.TRACKPAD) {
-                                vm.trackpadDrag(delta.x.roundToInt(), delta.y.roundToInt())
-                            } else {
-                                frame?.let { vm.directDragMove(it.x, it.y) }
-                            }
-                        },
-                        onDragEnd = { frame ->
-                            if (ui.controlMode == ControlMode.TRACKPAD) {
-                                vm.trackpadDragEnd()
-                            } else {
-                                frame?.let { vm.directDragEnd(it.x, it.y) }
-                            }
-                        },
-                        onScroll = { delta -> vm.scroll(delta.x, delta.y) },
-                        onZoom = { factor, position ->
-                            doubleTap.reset()
-                            focusAt(position)?.let { vm.applyZoom(factor, it.x, it.y) }
-                        },
-                        onPan = { delta ->
-                            doubleTap.reset()
-                            vm.panByScreen(delta.x, delta.y, viewport.w)
-                        },
-                    ),
+
+            val framing by rememberUpdatedState(
+                VideoFraming(viewport, camera, config.frameW, config.frameH, ui.screens.trackpadScale()),
             )
+            // A gesture never crosses a change of mode, of layout or of the image it points at.
+            val gestures = remember(ui.controlMode, viewport, density.density, config.configId) {
+                SessionGestures(ui.controlMode, density.density) { framing }
+            }
+            // In Direct mode the neutral bars do nothing, so only the video needs the edges.
+            val touchArea = if (ui.controlMode == ControlMode.DIRECT) {
+                viewport
+            } else {
+                Rect(0f, 0f, widthPx, heightPx)
+            }
+            key(gestures) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .systemGestureExclusion {
+                            with(touchArea) { ComposeRect(x, y, x + w, y + h) }
+                        }
+                        .sessionGestures(ui.touchEnabled, gestures, vm::onTouching) { action ->
+                            if (action is GestureAction.Press) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            vm.onGesture(action, config.configId)
+                        },
+                )
+            }
         }
 
         if (ui.paused) {
@@ -717,7 +701,7 @@ private fun VideoArea(ui: UiState, vm: SessionViewModel) {
         if (config != null && ui.hasFrame && !ui.paused && !ui.screens.switching) {
             SourceBadge(ui = ui, config = config)
         }
-        if (ui.recovering) {
+        if (ui.recovering && !ui.paused) {
             Text(
                 text = stringResource(R.string.video_recovering),
                 style = MaterialTheme.typography.labelMedium,
@@ -752,7 +736,7 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect, came
         VideoDecoder(
             surfaceView,
             onError = { vm.onVideoDecodeError() },
-            onRendered = { vm.onFrameRendered() },
+            onRendered = vm::onFrameRendered,
             onTiming = { captureUs, decodedUs, displayedUs ->
                 vm.onFrameTiming(captureUs, decodedUs, displayedUs)
             },
@@ -789,7 +773,7 @@ private fun VideoSurface(ui: UiState, vm: SessionViewModel, viewport: Rect, came
     // quadro aceito, então este coletor o recebe ao começar em vez de perder o primeiro.
     LaunchedEffect(decoder, surfaceReady) {
         if (!surfaceReady) return@LaunchedEffect
-        vm.frames.collect { frame -> frame?.let { decoder.decode(it.data, it.keyframe, it.captureUs) } }
+        vm.frames.collect { frame -> frame?.let { decoder.decode(it.data, it.keyframe, it.captureUs, it.configId) } }
     }
 
     val density = LocalDensity.current
@@ -1060,7 +1044,16 @@ private fun ModifierKeyButton(
             .modifierKeys(enabled = enabled, onTap = { onModifier(modifier) }, onLongPress = {
                 onModifierLongPress(modifier)
             })
-            .semantics { contentDescription = description }
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+                role = Role.Button
+                if (enabled) {
+                    onClick { onModifier(modifier); true }
+                    onLongClick { onModifierLongPress(modifier); true }
+                } else {
+                    disabled()
+                }
+            }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1108,7 +1101,7 @@ private fun KeyButton(
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
             .alpha(if (enabled) 1f else 0.38f)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
@@ -1117,15 +1110,15 @@ private fun KeyButton(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ImeField(vm: SessionViewModel, visible: Boolean) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    var value by remember { mutableStateOf(TextFieldValue("")) }
 
     LaunchedEffect(visible) {
         if (visible) {
-            value = vm.newImeField()
+            vm.newImeField()
             focusRequester.requestFocus()
             keyboardController?.show()
         } else {
@@ -1133,152 +1126,127 @@ private fun ImeField(vm: SessionViewModel, visible: Boolean) {
         }
     }
 
-    BasicTextField(
-        value = value,
-        onValueChange = { updated -> value = vm.onImeValueChange(updated) ?: updated },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.None, autoCorrectEnabled = false),
-        cursorBrush = SolidColor(Color.Transparent),
-        textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .alpha(0f)
-            .focusRequester(focusRequester),
-    )
+    InterceptPlatformTextInput(noSuggestions) {
+        val generation = vm.imeGeneration
+        BasicTextField(
+            value = vm.imeField,
+            onValueChange = { vm.onImeValueChange(it, generation) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.None, autoCorrectEnabled = false),
+            cursorBrush = SolidColor(Color.Transparent),
+            textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .alpha(0f)
+                .focusRequester(focusRequester),
+        )
+    }
 }
+
+/**
+ * Asks the phone's keyboard for no suggestions, which `KeyboardOptions` has no way to say. It is a value because a
+ * new interceptor instance restarts the keyboard.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+private val noSuggestions = PlatformTextInputInterceptor { request, nextHandler ->
+    nextHandler.startInputMethod { attributes ->
+        request.createInputConnection(attributes).also {
+            attributes.inputType = attributes.inputType or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+    }
+}
+
+/**
+ * The system can hide the phone's keyboard on its own, as Back does. The special keys go away with it,
+ * and no modifier stays pressed on the computer.
+ */
+@Composable
+private fun KeyboardHiddenBySystem(onHidden: () -> Unit) {
+    val view = LocalView.current
+    // A dialog over the session also hides the keyboard, but it comes back when the dialog closes.
+    val focused = LocalWindowInfo.current.isWindowFocused
+    var visible by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(false) }
+    DisposableEffect(view) {
+        val listener = ViewTreeObserver.OnGlobalLayoutListener {
+            visible = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            shown = shown || visible
+        }
+        view.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        onDispose { view.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
+    }
+    LaunchedEffect(visible, shown, focused) {
+        if (shown && !visible && focused) {
+            // Changing keyboards hides one before showing the other.
+            delay(KEYBOARD_SETTLE_MS)
+            onHidden()
+        }
+    }
+}
+
+private const val KEYBOARD_SETTLE_MS = 300L
 
 // ------------------------------------------------------------------ gestos
 
-/**
- * Gestos de SPEC-004: toque, arrastar após toque longo, pinça para zoom do vídeo (nos dois
- * modos) e deslocamento paralelo com dois dedos. Em Trackpad o dedo move o cursor de forma
- * relativa e o deslocamento paralelo rola; em Toque Direto o dedo aponta para a coordenada do
- * quadro e o deslocamento paralelo move a visualização ampliada.
- */
+/** Feeds the touches over the video to [gestures] and hands over what it decides. */
 private fun Modifier.sessionGestures(
     enabled: Boolean,
-    mode: ControlMode,
-    isZoomed: () -> Boolean,
-    viewport: Rect,
-    frameAt: (Offset) -> FramePoint?,
-    twoFingerSlopPx: Float,
-    pinchThresholdPx: Float,
-    onTap: (Offset) -> Unit,
-    onTwoFingerTap: (FramePoint?) -> Unit,
-    onLongPressStart: (FramePoint?) -> Unit,
-    onCursorMove: (Offset, FramePoint?) -> Unit,
-    onDrag: (Offset, FramePoint?) -> Unit,
-    onDragEnd: (FramePoint?) -> Unit,
-    onScroll: (Offset) -> Unit,
-    onZoom: (Float, Offset) -> Unit,
-    onPan: (Offset) -> Unit,
-): Modifier = pointerInput(enabled, mode, viewport, twoFingerSlopPx, pinchThresholdPx) {
+    gestures: SessionGestures,
+    onTouching: (Boolean) -> Unit,
+    onAction: (GestureAction) -> Unit,
+): Modifier = pointerInput(enabled, gestures) {
     if (!enabled) return@pointerInput
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        if (!viewport.contains(down.position.x, down.position.y)) {
-            // Fora da área útil do vídeo: aguarda o fim sem gerar eventos (SPEC-004).
-            waitForUpOrCancellation()
-            return@awaitEachGesture
-        }
-
-        var moved = false
-        var multi = false
-        var dragging = false
-        var lastPosition = down.position
-        var lastFrame = frameAt(down.position)
-        var lastCentroid = Offset.Unspecified
-        // Pinça, deslocamento paralelo ou toque: decidido pelo núcleo (SPEC-004).
-        val twoFinger = TwoFingerGesture(pinchThresholdPx, twoFingerSlopPx)
-
-        var holdTriggered = false
+        gestures.begin(down.uptimeMillis, down.toFinger())
+        onTouching(true)
         try {
-            while (true) {
-                val heldMs = SystemClock.uptimeMillis() - down.uptimeMillis
-                val event = if (!moved && !multi && !holdTriggered && heldMs < LONG_PRESS_MS) {
-                    withTimeoutOrNull(LONG_PRESS_MS - heldMs) { awaitPointerEvent() }
-                } else {
+            var touching = true
+            while (touching) {
+                val holdMs = gestures.holdRemainingMs(SystemClock.uptimeMillis())
+                val event = if (holdMs == null) {
                     awaitPointerEvent()
+                } else {
+                    // At least 1 ms, so that a touch already waiting in the queue goes first.
+                    withTimeoutOrNull(holdMs.coerceAtLeast(1L)) { awaitPointerEvent() }
                 }
                 if (event == null) {
-                    holdTriggered = true
-                    dragging = true
-                    onLongPressStart(frameAt(lastPosition))
+                    gestures.hold(SystemClock.uptimeMillis()).forEach(onAction)
                     continue
                 }
                 val pressed = event.changes.filter { it.pressed }
-                if (!multi && pressed.size >= 2) {
-                    multi = true
-                    // Com um arrastar em andamento a pinça é ignorada até soltar o botão.
-                    twoFinger.pinchAllowed = !dragging
-                    twoFinger.begin(
-                        pressed[0].position.x, pressed[0].position.y,
-                        pressed[1].position.x, pressed[1].position.y,
-                    )
+                touching = pressed.isNotEmpty()
+                val actions = when {
+                    touching -> gestures.move(pressed.samples())
+                    // The system took the touch, as in the Back gesture: Compose lifts it already consumed.
+                    event.changes.any { it.isConsumed } -> gestures.cancel()
+                    else -> gestures.end(event.changes.first().uptimeMillis)
                 }
-                if (multi) {
-                    if (pressed.size >= 2) {
-                        val a = pressed[0].position
-                        val b = pressed[1].position
-                        lastCentroid = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
-                        val step = twoFinger.move(a.x, a.y, b.x, b.y)
-                        when (step.kind) {
-                            TwoFingerGesture.Kind.PINCH ->
-                                if (step.zoomFactor != 1f) onZoom(step.zoomFactor, Offset(step.focusX, step.focusY))
-                            TwoFingerGesture.Kind.PAN -> {
-                                val delta = Offset(step.panDx, step.panDy)
-                                // Ampliado, dois dedos deslocam a visualização nos dois modos
-                                // (SPEC-004); sem zoom, só o Toque Direto desloca a câmera.
-                                if (mode == ControlMode.DIRECT || isZoomed()) onPan(delta) else onScroll(delta)
-                            }
-                            TwoFingerGesture.Kind.UNDECIDED -> Unit
-                        }
-                    }
-                    event.changes.forEach { it.consume() }
-                } else {
-                    val change = event.changes.firstOrNull { it.id == down.id }
-                        ?: event.changes.firstOrNull()
-                    if (change != null && change.pressed) {
-                        val delta = change.position - lastPosition
-                        lastPosition = change.position
-                        if (!moved && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                            moved = true
-                        }
-                        if (dragging) {
-                            lastFrame = frameAt(change.position)
-                            onDrag(delta, lastFrame)
-                            change.consume()
-                        } else if (moved) {
-                            lastFrame = frameAt(change.position)
-                            onCursorMove(delta, lastFrame)
-                            change.consume()
-                        }
-                    }
-                }
-                if (event.changes.all { !it.pressed }) {
-                    val heldMs = event.changes.first().uptimeMillis - down.uptimeMillis
-                    if (multi) {
-                        // Só um toque sem pinça nem deslocamento vira clique direito.
-                        if (twoFinger.end(heldMs)) {
-                            val point = if (lastCentroid != Offset.Unspecified) lastCentroid else lastPosition
-                            onTwoFingerTap(frameAt(point))
-                        }
-                    } else if (dragging) {
-                        dragging = false
-                        onDragEnd(lastFrame)
-                    } else if (!moved) {
-                        onTap(lastPosition)
-                    }
-                    break
-                }
+                event.changes.forEach { it.consume() }
+                actions.forEach(onAction)
             }
         } finally {
-            if (dragging) {
-                dragging = false
-                onDragEnd(lastFrame)
-            }
+            // The screen can change in the middle of a gesture, and nothing may stay pressed.
+            gestures.cancel().forEach(onAction)
+            onTouching(false)
         }
     }
+}
+
+private fun PointerInputChange.toFinger(): Finger = Finger(id.value, position.x, position.y)
+
+/**
+ * The positions one event brings, oldest first. Android groups the ones that a busy app did not read in time;
+ * the grouped ones only matter with one finger, to tell a slide from a hold.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun List<PointerInputChange>.samples(): List<TouchSample> {
+    val grouped = singleOrNull()?.let { finger ->
+        finger.historical.map {
+            TouchSample(it.uptimeMillis, listOf(Finger(finger.id.value, it.position.x, it.position.y)))
+        }
+    }
+    return grouped.orEmpty() + TouchSample(first().uptimeMillis, map { it.toFinger() })
 }
 
 private const val LONG_PRESS_MS = 350L
@@ -1290,7 +1258,6 @@ private fun EndedScreen(ui: UiState, vm: SessionViewModel) {
     val reason = ui.endedReason ?: EndReason.CONNECTION_LOST
     val title = stringResource(endedTitle(reason))
     val body = stringResource(endedBody(reason), ui.address)
-    val backHome = reason == EndReason.VERSION_INCOMPATIBLE || reason == EndReason.NO_COMMON_CODEC
     val warning = reason != EndReason.ENDED_BY_CLIENT
     val iconDescription = stringResource(if (warning) R.string.ended_warning else R.string.ended_neutral)
 
@@ -1306,8 +1273,8 @@ private fun EndedScreen(ui: UiState, vm: SessionViewModel) {
         )
         Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Text(body, textAlign = TextAlign.Center)
-        Button(onClick = { vm.backToConnect(reconnectAgain = !backHome) }) {
-            Text(stringResource(if (backHome) R.string.ended_back_home else R.string.ended_connect_again))
+        Button(onClick = vm::leaveEnded) {
+            Text(stringResource(if (reason.incompatible) R.string.ended_back_home else R.string.ended_connect_again))
         }
     }
 }

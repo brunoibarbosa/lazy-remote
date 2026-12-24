@@ -12,12 +12,18 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** SPEC-002 AC-16. */
 class SessionMachineTest {
 
-    private fun active(): SessionMachine {
+    private fun connecting(): SessionMachine {
         val m = SessionMachine()
         m.on(SessionEvent.AddressConfirmed("192.168.0.10:47321"))
         m.on(SessionEvent.PinConfirmed("123456"))
+        return m
+    }
+
+    private fun active(): SessionMachine {
+        val m = connecting()
         m.on(SessionEvent.Accepted(ByteArray(32) { 1 }))
         return m
     }
@@ -31,13 +37,26 @@ class SessionMachineTest {
     }
 
     @Test
-    fun `PIN invalido volta para Pairing`() {
-        val m = SessionMachine()
-        m.on(SessionEvent.AddressConfirmed("10.0.0.2:1"))
-        m.on(SessionEvent.PinConfirmed("000000"))
-        m.on(SessionEvent.Rejected(AuthRejectReason.PIN_INVALID))
-        assertEquals(SessionState.PAIRING, m.state)
-        assertEquals(AuthRejectReason.PIN_INVALID, m.lastReject)
+    fun `refused PIN goes back to Pairing with the reason`() {
+        val reasons = listOf(AuthRejectReason.PIN_INVALID, AuthRejectReason.PIN_EXPIRED, AuthRejectReason.LOCKED_OUT)
+        for (reason in reasons) {
+            val m = connecting()
+            m.on(SessionEvent.Rejected(reason))
+            assertEquals(SessionState.PAIRING, m.state)
+            assertEquals(reason, m.lastReject)
+        }
+    }
+
+    @Test
+    fun `network failure while connecting goes back to Idle`() {
+        assertEquals(SessionState.IDLE, connecting().on(SessionEvent.ConnectionLost))
+    }
+
+    @Test
+    fun `computer that cannot be used ends the attempt`() {
+        for (reason in listOf(CloseReason.VERSION_INCOMPATIBLE, CloseReason.NO_COMMON_CODEC)) {
+            assertEquals(SessionState.ENDED, connecting().on(SessionEvent.Ended(reason)))
+        }
     }
 
     @Test
@@ -78,12 +97,16 @@ class SessionMachineTest {
         assertEquals(SessionState.ACTIVE, m.state)
     }
 
+    /** SPEC-006 AC-6: the connection that closes after the farewell does not start a reconnection. */
     @Test
-    fun `encerramento a partir de qualquer estado`() {
-        val m = active()
-        m.on(SessionEvent.Ended(CloseReason.ENDED_BY_HOST))
-        assertEquals(SessionState.ENDED, m.state)
-        assertNull(m.token)
+    fun `session ended by the computer forgets the token and stays ended`() {
+        for (reason in listOf(CloseReason.ENDED_BY_HOST, CloseReason.HOST_SHUTDOWN)) {
+            val m = active()
+            m.on(SessionEvent.Ended(reason))
+            m.on(SessionEvent.ConnectionLost)
+            assertEquals(SessionState.ENDED, m.state)
+            assertNull(m.token)
+        }
     }
 
     @Test
@@ -116,6 +139,7 @@ class SessionMachineTest {
     }
 }
 
+/** SPEC-002 AC-11. */
 class ReconnectPolicyTest {
 
     @Test
@@ -203,6 +227,7 @@ class InputQueueTest {
         assertEquals(4, q.lastEnqueuedSeq())
     }
 
+    /** SPEC-002 AC-11. */
     @Test
     fun `descarte devolve todos os nao confirmados e limpa`() {
         val q = InputQueue()

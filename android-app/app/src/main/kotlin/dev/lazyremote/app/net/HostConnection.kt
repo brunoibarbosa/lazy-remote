@@ -1,5 +1,6 @@
 package dev.lazyremote.app.net
 
+import android.annotation.SuppressLint
 import dev.lazyremote.client.Connection
 import dev.lazyremote.protocol.FrameReader
 import dev.lazyremote.protocol.FrameWriter
@@ -150,6 +151,9 @@ private fun Throwable.hasCause(type: Class<out Throwable>): Boolean {
 private class FingerprintMismatchException(message: String) : CertificateException(message)
 
 /** Aceita qualquer certificado no primeiro pareamento; depois exige a impressão fixada. */
+// The host signs its own certificate, so no authority can vouch for it: what protects the connection is
+// the pinned fingerprint, which Android's own trust manager does not know.
+@SuppressLint("CustomX509TrustManager")
 class PinningTrustManager(private val expected: ByteArray?) : X509TrustManager {
     @Volatile
     var presented: ByteArray? = null

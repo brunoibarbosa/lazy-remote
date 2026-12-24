@@ -2,10 +2,12 @@ package dev.lazyremote.client
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** SPEC-003 AC-7. */
 class VideoGeometryTest {
 
     @Test
@@ -58,6 +60,7 @@ class CameraTest {
         assertEquals(1f, zoomCamera(Camera(2f), 0.1f, 0f, 0f, frameW, frameH).zoom, 0.001f)
     }
 
+    /** SPEC-003 AC-7. */
     @Test
     fun `deslocamento nao expoe area fora do quadro`() {
         val panned = panCamera(Camera(2f), 5_000f, -5_000f, frameW, frameH)
@@ -67,18 +70,26 @@ class CameraTest {
 
     @Test
     fun `camera sem zoom nao desloca`() {
-        val moved = followCursor(Camera(), 1_900f, 1_000f, frameW, frameH)
+        val moved = followCursor(Camera(), 1_900f, 1_000f, true, frameW, frameH)
         assertEquals(0f, moved.panX, 0.01f)
         assertEquals(0f, moved.panY, 0.01f)
     }
 
     @Test
     fun `cursor na borda desloca a camera mantendo-o visivel`() {
-        val camera = followCursor(Camera(2f), 950f, 540f, frameW, frameH)
+        val camera = followCursor(Camera(2f), 950f, 540f, true, frameW, frameH)
         assertTrue(camera.panX > 0f)
         val screen = frameToScreen(camera, Rect(0f, 0f, 1080f, 607.5f), frameW, frameH, 950f, 540f)
         assertNotNull(screen)
         assertTrue(screen.x in 0f..1080f)
+    }
+
+    /** SPEC-004 AC-6, Cenário 9. */
+    @Test
+    fun `invisible cursor does not move the camera`() {
+        val centred = Camera(2f, panX = 480f, panY = 270f)
+        assertEquals(centred, followCursor(centred, 0f, 0f, false, frameW, frameH))
+        assertEquals(0f, followCursor(centred, 0f, 0f, true, frameW, frameH).panX, 0.01f)
     }
 
     @Test
@@ -88,48 +99,87 @@ class CameraTest {
     }
 }
 
+/** SPEC-004 AC-24. */
+class CursorFollowerTest {
+
+    @Test
+    fun `view follows the cursor at once with no finger on the image`() {
+        val follower = CursorFollower()
+        assertTrue(follower.onCursor())
+        assertFalse(follower.onFinger(pointing = true))
+        assertFalse(follower.onFinger(pointing = false), "the cursor did not move meanwhile")
+        assertTrue(follower.onCursor())
+    }
+
+    @Test
+    fun `view waits for the finger to leave and then follows once`() {
+        val follower = CursorFollower()
+        follower.onFinger(pointing = true)
+        assertFalse(follower.onCursor())
+        assertFalse(follower.onCursor())
+        assertTrue(follower.onFinger(pointing = false))
+        assertFalse(follower.onFinger(pointing = false))
+    }
+
+    @Test
+    fun `view the user chose stays when the finger leaves`() {
+        val follower = CursorFollower()
+        follower.onFinger(pointing = true)
+        follower.onCursor()
+        follower.onViewChosen()
+        assertFalse(follower.onFinger(pointing = false))
+    }
+}
+
+/** SPEC-004 AC-23. */
 class DoubleTapTrackerTest {
+    private val first = FramePoint(10f, 20f)
+    private val second = FramePoint(30f, 40f)
+
+    /** A tap that lasts 80 ms and starts at [downAtMs]. */
+    private fun DoubleTapTracker.tap(downAtMs: Long, point: ScreenPoint, target: FramePoint) =
+        reuse(downAtMs, downAtMs + 80L, point, target)
 
     @Test
-    fun `toque proximo dentro de 300 ms repete o ponto anterior`() {
+    fun `toque proximo dentro de 300 ms repete o pixel anterior`() {
         val tracker = DoubleTapTracker(tolerancePx = 24f)
-        val first = ScreenPoint(100f, 100f)
-        assertEquals(first, tracker.reuse(1000L, first))
-        assertEquals(first, tracker.reuse(1180L, ScreenPoint(110f, 108f)))
+        assertEquals(first, tracker.tap(1000L, ScreenPoint(100f, 100f), first))
+        assertEquals(first, tracker.tap(1180L, ScreenPoint(110f, 108f), second))
     }
 
     @Test
-    fun `toque fora do intervalo usa o ponto novo`() {
-        val tracker = DoubleTapTracker(intervalMs = 300L)
-        tracker.reuse(1000L, ScreenPoint(100f, 100f))
-        val later = ScreenPoint(110f, 108f)
-        assertEquals(later, tracker.reuse(1301L, later))
+    fun `the interval goes from the end of the first tap to the start of the second`() {
+        val inTime = DoubleTapTracker(intervalMs = 300L)
+        inTime.reuse(900L, 1000L, ScreenPoint(100f, 100f), first)
+        assertEquals(first, inTime.reuse(1300L, 1500L, ScreenPoint(110f, 108f), second))
+
+        val late = DoubleTapTracker(intervalMs = 300L)
+        late.reuse(900L, 1000L, ScreenPoint(100f, 100f), first)
+        assertEquals(second, late.reuse(1301L, 1350L, ScreenPoint(110f, 108f), second))
     }
 
     @Test
-    fun `toque fora da tolerancia nao repete o ponto`() {
+    fun `toque fora da tolerancia nao repete o pixel`() {
         val tracker = DoubleTapTracker(tolerancePx = 24f)
-        tracker.reuse(1000L, ScreenPoint(100f, 100f))
-        val far = ScreenPoint(140f, 100f)
-        assertEquals(far, tracker.reuse(1100L, far))
+        tracker.tap(1000L, ScreenPoint(100f, 100f), first)
+        assertEquals(second, tracker.tap(1100L, ScreenPoint(140f, 100f), second))
     }
 
     @Test
-    fun `terceiro toque usa o ponto repetido como referencia`() {
+    fun `terceiro toque usa o ponto do primeiro como referencia`() {
         val tracker = DoubleTapTracker()
-        val first = ScreenPoint(100f, 100f)
-        tracker.reuse(1000L, first)
-        tracker.reuse(1200L, ScreenPoint(112f, 100f))
-        assertEquals(first, tracker.reuse(1400L, ScreenPoint(118f, 100f)))
+        tracker.tap(1000L, ScreenPoint(100f, 100f), first)
+        tracker.tap(1200L, ScreenPoint(112f, 100f), second)
+        assertEquals(first, tracker.tap(1400L, ScreenPoint(118f, 100f), second))
+        assertEquals(second, tracker.tap(1600L, ScreenPoint(130f, 100f), second))
     }
 
     @Test
     fun `reset esquece o toque anterior`() {
         val tracker = DoubleTapTracker()
-        tracker.reuse(1000L, ScreenPoint(100f, 100f))
+        tracker.tap(1000L, ScreenPoint(100f, 100f), first)
         tracker.reset()
-        val point = ScreenPoint(101f, 100f)
-        assertEquals(point, tracker.reuse(1100L, point))
+        assertEquals(second, tracker.tap(1100L, ScreenPoint(101f, 100f), second))
     }
 }
 

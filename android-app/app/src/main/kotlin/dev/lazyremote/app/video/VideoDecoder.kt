@@ -1,11 +1,11 @@
 package dev.lazyremote.app.video
 
 import android.graphics.BitmapFactory
+import android.graphics.Paint
 import android.graphics.Rect
 import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaFormat
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -17,6 +17,7 @@ import dev.lazyremote.protocol.Codec
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.ceil
@@ -39,12 +40,15 @@ import kotlin.math.ceil
 class VideoDecoder(
     private val surfaceView: SurfaceView,
     private val onError: () -> Unit = {},
-    private val onRendered: () -> Unit = {},
+    private val onRendered: (configId: Long) -> Unit = {},
     private val onTiming: (captureUs: Long, decodedUs: Long, displayedUs: Long) -> Unit = { _, _, _ -> },
 ) {
-    private val executor = Executors.newSingleThreadExecutor { runnable ->
+    private val executor = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "lazy-remote-video")
     }
+    /** Smooths the resized image: without it, small text loses strokes. */
+    private val smoothing = Paint(Paint.FILTER_BITMAP_FLAG)
+
     private val latest = AtomicReference<Frame?>(null)
     private val draining = AtomicBoolean(false)
     // Instante em que o quadro de um PTS foi liberado ao renderizador (H.264), para o
@@ -57,6 +61,10 @@ class VideoDecoder(
     /** Mesma câmera usada pelo cursor e pelo toque; o desenho JPEG usa o recorte visível. */
     @Volatile
     private var frameWindow = FrameWindow(left = 0f, top = 0f, width = 0f, height = 0f)
+
+    /** Last JPEG on the surface and the view it was drawn with. Used only on the video thread. */
+    private var drawn: Frame? = null
+    private var drawnWindow: FrameWindow? = null
 
     /** Falso enquanto a superfície não existe: quadros são descartados e erros ignorados. */
     @Volatile
@@ -74,7 +82,17 @@ class VideoDecoder(
 
     /** Atualiza o recorte visível do quadro; chamado na thread da interface. */
     fun setFrameWindow(window: FrameWindow) {
+        if (released || window == frameWindow) return
         frameWindow = window
+        // The next frame brings the new view. With the video paused or cut there is no next frame, and the
+        // cursor and the touches would point at an image that is somewhere else.
+        executor.schedule(::redraw, REDRAW_DELAY_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun redraw() {
+        val frame = drawn ?: return
+        if (released || !active || latest.get() != null || drawnWindow == frameWindow) return
+        runCatching { drawJpeg(frame) }.onFailure { Log.w("LazyRemoteVideo", "redraw failed", it) }
     }
 
     /** Configura o codec e o tamanho do quadro; reaplica quando a superfície ainda não existe. */
@@ -88,6 +106,7 @@ class VideoDecoder(
             frameH = frameHeight
             releaseCodec()
             csd = null
+            drawn = null
             // H.264 só inicia no primeiro quadro-chave: o MediaCodec exige SPS/PPS
             // na configuração, e eles vêm dentro do próprio fluxo (decodeH264).
             // Desenha um quadro que tenha chegado antes do codec ficar pronto.
@@ -96,9 +115,9 @@ class VideoDecoder(
     }
 
     /** Enfileira um quadro; só o mais recente sobrevive. */
-    fun decode(data: ByteArray, keyframe: Boolean, captureUs: Long) {
+    fun decode(data: ByteArray, keyframe: Boolean, captureUs: Long, configId: Long) {
         if (released || !active) return
-        latest.set(Frame(data, keyframe, captureUs))
+        latest.set(Frame(data, keyframe, captureUs, configId))
         scheduleDrain()
     }
 
@@ -131,7 +150,7 @@ class VideoDecoder(
                         }
                         false
                     }
-                    if (rendered) onRendered()
+                    if (rendered) onRendered(frame.configId)
                 }
             } finally {
                 draining.set(false)
@@ -145,7 +164,12 @@ class VideoDecoder(
         if (released || !active) return false
         return when (kind) {
             Codec.H264 -> decodeH264(frame)
-            Codec.JPEG -> drawJpeg(frame)
+            Codec.JPEG -> {
+                val decodedUs = drawJpeg(frame)
+                drawn = frame
+                onTiming(frame.captureUs, decodedUs, System.nanoTime() / 1_000)
+                true
+            }
             null -> false
         }
     }
@@ -240,14 +264,15 @@ class VideoDecoder(
             val info = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { candidate ->
                 !candidate.isEncoder &&
                     candidate.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true) } &&
-                    (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || candidate.isSoftwareOnly)
+                    candidate.isSoftwareOnly
             }
             if (info != null) return MediaCodec.createByCodecName(info.name)
         }
         return MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     }
 
-    private fun drawJpeg(frame: Frame): Boolean {
+    /** Draws the visible part of the frame and returns when the image was decoded. */
+    private fun drawJpeg(frame: Frame): Long {
         val bitmap = BitmapFactory.decodeByteArray(frame.data, 0, frame.data.size)
             ?: throw IllegalStateException("invalid JPEG frame")
         val decodedUs = System.nanoTime() / 1_000
@@ -279,13 +304,13 @@ class VideoDecoder(
                     bitmap,
                     Rect(left.toInt(), top.toInt(), right, bottom),
                     Rect(0, 0, canvas.width, canvas.height),
-                    null,
+                    smoothing,
                 )
+                drawnWindow = window
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }
-            onTiming(frame.captureUs, decodedUs, System.nanoTime() / 1_000)
-            return true
+            return decodedUs
         } finally {
             bitmap.recycle()
         }
@@ -308,7 +333,10 @@ class VideoDecoder(
         if (released) return
         active = false
         latest.set(null)
-        executor.execute { releaseCodec() }
+        executor.execute {
+            releaseCodec()
+            drawn = null
+        }
     }
 
     /** Libera codec e thread de decodificação. */
@@ -319,5 +347,10 @@ class VideoDecoder(
         executor.shutdown()
     }
 
-    private class Frame(val data: ByteArray, val keyframe: Boolean, val captureUs: Long)
+    private class Frame(val data: ByteArray, val keyframe: Boolean, val captureUs: Long, val configId: Long)
+
+    private companion object {
+        /** More than one frame at 30 fps, so that a running video never draws the same image twice. */
+        const val REDRAW_DELAY_MS = 50L
+    }
 }

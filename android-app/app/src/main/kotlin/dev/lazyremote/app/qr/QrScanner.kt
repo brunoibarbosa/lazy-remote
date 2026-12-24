@@ -128,7 +128,7 @@ fun QrScannerDialog(
     }
 }
 
-@OptIn(ExperimentalGetImage::class)
+@androidx.annotation.OptIn(ExperimentalGetImage::class)
 @Composable
 private fun CameraPreview(onCode: (String) -> Boolean) {
     val context = LocalContext.current
