@@ -111,8 +111,8 @@ func TestReleaseWithoutPressIsOnlyAcknowledged(t *testing.T) {
 	}
 }
 
-// SPEC-001 AC-7, SPEC-004 AC-10 and SPEC-005 AC-4: a value outside its domain is refused, with the reason of the
-// table, and never reaches the Injector. The limits themselves are valid.
+// SPEC-001 AC-7, SPEC-004 AC-10, SPEC-005 AC-4 and SPEC-007 AC-2: a value outside its domain is refused, with the
+// reason of the table, and never reaches the Injector. The limits themselves are valid.
 func TestInputOutOfDomainIsRefusedWithoutInjection(t *testing.T) {
 	const (
 		move, turn = protocol.MaxRelativeMove, protocol.MaxWheelDelta
@@ -140,10 +140,13 @@ func TestInputOutOfDomainIsRefusedWithoutInjection(t *testing.T) {
 		{protocol.MouseWheel{Seq: next(), Delta: -turn - 1}, outOfRange},
 		{protocol.MouseWheel{Seq: next(), Axis: protocol.WheelAxisHorizontal + 1, Delta: 120}, outOfRange},
 		{button(next(), 0, down), outOfRange},
-		{button(next(), protocol.MouseButtonMiddle+1, down), outOfRange},
+		{button(next(), protocol.MouseButtonForward+1, down), outOfRange},
 		{button(next(), protocol.MouseButtonLeft, down+1), outOfRange},
 		{protocol.Key{Seq: next(), Key: input.KeyEnter, Pressed: down + 1}, outOfRange},
 		{protocol.Key{Seq: next(), Key: 0x9999, Pressed: down}, protocol.InputRejectUnknownKey},
+		{protocol.KeyPosition{Seq: next(), Position: 0x001E, Pressed: down + 1}, outOfRange},
+		{protocol.KeyPosition{Seq: next(), Position: 0xE05E, Pressed: down}, protocol.InputRejectUnknownKey}, // Power
+		{protocol.KeyPosition{Seq: next(), Position: 0x0054, Pressed: down + 1}, protocol.InputRejectUnknownKey},
 		{protocol.Text{Seq: next()}, outOfRange},
 		{protocol.Text{Seq: next(), Text: longest + "x"}, outOfRange},
 		{protocol.Text{Seq: next(), Text: "a\x00b"}, badText},
@@ -218,9 +221,9 @@ func (i *gatedInjector) MouseButton(code protocol.MouseButtonCode, pressed bool)
 	return i.FakeInjector.MouseButton(code, pressed)
 }
 
-func (i *gatedInjector) Key(vk uint16, extended, pressed bool) error {
+func (i *gatedInjector) Key(key input.KeySpec, pressed bool) error {
 	i.wait(pressed)
-	return i.FakeInjector.Key(vk, extended, pressed)
+	return i.FakeInjector.Key(key, pressed)
 }
 
 // SPEC-005 AC-7: a release Windows refuses keeps the button and the key on the host's list, and a refused press does not
@@ -297,11 +300,11 @@ func (i *pickyInjector) MouseButton(code protocol.MouseButtonCode, pressed bool)
 	return i.FakeInjector.MouseButton(code, pressed)
 }
 
-func (i *pickyInjector) Key(vk uint16, extended, pressed bool) error {
+func (i *pickyInjector) Key(key input.KeySpec, pressed bool) error {
 	if err := i.check(pressed); err != nil {
 		return err
 	}
-	return i.FakeInjector.Key(vk, extended, pressed)
+	return i.FakeInjector.Key(key, pressed)
 }
 
 // SPEC-005 AC-7: what Windows refused to release is still held, so the end of the session tries again.

@@ -5,10 +5,10 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
+	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -25,8 +25,10 @@ import (
 	"lazy-remote/host-windows/internal/adapters/gdi"
 	"lazy-remote/host-windows/internal/adapters/sendinput"
 	"lazy-remote/host-windows/internal/adapters/winconsole"
+	"lazy-remote/host-windows/internal/authorized"
 	"lazy-remote/host-windows/internal/clock"
 	"lazy-remote/host-windows/internal/console"
+	"lazy-remote/host-windows/internal/options"
 	"lazy-remote/host-windows/internal/pairing"
 	"lazy-remote/host-windows/internal/protocol"
 	"lazy-remote/host-windows/internal/security"
@@ -40,12 +42,11 @@ func main() {
 }
 
 func run() int {
-	port := flag.Uint("port", uint(protocol.DefaultPort), "Porta TCP de escuta na rede local")
-	codec := flag.String("codec", video.DefaultCodecName, "Codec de vídeo: jpeg ou h264 (h264 exige ffmpeg no PATH)")
-	flag.Parse()
-
-	if *port == 0 || *port > 65535 {
-		fmt.Fprintf(os.Stderr, "Porta inválida: %d (use um valor entre 1 e 65535).\n", *port)
+	opts, err := options.Parse(os.Args[0], os.Args[1:], os.Stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil {
 		return 2
 	}
 
@@ -58,7 +59,8 @@ func run() int {
 		fmt.Fprintf(os.Stderr, "Não foi possível localizar a pasta de configuração: %v\n", err)
 		return 1
 	}
-	cert, err := security.LoadOrCreateCertificate(filepath.Join(configBase, security.DirName))
+	configDir := filepath.Join(configBase, security.DirName)
+	cert, err := security.LoadOrCreateCertificate(configDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -91,11 +93,11 @@ func run() int {
 
 	// The codec is chosen when the host starts: the server offers what the
 	// encoder produces, and the client must accept it (ADR-0002, ADR-0009).
-	encoder, codecs, err := video.SelectEncoder(*codec, func() (video.Encoder, error) {
+	encoder, codecs, err := video.SelectEncoder(opts.Codec, func() (video.Encoder, error) {
 		return startH264(layout.Virtual)
 	})
 	if errors.Is(err, video.ErrUnknownCodec) {
-		fmt.Fprintf(os.Stderr, "Codec desconhecido: %s (use jpeg ou h264).\n", *codec)
+		fmt.Fprintf(os.Stderr, "Codec desconhecido: %s (use jpeg ou h264).\n", opts.Codec)
 		return 2
 	}
 	if err != nil {
@@ -104,7 +106,7 @@ func run() int {
 	}
 	defer encoder.Close()
 	codecName := "JPEG"
-	if *codec == "h264" {
+	if opts.Codec == "h264" {
 		codecName = "H.264"
 	}
 
@@ -115,15 +117,16 @@ func run() int {
 		return 1
 	}
 
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", *port))
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", opts.Port))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Não foi possível escutar na porta %d: %v\nFeche o programa que a usa ou escolha outra com -port.\n", *port, err)
+		fmt.Fprintf(os.Stderr, "Não foi possível escutar na porta %d: %v\n"+
+			"Feche o programa que a usa ou escolha outra com -port.\n", opts.Port, err)
 		return 1
 	}
 	defer listener.Close()
 
 	terminal := console.New(os.Stdout, console.Info{
-		Addresses:   lanAddresses(uint16(*port)),
+		Addresses:   lanAddresses(opts.Port),
 		Fingerprint: security.Fingerprint(cert),
 		Video: func() string {
 			layout, err := displays.Layout()
@@ -139,24 +142,37 @@ func run() int {
 			}
 			return fmt.Sprintf("%s %d×%d", codecName, w, h)
 		},
+		WindowSize: winconsole.WindowSize,
 	})
-	sessionManager, err := session.New(realClock, pairingManager, protocol.DefaultReconnectWindow, terminal)
+	// With a PIN in every session the list of authorized phones is neither read nor written.
+	var sessionOptions []session.Option
+	if opts.PIN == options.PINOnce {
+		// There is always a list: one that could not be read holds nobody, and the terminal says so.
+		phones, err := authorized.Open(configDir)
+		if err != nil {
+			log.Print(err)
+		}
+		sessionOptions = append(sessionOptions, session.PINOnce(phones))
+	}
+	sessionManager, err := session.New(realClock, pairingManager, protocol.DefaultReconnectWindow, terminal,
+		sessionOptions...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Não foi possível iniciar a sessão: %v\n", err)
 		return 1
 	}
 
 	srv, err := server.New(server.Config{
-		Listener:  listener,
-		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13},
-		Pairing:   pairingManager,
-		Session:   sessionManager,
-		Injector:  sendinput.New(),
-		Clock:     realClock,
-		Displays:  displays,
-		Capturer:  capturer,
-		Codecs:    codecs,
-		Encoder:   encoder,
+		Listener:        listener,
+		TLSConfig:       server.TLSConfig(cert),
+		Pairing:         pairingManager,
+		Session:         sessionManager,
+		Injector:        sendinput.New(),
+		ProtectedScreen: dxgi.ProtectedScreen,
+		Clock:           realClock,
+		Displays:        displays,
+		Capturer:        capturer,
+		Codecs:          codecs,
+		Encoder:         encoder,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Não foi possível iniciar o servidor: %v\n", err)
@@ -175,7 +191,7 @@ func run() int {
 		terminal.Run(ctx, realClock, sessionManager.Snapshot)
 		terminal.Closing()
 	}()
-	go terminal.ReadCommands(os.Stdin, func() { sessionManager.Revoke() })
+	go terminal.ReadCommands(os.Stdin, sessionManager)
 
 	// Serve closes the listener and ends the session as soon as ctx is cancelled.
 	if err := srv.Serve(ctx); err != nil {

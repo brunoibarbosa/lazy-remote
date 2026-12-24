@@ -1,7 +1,8 @@
 #!/bin/sh
 # Fails when host tests could reach the real OS or network (RULE-002, ADR-0005
 # rule 3, SPEC-001 AC-15, SPEC-002 AC-17, SPEC-003 AC-16, SPEC-004 AC-11,
-# SPEC-005 AC-9, SPEC-006 AC-9):
+# SPEC-005 AC-9, SPEC-006 AC-9, SPEC-007 AC-18, SPEC-008 AC-14, SPEC-009 AC-20,
+# SPEC-010 AC-11, SPEC-011 AC-16):
 #   - no package with tests may depend, directly or indirectly, on internal/adapters/;
 #   - no test file may open a real socket.
 # Runs from scripts/verify.sh through LINT_CMD in scripts/verify.conf.

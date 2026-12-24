@@ -54,6 +54,13 @@ func inputDesktopName() (string, error) {
 	return syscall.UTF16ToString(name), nil
 }
 
+// ProtectedScreen reports whether Windows shows a protected screen (lock screen, administrator prompt) at this moment.
+// It only reads.
+func ProtectedScreen() bool {
+	secure, _ := secureDesktop()
+	return secure
+}
+
 // secureDesktop reports whether the input desktop is a secure one, and its name
 // or the reason it could not be read. The desktop of an unlocked session is
 // always openable by its own user, so access denied means the input desktop is

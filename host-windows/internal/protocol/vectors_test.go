@@ -96,6 +96,7 @@ func TestValidVectorsContract(t *testing.T) {
 		protocol.MsgSessionAccepted,
 		protocol.MsgAuthRejected,
 		protocol.MsgClose,
+		protocol.MsgAuthorizedRequest,
 		protocol.MsgPing,
 		protocol.MsgPong,
 		protocol.MsgStreamConfig,
@@ -116,6 +117,7 @@ func TestValidVectorsContract(t *testing.T) {
 		protocol.MsgReleaseAll,
 		protocol.MsgInputAck,
 		protocol.MsgInputRejected,
+		protocol.MsgKeyPosition,
 	}
 	for _, mt := range allTypes {
 		if !coveredTypes[mt] {
@@ -256,7 +258,7 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 	case "PairRequest":
 		var pin [protocol.PINLength]byte
 		copy(pin[:], str("pin"))
-		return protocol.PairRequest{PIN: pin}
+		return protocol.PairRequest{PIN: pin, PhoneName: str("phone_name")}
 	case "ResumeRequest":
 		var tok [protocol.TokenLength]byte
 		copy(tok[:], hexBytes("token"))
@@ -269,6 +271,7 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 			HeartbeatMS:       uint16(u64("heartbeat_ms")),
 			TimeoutMS:         uint16(u64("timeout_ms")),
 			ReconnectWindowMS: uint32(u64("reconnect_window_ms")),
+			Authorized:        boolean("authorized"),
 		}
 	case "AuthRejected":
 		return protocol.AuthRejected{
@@ -277,6 +280,8 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 		}
 	case "Close":
 		return protocol.Close{Reason: protocol.CloseReason(u64("reason"))}
+	case "AuthorizedRequest":
+		return protocol.AuthorizedRequest{}
 	case "Ping":
 		return protocol.Ping{SentUS: u64("sent_us")}
 	case "Pong":
@@ -385,6 +390,12 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 		return protocol.InputRejected{
 			Seq:    uint32(u64("seq")),
 			Reason: protocol.InputRejectReason(u64("reason")),
+		}
+	case "KeyPosition":
+		return protocol.KeyPosition{
+			Seq:      uint32(u64("seq")),
+			Position: uint16(u64("position")),
+			Pressed:  protocol.PressState(u64("pressed")),
 		}
 	default:
 		t.Fatalf("unsupported vector type %q", typ)

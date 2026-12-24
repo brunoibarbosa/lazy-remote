@@ -14,7 +14,7 @@ Dados de referência compartilhados entre o host Go (`host-windows/internal/prot
 
 ### `valid-frames.json`
 
-Lista de quadros válidos cobrindo todos os 26 tipos de mensagem da versão 2 do protocolo. Cada item tem:
+Lista de quadros válidos cobrindo todos os 28 tipos de mensagem da versão 3 do protocolo. Cada item tem:
 
 | Campo | Tipo | Descrição |
 |---|---|---|
@@ -39,3 +39,15 @@ de categoria `truncated_stream`: neles a conexão acaba no meio do quadro, o que
 | `hex` | string | Sequência de bytes entregue ao leitor de quadros/mensagens |
 | `error` | string | Categoria de erro esperada (`payload_too_large`, `nonzero_flags`, `unknown_type`, `malformed_frame`, `invalid_utf8`, `invalid_field_value`, `truncated_stream`) |
 | `note` | string | Motivo da rejeição segundo a especificação |
+
+### `key-positions.json`
+
+As 107 teclas físicas aceitas em `KeyPosition`, na tabela da
+[especificação de teclado e mouse](../../docs/specs/SPEC-007-physical-keyboard-and-mouse.md#posições-das-teclas). O
+aplicativo confere por ela a conversão do número do Android, e o host, as posições que aceita. Cada item de `keys` tem:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `key` | string | Nome da tecla, para a mensagem de erro do teste |
+| `android` | número | Número que o Android informa (`getScanCode()`) |
+| `position` | string | `position` da mensagem, em hexadecimal com `0x` |

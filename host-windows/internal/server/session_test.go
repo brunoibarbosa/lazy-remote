@@ -668,7 +668,7 @@ func TestBrokenHandshakeCostsNothing(t *testing.T) {
 	connect(t, h.srv).authenticate(h.pin)
 }
 
-// SPEC-001 AC-3, AC-4 and AC-5.
+// SPEC-001 AC-3, AC-4, AC-5 and AC-19.
 func TestPreAuthentication(t *testing.T) {
 	t.Run("ping and pong are allowed after Hello", func(t *testing.T) {
 		h := newHost(t)

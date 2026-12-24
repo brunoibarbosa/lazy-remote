@@ -48,9 +48,9 @@ type slowInjector struct {
 	delay time.Duration
 }
 
-func (i slowInjector) Key(vk uint16, extended, pressed bool) error {
+func (i slowInjector) Key(key input.KeySpec, pressed bool) error {
 	i.clk.Advance(i.delay)
-	return i.FakeInjector.Key(vk, extended, pressed)
+	return i.FakeInjector.Key(key, pressed)
 }
 
 // NFR-001: the input latency ends at the injection, so applied_us is read after it.

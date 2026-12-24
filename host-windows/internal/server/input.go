@@ -51,6 +51,10 @@ type inputState struct {
 	injector input.Injector
 	stream   *streamState
 
+	// held owns the keys and buttons that are down, on behalf of this session.
+	held    *heldInput
+	session uint64
+
 	// cursor reads the real pointer position, in virtual-desktop pixels; nil when the
 	// host has no capturer.
 	cursor func() (video.CursorState, error)
@@ -64,13 +68,12 @@ type inputState struct {
 
 	// refusedMove is why the previous event, an absolute move, was refused; 0 otherwise.
 	refusedMove protocol.InputRejectReason
-
-	pressedKeys    map[uint16]bool
-	pressedButtons map[protocol.MouseButtonCode]bool
 }
 
 func newInputState(
 	injector input.Injector,
+	held *heldInput,
+	session uint64,
 	stream *streamState,
 	virtual video.Rect,
 	cursor func() (video.CursorState, error),
@@ -79,13 +82,13 @@ func newInputState(
 		return nil, fmt.Errorf("server: invalid desktop size %dx%d", virtual.W, virtual.H)
 	}
 	return &inputState{
-		injector:       injector,
-		stream:         stream,
-		cursor:         cursor,
-		virtual:        virtual,
-		expectedSeq:    1,
-		pressedKeys:    make(map[uint16]bool),
-		pressedButtons: make(map[protocol.MouseButtonCode]bool),
+		injector:    injector,
+		held:        held,
+		session:     session,
+		stream:      stream,
+		cursor:      cursor,
+		virtual:     virtual,
+		expectedSeq: 1,
 	}, nil
 }
 
@@ -132,21 +135,13 @@ func (st *inputState) handle(msg protocol.Message, out *outbound, now func() uin
 		}
 		st.refusedMove = reject
 	case protocol.MouseButton:
-		pressed := m.Pressed == protocol.StatePressed
 		if !m.Button.Valid() || !m.Pressed.Valid() {
 			reject = protocol.InputRejectOutOfRange
-		} else if pressed && refusedMove != 0 {
+		} else if m.Pressed == protocol.StatePressed && refusedMove != 0 {
 			// The pointer never reached the place this press is for.
 			reject = refusedMove
-		} else if pressed || st.pressedButtons[m.Button] {
-			// A release without its press would act on whatever is under the pointer. The same goes for keys.
-			if err := st.injector.MouseButton(m.Button, pressed); err != nil {
-				reject = protocol.InputRejectOutOfRange
-			} else if pressed {
-				st.pressedButtons[m.Button] = true
-			} else {
-				delete(st.pressedButtons, m.Button)
-			}
+		} else {
+			reject = st.hold(heldTarget{button: m.Button}, msg.Type(), m.Pressed)
 		}
 	case protocol.MouseWheel:
 		if !m.Axis.Valid() || m.Delta < -protocol.MaxWheelDelta || m.Delta > protocol.MaxWheelDelta {
@@ -155,19 +150,16 @@ func (st *inputState) handle(msg protocol.Message, out *outbound, now func() uin
 			reject = protocol.InputRejectOutOfRange
 		}
 	case protocol.Key:
-		spec, ok := input.LookupKey(m.Key)
-		if !ok {
+		if spec, ok := input.LookupKey(m.Key); !ok {
 			reject = protocol.InputRejectUnknownKey
-		} else if !m.Pressed.Valid() {
-			reject = protocol.InputRejectOutOfRange
-		} else if pressed := m.Pressed == protocol.StatePressed; pressed || st.pressedKeys[m.Key] {
-			if err := st.injector.Key(spec.VK, spec.Extended, pressed); err != nil {
-				reject = protocol.InputRejectOutOfRange
-			} else if pressed {
-				st.pressedKeys[m.Key] = true
-			} else {
-				delete(st.pressedKeys, m.Key)
-			}
+		} else {
+			reject = st.hold(heldTarget{key: spec}, msg.Type(), m.Pressed)
+		}
+	case protocol.KeyPosition:
+		if spec, ok := input.LookupPosition(m.Position); !ok {
+			reject = protocol.InputRejectUnknownKey
+		} else {
+			reject = st.hold(heldTarget{key: spec}, msg.Type(), m.Pressed)
 		}
 	case protocol.Text:
 		reason, valid := protocol.ValidateTextContent(m.Text)
@@ -213,18 +205,22 @@ func (st *inputState) moveTo(x, y int) error {
 	return st.injector.MoveAbsolute(st.posX, st.posY)
 }
 
-// releaseAll releases what the session holds. What Windows refuses to release stays held,
-// so that the next release tries again.
+// hold presses or releases a key or a button. It returns 0, or why the event was refused.
+func (st *inputState) hold(target heldTarget, via protocol.MessageType, state protocol.PressState) protocol.InputRejectReason {
+	if !state.Valid() {
+		return protocol.InputRejectOutOfRange
+	}
+	change := st.held.release
+	if state == protocol.StatePressed {
+		change = st.held.press
+	}
+	if change(target, holder{session: st.session, via: via}) != nil {
+		return protocol.InputRejectOutOfRange
+	}
+	return 0
+}
+
+// releaseAll releases what the session holds.
 func (st *inputState) releaseAll() {
-	for code := range st.pressedKeys {
-		spec, ok := input.LookupKey(code)
-		if !ok || st.injector.Key(spec.VK, spec.Extended, false) == nil {
-			delete(st.pressedKeys, code)
-		}
-	}
-	for button := range st.pressedButtons {
-		if st.injector.MouseButton(button, false) == nil {
-			delete(st.pressedButtons, button)
-		}
-	}
+	st.held.releaseAll(st.session)
 }

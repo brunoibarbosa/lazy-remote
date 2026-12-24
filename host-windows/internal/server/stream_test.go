@@ -174,6 +174,7 @@ type phone struct {
 	mu      sync.Mutex
 	configs []protocol.StreamConfig
 	frames  []protocol.VideoFrame
+	states  []protocol.VideoStateCode
 	acked   uint32
 }
 
@@ -191,6 +192,8 @@ func (p *peer) watch() *phone {
 				seen.configs = append(seen.configs, m)
 			case protocol.VideoFrame:
 				seen.frames = append(seen.frames, m)
+			case protocol.VideoState:
+				seen.states = append(seen.states, m.State)
 			case protocol.InputAck:
 				seen.acked = m.LastSeq
 			}

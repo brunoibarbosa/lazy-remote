@@ -7,7 +7,7 @@ import "time"
 
 const (
 	// Version is the protocol version implemented by this package.
-	Version uint16 = 2
+	Version uint16 = 3
 
 	// DefaultPort is the default TCP port on which the Windows host listens.
 	DefaultPort uint16 = 47321
@@ -20,6 +20,9 @@ const (
 
 	// PINLength is the fixed number of ASCII decimal digits in a pairing PIN.
 	PINLength = 6
+
+	// MaxPhoneNameBytes is the maximum UTF-8 byte length of the phone name in PairRequest.
+	MaxPhoneNameBytes = 64
 
 	// MonitorListHeaderSize is the fixed byte length of MonitorList before its monitor entries.
 	MonitorListHeaderSize = 14
@@ -69,12 +72,13 @@ type MessageType uint8
 
 const (
 	// Control messages (0x01-0x1F).
-	MsgHello           MessageType = 0x01
-	MsgPairRequest     MessageType = 0x02
-	MsgResumeRequest   MessageType = 0x03
-	MsgSessionAccepted MessageType = 0x04
-	MsgAuthRejected    MessageType = 0x05
-	MsgClose           MessageType = 0x06
+	MsgHello             MessageType = 0x01
+	MsgPairRequest       MessageType = 0x02
+	MsgResumeRequest     MessageType = 0x03
+	MsgSessionAccepted   MessageType = 0x04
+	MsgAuthRejected      MessageType = 0x05
+	MsgClose             MessageType = 0x06
+	MsgAuthorizedRequest MessageType = 0x07
 
 	// Timing messages (0x20-0x2F).
 	MsgPing MessageType = 0x20
@@ -101,6 +105,7 @@ const (
 	MsgReleaseAll        MessageType = 0x46
 	MsgInputAck          MessageType = 0x47
 	MsgInputRejected     MessageType = 0x48
+	MsgKeyPosition       MessageType = 0x49
 )
 
 // Role identifies the endpoint role declared in Hello.
@@ -136,11 +141,12 @@ const (
 	VideoStateStreaming       VideoStateCode = 1
 	VideoStatePaused          VideoStateCode = 2
 	VideoStateProtectedScreen VideoStateCode = 3
+	VideoStateCaptureFailed   VideoStateCode = 4
 )
 
 // Valid reports whether s is a defined video state code.
 func (s VideoStateCode) Valid() bool {
-	return s == VideoStateStreaming || s == VideoStatePaused || s == VideoStateProtectedScreen
+	return s >= VideoStateStreaming && s <= VideoStateCaptureFailed
 }
 
 // AuthRejectReason explains why authentication was rejected in AuthRejected.
@@ -152,11 +158,12 @@ const (
 	AuthRejectLockedOut    AuthRejectReason = 3
 	AuthRejectSessionBusy  AuthRejectReason = 4
 	AuthRejectTokenInvalid AuthRejectReason = 5
+	AuthRejectPINRequired  AuthRejectReason = 6
 )
 
 // Valid reports whether r is a defined authentication rejection reason.
 func (r AuthRejectReason) Valid() bool {
-	return r >= AuthRejectPINInvalid && r <= AuthRejectTokenInvalid
+	return r >= AuthRejectPINInvalid && r <= AuthRejectPINRequired
 }
 
 // CloseReason explains why a session was explicitly closed in Close.
@@ -196,14 +203,16 @@ func (r InputRejectReason) Valid() bool {
 type MouseButtonCode uint8
 
 const (
-	MouseButtonLeft   MouseButtonCode = 1
-	MouseButtonRight  MouseButtonCode = 2
-	MouseButtonMiddle MouseButtonCode = 3
+	MouseButtonLeft    MouseButtonCode = 1
+	MouseButtonRight   MouseButtonCode = 2
+	MouseButtonMiddle  MouseButtonCode = 3
+	MouseButtonBack    MouseButtonCode = 4
+	MouseButtonForward MouseButtonCode = 5
 )
 
 // Valid reports whether b is a defined mouse button.
 func (b MouseButtonCode) Valid() bool {
-	return b >= MouseButtonLeft && b <= MouseButtonMiddle
+	return b >= MouseButtonLeft && b <= MouseButtonForward
 }
 
 // WheelAxis identifies the scroll axis in MouseWheel events.
@@ -235,7 +244,7 @@ func (s PressState) Valid() bool {
 // IsPreAuthAllowed reports whether msgType may be received before SessionAccepted.
 func IsPreAuthAllowed(msgType MessageType) bool {
 	switch msgType {
-	case MsgPairRequest, MsgResumeRequest, MsgPing, MsgPong, MsgClose:
+	case MsgPairRequest, MsgResumeRequest, MsgAuthorizedRequest, MsgPing, MsgPong, MsgClose:
 		return true
 	default:
 		return false

@@ -13,6 +13,8 @@ host-windows/
     clock/                    Porta de relógio monotônico e temporizadores
     pairing/                  PIN, bloqueio por IP e token
     session/                  Estados da sessão, revogação e encerramento
+    authorized/               Celulares que entram sem PIN e o arquivo que os guarda
+    options/                  Leitura da linha de comando
     server/                   TLS, handshake, sessão autenticada, fila de envio e vídeo
     console/                  Interface de terminal
     security/                 Certificado do host
@@ -38,6 +40,7 @@ importam adaptadores ou APIs do Windows. Os vetores de contrato compartilhados c
 |---|---|---|
 | `-port` | Porta TCP em que o host escuta na rede local, de 1 a 65535 | `47321` |
 | `-codec` | `jpeg` ou `h264`; `h264` exige o `ffmpeg` no `PATH` ([ADR-0010](../docs/architecture/adr/ADR-0010-h264-explicit-option.md)) | `jpeg` |
+| `-pin` | `session` pede o PIN em toda sessão; `once`, só na primeira vez de cada aparelho, que entra na lista em `%APPDATA%\LazyRemote\authorized-phones.json` ([SPEC-011](../docs/specs/SPEC-011-authorized-phones.md)) | `session` |
 
 ## Comandos
 

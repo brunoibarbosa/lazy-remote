@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"lazy-remote/host-windows/internal/clock"
+	"lazy-remote/host-windows/internal/input"
 	"lazy-remote/host-windows/internal/protocol"
 	"lazy-remote/host-windows/internal/video"
 )
@@ -131,6 +132,7 @@ type RecordedInputEvent struct {
 	Axis     protocol.WheelAxis
 	Delta    int16
 	VK       uint16
+	Scan     uint16
 	Extended bool
 	Pressed  bool
 	Unicode  uint16
@@ -166,11 +168,13 @@ func (f *FakeInjector) MouseWheel(axis protocol.WheelAxis, delta int16) error {
 	return nil
 }
 
-// Key records a virtual-key press or release.
-func (f *FakeInjector) Key(vk uint16, extended bool, pressed bool) error {
+// Key records a key press or release.
+func (f *FakeInjector) Key(key input.KeySpec, pressed bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Events = append(f.Events, RecordedInputEvent{Kind: "key", VK: vk, Extended: extended, Pressed: pressed})
+	f.Events = append(f.Events, RecordedInputEvent{
+		Kind: "key", VK: key.VK, Scan: key.Scan, Extended: key.Extended, Pressed: pressed,
+	})
 	return nil
 }
 

@@ -37,6 +37,7 @@ const (
 	keyExtended = 0x0001
 	keyUp       = 0x0002
 	keyUnicode  = 0x0004
+	keyScanCode = 0x0008
 )
 
 type mouseInput struct {
@@ -115,11 +116,11 @@ func (*Injector) MoveAbsolute(px, py int) error {
 
 // MouseButton injects a mouse button press or release.
 func (*Injector) MouseButton(button protocol.MouseButtonCode, pressed bool) error {
-	flag, ok := input.MouseButtonFlag(button, pressed)
+	flag, data, ok := input.MouseButtonFlag(button, pressed)
 	if !ok {
 		return fmt.Errorf("sendinput: invalid button %d", button)
 	}
-	return send(mouseEvent(flag, 0, 0, 0))
+	return send(mouseEvent(flag, 0, 0, data))
 }
 
 // MouseWheel injects a vertical or horizontal wheel event. The protocol delta is
@@ -128,16 +129,19 @@ func (*Injector) MouseWheel(axis protocol.WheelAxis, delta int16) error {
 	return send(mouseEvent(input.MouseWheelFlag(axis), 0, 0, uint32(int32(delta))))
 }
 
-// Key injects a virtual-key press or release.
-func (*Injector) Key(vk uint16, extended bool, pressed bool) error {
+// Key injects a press or release, by scan code when the key has one and by virtual key otherwise.
+func (*Injector) Key(key input.KeySpec, pressed bool) error {
 	var flags uint32
-	if extended {
+	if key.Scan != 0 {
+		flags |= keyScanCode
+	}
+	if key.Extended {
 		flags |= keyExtended
 	}
 	if !pressed {
 		flags |= keyUp
 	}
-	return send(keyEvent(vk, 0, flags))
+	return send(keyEvent(key.VK, key.Scan, flags))
 }
 
 // Unicode injects a UTF-16 code unit via KEYEVENTF_UNICODE (down then up).

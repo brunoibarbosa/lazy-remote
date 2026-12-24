@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"syscall"
+	"unsafe"
 )
 
 var (
@@ -16,6 +17,7 @@ var (
 	user32   = syscall.NewLazyDLL("user32.dll")
 
 	procSetConsoleMode                = kernel32.NewProc("SetConsoleMode")
+	procGetConsoleScreenBufferInfo    = kernel32.NewProc("GetConsoleScreenBufferInfo")
 	procSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
 )
 
@@ -49,6 +51,23 @@ func Setup() (restore func()) {
 			r()
 		}
 	}
+}
+
+// screenBufferInfo mirrors CONSOLE_SCREEN_BUFFER_INFO.
+type screenBufferInfo struct {
+	size, cursor             struct{ x, y int16 }
+	attributes               uint16
+	left, top, right, bottom int16
+	maximumSize              struct{ x, y int16 }
+}
+
+// WindowSize returns how many columns and rows of stdout the user sees, or zeros when it is not a console.
+func WindowSize() (columns, rows int) {
+	var info screenBufferInfo
+	if ok, _, _ := procGetConsoleScreenBufferInfo.Call(os.Stdout.Fd(), uintptr(unsafe.Pointer(&info))); ok == 0 {
+		return 0, 0
+	}
+	return int(info.right-info.left) + 1, int(info.bottom-info.top) + 1
 }
 
 // EnableDPIAwareness declares per-monitor v2 awareness so that capture and

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "vectors": [
     {
       "name": "payload_too_large",
@@ -17,13 +17,13 @@
       "name": "nonzero_flags",
       "hex": "320100000000",
       "error": "nonzero_flags",
-      "note": "Reserved flags byte must be 0 in protocol v2"
+      "note": "Reserved flags byte must be 0 in protocol v3"
     },
     {
       "name": "unknown_type",
       "hex": "7f0000000000",
       "error": "unknown_type",
-      "note": "Message type 0x7F is undefined in protocol v2"
+      "note": "Message type 0x7F is undefined in protocol v3"
     },
     {
       "name": "truncated_header",
@@ -65,13 +65,61 @@
       "name": "pair_request_wrong_length",
       "hex": "0200000000053132333435",
       "error": "malformed_frame",
-      "note": "PairRequest requires exactly 6 PIN bytes"
+      "note": "PairRequest needs 6 PIN bytes and the 2 bytes of the name length"
     },
     {
       "name": "pair_request_non_digit_pin",
-      "hex": "020000000006313261343536",
+      "hex": "0200000000083132613435360000",
       "error": "invalid_field_value",
       "note": "PairRequest PIN must contain only ASCII digits 0-9"
+    },
+    {
+      "name": "pair_request_of_version_2",
+      "hex": "020000000006343832393133",
+      "error": "malformed_frame",
+      "note": "PairRequest ends after the PIN, without the phone name"
+    },
+    {
+      "name": "pair_request_name_length_overflow",
+      "hex": "02000000000a34383239313300056162",
+      "error": "malformed_frame",
+      "note": "phone_name declares 5 bytes but only 2 remain in payload"
+    },
+    {
+      "name": "pair_request_trailing_bytes",
+      "hex": "02000000000b3438323931330002616200",
+      "error": "malformed_frame",
+      "note": "PairRequest has 1 unexpected trailing byte after phone_name"
+    },
+    {
+      "name": "pair_request_name_invalid_utf8",
+      "hex": "02000000000a3438323931330002fffe",
+      "error": "invalid_utf8",
+      "note": "phone_name contains invalid UTF-8 sequence 0xFF 0xFE"
+    },
+    {
+      "name": "pair_request_name_too_long",
+      "hex": "02000000004934383239313300416161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "error": "invalid_field_value",
+      "note": "phone_name has 65 bytes; the limit is 64"
+    },
+    {
+      "name": "session_accepted_of_version_2",
+      "hex": "040000000028000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb800007530",
+      "error": "malformed_frame",
+      "note": "SessionAccepted ends before the authorized byte"
+    },
+    {
+      "name": "session_accepted_invalid_authorized",
+      "hex": "040000000029000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb80000753002",
+      "error": "invalid_field_value",
+      "note": "SessionAccepted authorized must be 0 or 1"
+    },
+    {
+      "name": "authorized_request_with_payload",
+      "hex": "07000000000101",
+      "error": "malformed_frame",
+      "note": "AuthorizedRequest requires empty payload"
     },
     {
       "name": "text_invalid_utf8",
@@ -105,9 +153,9 @@
     },
     {
       "name": "video_state_invalid_state",
-      "hex": "34000000000109",
+      "hex": "34000000000105",
       "error": "invalid_field_value",
-      "note": "VideoState state=9 is outside {1, 2, 3}"
+      "note": "VideoState state=5 is outside {1..4}"
     },
     {
       "name": "close_invalid_reason",
@@ -119,7 +167,13 @@
       "name": "auth_rejected_invalid_reason",
       "hex": "0500000000050000000000",
       "error": "invalid_field_value",
-      "note": "AuthRejected reason=0 is outside {1..5}"
+      "note": "AuthRejected reason=0 is outside {1..6}"
+    },
+    {
+      "name": "auth_rejected_unknown_reason",
+      "hex": "0500000000050700000000",
+      "error": "invalid_field_value",
+      "note": "AuthRejected reason=7 is outside {1..6}"
     },
     {
       "name": "monitor_list_zero_count",
@@ -162,6 +216,12 @@
       "hex": "380000000000",
       "error": "malformed_frame",
       "note": "MonitorSelect requires exactly 1 byte"
+    },
+    {
+      "name": "key_position_wrong_length",
+      "hex": "490000000006000000010001",
+      "error": "malformed_frame",
+      "note": "KeyPosition requires exactly 7 bytes"
     }
   ]
 }

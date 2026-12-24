@@ -80,6 +80,54 @@ func (v *videoController) take() (paused, keyframe bool) {
 // while the video is paused (SPEC-003): slow enough not to compete with video.
 const cursorInterval = 100 * time.Millisecond
 
+// captureFailureNotice is how long the capture may fail before the client is told. The DXGI capturer tries again once per
+// second, so a failure that its next attempt solves never shows up.
+const captureFailureNotice = 2 * time.Second
+
+// outage follows a capture that stopped working, and what the client was told about it.
+type outage struct {
+	told    protocol.VideoStateCode // the protected screen, the capture failure, or 0
+	failing bool                    // for a reason other than the protected screen
+	sinceUS uint64                  // when the failures in a row began
+}
+
+// failed registers a capture that did not work. It returns the state to announce, or 0.
+func (o *outage) failed(err error, nowUS uint64) protocol.VideoStateCode {
+	state := protocol.VideoStateProtectedScreen
+	if errors.Is(err, video.ErrProtectedScreen) {
+		o.failing = false
+	} else {
+		if !o.failing {
+			o.failing, o.sinceUS = true, nowUS
+		}
+		if nowUS-o.sinceUS < uint64(captureFailureNotice/time.Microsecond) {
+			return 0
+		}
+		state = protocol.VideoStateCaptureFailed
+	}
+	if o.told == state {
+		return 0
+	}
+	o.told = state
+	return state
+}
+
+// recovered registers a capture that worked. It reports whether the client was told otherwise.
+func (o *outage) recovered() bool {
+	told := o.told != 0
+	*o = outage{}
+	return told
+}
+
+// resumed starts over after a pause, which replaced what the client was told. A failure it knew about is announced
+// again without another wait.
+func (o *outage) resumed() {
+	if o.told != protocol.VideoStateCaptureFailed {
+		o.failing = false
+	}
+	o.told = 0
+}
+
 // announce publishes a new StreamConfig for the region the source selects. The
 // MonitorList that describes the same layout goes first (SPEC-001, "Sequência").
 func (s *Server) announce(out *outbound, stream *streamState, layout video.Layout, source uint8) (geometry, error) {
@@ -159,13 +207,17 @@ func resolveSource(layout video.Layout, source uint8) (uint8, bool) {
 // changes of the display layout, announcing MonitorList and, when the captured
 // region changes, a new StreamConfig followed by a keyframe (SPEC-003).
 func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamState, done <-chan struct{}) {
+	var down outage
 	layout, err := s.readLayout()
 	for logged := false; err != nil; {
-		// No geometry, no MonitorList and no StreamConfig: the client keeps loading, like
-		// any other capture failure (SPEC-003 "Erros"). Retry instead of ending silently.
+		// No geometry, no MonitorList and no StreamConfig: a capture failure like any other
+		// (SPEC-003 "Erros"). Retry instead of ending silently.
 		if !logged {
 			log.Printf("server: display layout unavailable, video not started: %v", err)
 			logged = true
+		}
+		if state := down.failed(err, s.cfg.Clock.MonotonicMicros()); state != 0 {
+			out.send(protocol.VideoState{State: state})
 		}
 		select {
 		case <-done:
@@ -288,15 +340,13 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 		encWG.Wait()
 	}()
 
-	protected := false
 	wasPaused := false
 	needKeyframe := true // the encoder may carry on from another connection, and the screen may be still
 	// owed marks a change that was captured but never reached the encoder. The capturer reports a
 	// change only once, so it is remembered until a frame with the current pixels gets through.
 	owed := false
-	// A repeated capture failure would otherwise stall the video in silence: the client
-	// keeps loading and the terminal shows nothing. Log the first failure of the streak
-	// and reset when a frame gets through (SPEC-003 "Erros").
+	// Only the first failure in a row is logged, and the log starts over when a frame gets
+	// through (SPEC-003 "Erros").
 	captureErrLogged := false
 	var lastCursor protocol.CursorPosition
 	cursorSent := false
@@ -359,8 +409,8 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 				if paused {
 					out.send(protocol.VideoState{State: protocol.VideoStatePaused})
 				} else {
-					// The capture error below announces a protected screen again.
-					protected = false
+					// What the capture finds below is announced again.
+					down.resumed()
 					out.send(protocol.VideoState{State: protocol.VideoStateStreaming})
 				}
 			}
@@ -402,21 +452,20 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 			if err != nil {
 				// Keep a requested keyframe for the next capture that succeeds.
 				needKeyframe = force
-				if errors.Is(err, video.ErrProtectedScreen) {
-					if !protected {
-						protected = true
-						log.Printf("server: protected screen (%v); video not sent until it ends", err)
-						out.send(protocol.VideoState{State: protocol.VideoStateProtectedScreen})
-					}
-				} else if !captureErrLogged {
+				state := down.failed(err, s.cfg.Clock.MonotonicMicros())
+				if state == protocol.VideoStateProtectedScreen {
+					log.Printf("server: protected screen (%v); video not sent until it ends", err)
+				} else if down.failing && !captureErrLogged {
 					log.Printf("server: capture failed, video not sent: %v", err)
 					captureErrLogged = true
+				}
+				if state != 0 {
+					out.send(protocol.VideoState{State: state})
 				}
 				continue
 			}
 			captureErrLogged = false
-			if protected {
-				protected = false
+			if down.recovered() {
 				force = true
 				out.send(protocol.VideoState{State: protocol.VideoStateStreaming})
 			}

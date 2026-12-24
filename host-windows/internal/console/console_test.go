@@ -106,7 +106,7 @@ func TestRenderSessionStatesAndNotices(t *testing.T) {
 		want []string
 	}{
 		{session.Snapshot{State: session.Active, Peer: peer, Since: since}, []string{
-			"Lazy Remote — sessão ativa com 192.168.0.23", "Desde 14:32. Vídeo: JPEG 1920×1080.",
+			"Lazy Remote — sessão ativa com Celular sem nome (192.168.0.23)", "Desde 14:32. Vídeo: JPEG 1920×1080.",
 			"R  encerrar a sessão agora", "Ctrl+C  sair (encerra a sessão)"}},
 		{session.Snapshot{State: session.AwaitingReconnect, Peer: peer, ReconnectRemaining: 27 * time.Second}, []string{
 			"Conexão com 192.168.0.23 perdida. Aguardando reconexão por 0:27. R encerra agora."}},
@@ -137,10 +137,10 @@ func TestRenderSessionStatesAndNotices(t *testing.T) {
 }
 
 func TestReadCommandsRevokesWithoutEnter(t *testing.T) {
-	var calls int
-	New(&output{}, Info{}).ReadCommands(strings.NewReader("xrq R\r\n"), func() { calls++ })
-	if calls != 2 {
-		t.Fatalf("revoke calls = %d, want 2", calls)
+	keys := &keyLog{}
+	New(&output{}, Info{}).ReadCommands(strings.NewReader("xrq R\r\n"), keys)
+	if want := []string{"remove session", "revoke", "revoke"}; !slices.Equal(keys.calls, want) {
+		t.Fatalf("calls = %v, want %v", keys.calls, want)
 	}
 }
 

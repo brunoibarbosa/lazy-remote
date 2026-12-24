@@ -260,3 +260,131 @@ func TestSuccessResetsTheFailureCounter(t *testing.T) {
 		}
 	}
 }
+
+// networkHost is a Manager that limits the PINs of the whole network, with what the tests of that limit need.
+type networkHost struct {
+	t       *testing.T
+	m       *Manager
+	clock   *fakes.FakeClock
+	correct [protocol.PINLength]byte
+	wrong   [protocol.PINLength]byte
+	next    int
+}
+
+func newNetworkHost(t *testing.T) *networkHost {
+	t.Helper()
+	m, c := newManager(t)
+	m.LimitAllPINs()
+	h := &networkHost{t: t, m: m, clock: c, correct: mustPIN(t, m)}
+	h.wrong = h.correct
+	h.wrong[0] ^= 1
+	return h
+}
+
+// ip returns an address that has not been used yet, so no IP is ever locked by itself.
+func (h *networkHost) ip() netip.Addr {
+	h.next++
+	return netip.AddrFrom4([4]byte{10, 0, byte(h.next / 250), byte(h.next % 250)})
+}
+
+func (h *networkHost) verify(pin [protocol.PINLength]byte, from netip.Addr, want protocol.AuthRejectReason,
+	retryAfter time.Duration) {
+	h.t.Helper()
+	res, err := h.m.Verify(pin, from)
+	if err != nil || res.Reason != want || res.RetryAfterMS != uint32(retryAfter.Milliseconds()) {
+		h.t.Fatalf("Verify = %+v, %v; want reason %d, retry after %s", res, err, want, retryAfter)
+	}
+}
+
+// fail sends n wrong PINs, each from another IP, and requires every one to be checked.
+func (h *networkHost) fail(n int) {
+	h.t.Helper()
+	for range n {
+		h.verify(h.wrong, h.ip(), protocol.AuthRejectPINInvalid, 0)
+	}
+}
+
+func (h *networkHost) refusing(want bool) {
+	h.t.Helper()
+	if until := h.m.PINsRefusedUntil(); until.IsZero() == want {
+		h.t.Fatalf("PINs refused until %v, want refusing = %v", until, want)
+	}
+}
+
+// SPEC-011 AC-17: the 20th wrong PIN within 5 minutes, adding up every IP, stops every PIN for 5 minutes, without
+// checking it; then the count starts again from zero.
+func TestWrongPINsOfEveryIPStopAllPINs(t *testing.T) {
+	h := newNetworkHost(t)
+	h.fail(NetworkLimitFailures - 1)
+	h.refusing(false)
+	h.fail(1) // the 20th is still answered as a wrong PIN; the refusal starts with it
+	h.refusing(true)
+	if want := h.clock.Now().Add(5 * time.Minute); !h.m.PINsRefusedUntil().Equal(want) {
+		t.Fatalf("refused until %v, want %v", h.m.PINsRefusedUntil(), want)
+	}
+
+	h.verify(h.correct, h.ip(), protocol.AuthRejectLockedOut, 5*time.Minute)
+	h.clock.Advance(time.Minute)
+	h.verify(h.wrong, h.ip(), protocol.AuthRejectLockedOut, 4*time.Minute)
+	h.clock.Advance(4*time.Minute - time.Millisecond)
+	h.verify(h.correct, h.ip(), protocol.AuthRejectLockedOut, time.Millisecond)
+
+	h.clock.Advance(time.Millisecond)
+	h.refusing(false)
+	h.fail(NetworkLimitFailures - 1)
+	h.refusing(false)
+	// The PIN refused during the block was never used up.
+	h.verify(h.correct, h.ip(), 0, 0)
+}
+
+// SPEC-011 AC-17: only the wrong PINs of the last 5 minutes add up.
+func TestOnlyRecentWrongPINsAddUp(t *testing.T) {
+	h := newNetworkHost(t)
+	h.fail(10)
+	h.clock.Advance(3 * time.Minute)
+	h.fail(9)
+	h.clock.Advance(2 * time.Minute) // the first ten are now 5 minutes old
+	h.fail(10)
+	h.refusing(false)
+	h.fail(1)
+	h.refusing(true)
+}
+
+// SPEC-011 AC-17: the PIN of an IP that is already locked is not checked, a request with no PIN to guess is not a
+// failure, and a successful pairing does not zero the count.
+func TestWhatAddsUpForTheNetworkLimit(t *testing.T) {
+	h := newNetworkHost(t)
+	locked := h.ip()
+	for range LockoutThreshold {
+		h.verify(h.wrong, locked, protocol.AuthRejectPINInvalid, 0)
+	}
+	for range 3 * NetworkLimitFailures {
+		h.verify(h.wrong, locked, protocol.AuthRejectLockedOut, LockoutDuration)
+	}
+	h.m.DiscardPIN() // as during a session
+	for range 3 * NetworkLimitFailures {
+		h.verify(h.wrong, h.ip(), protocol.AuthRejectPINExpired, 0)
+	}
+	if err := h.m.RegeneratePIN(); err != nil {
+		t.Fatal(err)
+	}
+	h.fail(NetworkLimitFailures - LockoutThreshold - 1)
+	h.verify(h.correct, h.ip(), 0, 0)
+	if err := h.m.RegeneratePIN(); err != nil {
+		t.Fatal(err)
+	}
+	h.refusing(false)
+	h.fail(1)
+	h.refusing(true)
+}
+
+// SPEC-011 AC-17: without the limit, wrong PINs from other IPs stop nobody.
+func TestWithoutTheNetworkLimit(t *testing.T) {
+	m, c := newManager(t)
+	h := &networkHost{t: t, m: m, clock: c, correct: mustPIN(t, m)}
+	h.wrong = h.correct
+	h.wrong[0] ^= 1
+	h.fail(2 * NetworkLimitFailures)
+	h.refusing(false)
+	h.verify(h.correct, h.ip(), 0, 0)
+}

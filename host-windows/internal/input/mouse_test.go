@@ -7,7 +7,7 @@ import (
 	"lazy-remote/host-windows/internal/protocol"
 )
 
-// SPEC-004 AC-28: the flags are the ones Windows documents for MOUSEINPUT. A wrong one is not refused by
+// SPEC-004 AC-28 and SPEC-007 AC-6: the flags are the ones Windows documents for MOUSEINPUT. A wrong one is not refused by
 // SendInput: 0x0100, for instance, releases a side button.
 func TestMouseFlagsAreTheDocumentedOnes(t *testing.T) {
 	for _, c := range []struct {
@@ -21,13 +21,20 @@ func TestMouseFlagsAreTheDocumentedOnes(t *testing.T) {
 		{protocol.MouseButtonRight, false, 0x0010},
 		{protocol.MouseButtonMiddle, true, 0x0020},
 		{protocol.MouseButtonMiddle, false, 0x0040},
+		{protocol.MouseButtonBack, true, 0x0080},
+		{protocol.MouseButtonBack, false, 0x0100},
+		{protocol.MouseButtonForward, true, 0x0080},
+		{protocol.MouseButtonForward, false, 0x0100},
 	} {
-		if got, ok := input.MouseButtonFlag(c.button, c.pressed); !ok || got != c.want {
-			t.Errorf("MouseButtonFlag(%d, %v) = %#x, %v, want %#x", c.button, c.pressed, got, ok, c.want)
+		// The side buttons share their flags; what tells them apart is the data that goes with them.
+		wantData := map[protocol.MouseButtonCode]uint32{protocol.MouseButtonBack: 1, protocol.MouseButtonForward: 2}[c.button]
+		got, data, ok := input.MouseButtonFlag(c.button, c.pressed)
+		if !ok || got != c.want || data != wantData {
+			t.Errorf("MouseButtonFlag(%d, %v) = %#x, %d, %v, want %#x, %d", c.button, c.pressed, got, data, ok, c.want, wantData)
 		}
 	}
-	for _, button := range []protocol.MouseButtonCode{0, 4, 255} {
-		if got, ok := input.MouseButtonFlag(button, true); ok {
+	for _, button := range []protocol.MouseButtonCode{0, 6, 255} {
+		if got, _, ok := input.MouseButtonFlag(button, true); ok {
 			t.Errorf("MouseButtonFlag(%d) = %#x, want none", button, got)
 		}
 	}
