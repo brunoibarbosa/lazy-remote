@@ -11,6 +11,7 @@ import android.view.PointerIcon
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
 import dev.lazyremote.client.Edges
@@ -55,6 +56,7 @@ class RootView(
             tellWindow()
             value
         }
+        ViewCompat.setWindowInsetsAnimationCallback(this, NoInsetsAnimation)
     }
 
     private val place = IntArray(2)
@@ -154,6 +156,18 @@ class RootView(
 
     private fun edges(left: Int, top: Int, right: Int, bottom: Int) =
         Edges(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+}
+
+/**
+ * Keeps the movement of Android's bars and keyboard from the interface, which gets only the places where they stop.
+ * Compose takes no new place between the start and the end of a movement, and Android may not tell the end of one that
+ * it gives up before the first step: the interface would keep clear of a keyboard that is no longer there.
+ */
+private object NoInsetsAnimation : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_STOP) {
+    override fun onProgress(
+        insets: WindowInsetsCompat,
+        runningAnimations: List<WindowInsetsAnimationCompat>,
+    ): WindowInsetsCompat = insets
 }
 
 /** The height of a line of text under an icon, for letters of the usual size. */

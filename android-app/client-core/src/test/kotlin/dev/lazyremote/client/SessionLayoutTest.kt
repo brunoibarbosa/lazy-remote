@@ -46,7 +46,7 @@ class SessionLayoutTest {
 
     private fun assertApart(layout: SessionLayout, window: SessionWindow) {
         val all = layout.everything()
-        val screen = window.without(window.bars)
+        val screen = window.without(window.bars.atLeast(Edges(bottom = window.keyboard)))
         for ((index, one) in all.withIndex()) {
             assertTrue(one.x >= screen.x - 0.01f && one.right <= screen.right + 0.01f, "$one leaves the window")
             assertTrue(one.y >= screen.y - 0.01f && one.bottom <= screen.bottom + 0.01f, "$one leaves the window")
@@ -149,6 +149,28 @@ class SessionLayoutTest {
         assertNotNull(layout.leftClick)
         assertTrue(layout.pad!!.h < portrait().pad!!.h)
         assertApart(layout, upright)
+    }
+
+    /** SPEC-009, "Casos-limite": the phone's keyboard doesn't open, but leaves a strip without keys. */
+    @Test
+    fun `nothing goes under the strip that the phone's keyboard leaves at the bottom`() {
+        val window = upright.copy(keyboard = 48f)
+        val layout = portrait(window, keys = KeysBar.ALONE)
+        assertEquals(752f, layout.keys?.bottom)
+        assertEquals(4, layout.tools.size)
+        assertNotNull(layout.leftClick)
+        assertApart(layout, window)
+    }
+
+    /** SPEC-009, "Casos-limite": the heights are the ones seen on a phone, and three buttons of Android under them. */
+    @ParameterizedTest
+    @CsvSource("48, 0, false", "144, 48, false", "248, 0, true", "296, 48, true")
+    fun `only what is over the bar of Android tells the strip from the keys`(height: Float, bar: Float, hasKeys: Boolean) {
+        for (density in listOf(1f, 2.75f)) {
+            val bars = Edges(bottom = bar * density)
+            val window = SessionWindow(bars = bars, keyboard = height * density, density = density)
+            assertEquals(hasKeys, window.hasKeyboardKeys, "$density pixels in a dp")
+        }
     }
 
     /** SPEC-009, "Estrutura e layout": beside another app there may be no bar of Android under them. */
@@ -326,6 +348,18 @@ class SessionLayoutTest {
         assertEquals(VideoPlace(Rect(80f, 0f, 640f, 304f)), layout.video)
         assertEquals(landscape().cameraSide, layout.cameraSide)
         assertApart(layout, sideways)
+    }
+
+    /** SPEC-009, "Casos-limite": the phone's keyboard doesn't open, but leaves a strip without keys. */
+    @ParameterizedTest
+    @CsvSource("0, 0", "24, 0", "0, 48")
+    fun `the sides stay above the strip that the phone's keyboard leaves at the bottom`(under: Float, beside: Float) {
+        val window = sideways.copy(keyboard = 48f, bars = Edges(right = beside, bottom = under))
+        val layout = landscape(window, KeysBar.ALONE)
+        assertEquals(312f, layout.keys?.bottom)
+        assertEquals(256f, layout.video.area.h)
+        assertEquals(listOf(4, 3), listOf(layout.cameraSide.size, layout.otherSide.size))
+        assertApart(layout, window)
     }
 
     /** SPEC-009, "Painel de atalhos". */

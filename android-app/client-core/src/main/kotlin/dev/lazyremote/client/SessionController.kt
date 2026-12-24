@@ -310,7 +310,8 @@ class SessionController(
     private val keysBar: KeysBar
         get() = when {
             open != Panel.KEYBOARD -> KeysBar.HIDDEN
-            window.keyboard > 0f -> KeysBar.ON_KEYBOARD
+            window.hasKeyboardKeys -> KeysBar.ON_KEYBOARD
+            window.keyboard > 0f -> KeysBar.ALONE
             hadKeyboard || nowMs < keyboardDueMs -> KeysBar.HIDDEN
             else -> KeysBar.ALONE
         }

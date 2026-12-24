@@ -555,6 +555,42 @@ class SessionScreenTest {
         open(Panel.KEYBOARD)
     }
 
+    /** SPEC-007 AC-21 and SPEC-009, "Casos-limite": with a keyboard connected, the phone's own one may show no keys. */
+    @ParameterizedTest
+    @EnumSource(Orientation::class)
+    fun `a strip without keys isn't the phone's keyboard`(orientation: Orientation) {
+        val window = if (orientation == Orientation.PORTRAIT) UPRIGHT else SIDEWAYS
+        bench.window(window)
+        bench.devices(KEYS)
+        bench.toggle(Panel.KEYBOARD)
+        val before = bench.view.layout
+        bench.window(window.copy(keyboard = 48f))
+        val layout = bench.view.layout
+        assertEquals(window.height - 48f, layout.keys?.bottom)
+        for (part in listOf(SessionLayout::tools, SessionLayout::cameraSide, SessionLayout::otherSide)) {
+            assertEquals(part(before).size, part(layout).size)
+        }
+        bench.pass(10_000)
+        open(Panel.KEYBOARD)
+
+        // Android's Back takes the strip away, and what the user opened goes with it.
+        bench.window(window)
+        bench.pass(300)
+        open(null)
+    }
+
+    /** With the letters of the phone's keyboard on the screen again, the sides give their place to it. */
+    @Test
+    fun `the phone's keyboard can grow from the strip`() {
+        bench.window(SIDEWAYS)
+        bench.toggle(Panel.KEYBOARD)
+        bench.window(SIDEWAYS.copy(keyboard = 48f))
+        assertEquals(4, bench.view.layout.cameraSide.size)
+        bench.window(SIDEWAYS.copy(keyboard = 200f))
+        assertEquals(emptyList(), bench.view.layout.cameraSide)
+        assertEquals(200f, bench.view.layout.keys?.bottom)
+    }
+
     /** SPEC-009 AC-13. */
     @Test
     fun `in landscape the keyboard doesn't change the size of the image`() {

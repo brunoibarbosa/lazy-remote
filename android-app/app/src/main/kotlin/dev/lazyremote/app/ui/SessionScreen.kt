@@ -2,6 +2,8 @@ package dev.lazyremote.app.ui
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.view.Window
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +22,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
@@ -98,14 +99,8 @@ private fun DragFeedback(session: LiveSession) {
 /** Turns the screen, hides the bars of Android and keeps the screen on, as the session wants, while it is here. */
 @Composable
 private fun PhoneFollows(view: SessionView) {
-    val screen = LocalView.current
-    // Nobody touches the phone while only watching, and that must not turn its screen off.
-    DisposableEffect(screen) {
-        screen.keepScreenOn = true
-        onDispose { screen.keepScreenOn = false }
-    }
-
     val activity = LocalContext.current as? Activity ?: return
+    KeepsScreenOn(activity.window)
     SideEffect { activity.requestedOrientation = view.orientation.asRequest() }
     DisposableEffect(activity) {
         onDispose {
@@ -123,6 +118,20 @@ private fun PhoneFollows(view: SessionView) {
         if (hides) bars.hide(Type.systemBars()) else bars.show(Type.systemBars())
     }
     DisposableEffect(bars) { onDispose { bars.show(Type.systemBars()) } }
+}
+
+/**
+ * Nobody touches the phone while only watching, and that must not turn its screen off.
+ *
+ * The [window] asks for it, and not a view: when the user comes back to the app, Android takes what a view asks at that
+ * moment as asked by the window for good, and the screen would stay on after the session.
+ */
+@Composable
+internal fun KeepsScreenOn(window: Window) {
+    DisposableEffect(window) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
 }
 
 private fun Orientation?.asRequest(): Int = when (this) {

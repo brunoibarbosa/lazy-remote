@@ -129,6 +129,9 @@ aplicativos recentes. Dois detalhes importam para não deixar tecla presa:
 - No aparelho (E6), com um campo de texto em foco, o Gboard ficou com o aperto das letras e dos números, e só a soltura
   chegou ao aplicativo. Tudo chega, na ordem, quando o aplicativo trata a tecla **antes** do teclado virtual
   (`dispatchKeyEventPreIme`). O teclado virtual não abre com um teclado físico ligado (E10).
+- No aparelho (E14), esse teclado que não abre ainda deixa um botão flutuante e, na base da tela, uma faixa preta sem
+  teclas, de 48 dp. O Android informa a faixa como a altura do teclado aberto. Com as teclas à mostra e o celular
+  deitado, a altura informada foi de 248 dp.
 - A primeira repetição de uma tecla segurada vem depois de cerca de 400 ms; as outras, a cada 50 ms (aparelho, E7).
 
 ### Repetir a tecla no Windows
@@ -173,6 +176,8 @@ O Android informa três coisas sobre cada tecla:
 | Do Android 12 em diante, a barra de navegação volta enquanto o teclado do celular está aberto, mesmo que o aplicativo a tenha escondido. Do 13 em diante, o fabricante pode desligar isso | Código: [barra com o teclado aberto] |
 | No aparelho deitado, com navegação por gestos, a barra de navegação volta embaixo do teclado, com 16 dp de altura, e some quando ele fecha. A de status continua escondida | Aparelho: E12 |
 | Do Android 10 ao 14, o recorte da câmera pode deixar uma faixa preta; do 15 em diante, a imagem pode ficar por baixo dele | Documentado: [recorte da câmera] |
+| O Compose 1.7.6 ignora margens novas do início ao fim da animação do teclado ou das barras. Quando o fim não é avisado, as antigas ficam | Lido no código do Compose. No aparelho, as margens de um teclado já fechado ficaram na tela: E15 |
+| O Android não avisa o fim de uma animação cancelada antes do primeiro passo | Deduzido do efeito em E15 e de um comentário no código do Compose sobre o Android 11 |
 
 ### Aplicativos parecidos
 
@@ -217,6 +222,8 @@ Feitos em 2026-12-24, no aparelho e do modo descritos no [método](#método). Os
 | E11 | Touchpad externo: mover, tocar, rolar com dois dedos, pinça, tocar e deslizar | Nenhum gesto chega com um botão apertado. Tocar e deslizar é igual a rolar |
 | E12 | Celular deitado, barras escondidas, abrir e fechar o teclado do celular | Volta só a barra de navegação, embaixo do teclado |
 | E13 | Gesto de Voltar a partir da borda reservada ao aplicativo e a partir da borda livre | O Voltar funciona nos dois casos |
+| E14 | Abrir a barra de teclas da sessão com um teclado físico ligado (Gboard 18.8.4) | Sem teclas na tela, mas o Android informa um teclado de 48 dp: a faixa do Gboard |
+| E15 | Na sessão, abrir e fechar o teclado em pé, deitar a tela e abrir a pergunta de encerrar | As margens ainda eram as do teclado aberto, e a pergunta ficou sem espaço |
 
 Ainda não feitos, porque pedem outro aparelho ou outra configuração. Nenhum deles muda o comportamento especificado, que
 já prevê os dois resultados:

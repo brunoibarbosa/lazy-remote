@@ -33,22 +33,33 @@ data class SessionWindow(
 ) {
     val orientation: Orientation get() = if (width >= height) Orientation.LANDSCAPE else Orientation.PORTRAIT
 
+    /**
+     * Whether the phone's keyboard has keys on the screen. With another one connected to the phone, it can leave there
+     * only a strip with buttons of its own, over the bar of Android.
+     */
+    val hasKeyboardKeys: Boolean get() = keyboard - bars.bottom > KEYBOARD_STRIP_DP * density
+
     fun without(edges: Edges): Rect = Rect(
         edges.left,
         edges.top,
         max(0f, width - edges.left - edges.right),
         max(0f, height - edges.top - edges.bottom),
     )
+
+    private companion object {
+        /** Between the heights seen on a phone that lies down: 48 dp for the strip and 248 dp for the keys. */
+        const val KEYBOARD_STRIP_DP = 120
+    }
 }
 
 /** Where the special keys are. */
 enum class KeysBar {
     HIDDEN,
 
-    /** By themselves: Android doesn't open its keyboard while there is one connected to the phone. */
+    /** By themselves: the phone's keyboard doesn't show its keys while there is another one connected to the phone. */
     ALONE,
 
-    /** Right above the phone's keyboard. */
+    /** Right above the keys of the phone's keyboard. */
     ON_KEYBOARD,
 }
 
@@ -95,12 +106,14 @@ data class SessionLayout(
 class SessionLayouts(private val density: Float) {
     private val Int.dp: Float get() = this * density
 
+    /** What the phone's keyboard takes, if the user wants it: it can still be there for a moment after that. */
+    private fun SessionWindow.keyboardEdges(keysBar: KeysBar): Edges =
+        Edges(bottom = if (keysBar == KeysBar.HIDDEN) 0f else keyboard)
+
     // ---------------------------------------------------------------- portrait
 
     fun portrait(window: SessionWindow, frameW: Int, frameH: Int, keysBar: KeysBar, panel: Boolean): SessionLayout {
-        val edges = window.bars.atLeast(window.cutoutEdges)
-        val under = if (keysBar == KeysBar.ON_KEYBOARD) max(window.keyboard, edges.bottom) else edges.bottom
-        val room = window.without(edges.copy(bottom = under))
+        val room = window.without(window.bars.atLeast(window.cutoutEdges).atLeast(window.keyboardEdges(keysBar)))
 
         var bottom = room.bottom
         fun rowOf(height: Float) = Rect(room.x, bottom - height, room.w, height).also { bottom = it.y }
@@ -150,8 +163,12 @@ class SessionLayouts(private val density: Float) {
     fun landscape(window: SessionWindow, keysBar: KeysBar, panel: Boolean): SessionLayout {
         val typing = keysBar == KeysBar.ON_KEYBOARD
         // The bar that Android may bring back with its keyboard doesn't change the size of the image.
-        val bars = if (typing && !window.isShared) Edges() else window.bars
-        val room = window.without(bars.atLeast(window.cutoutEdges.copy(left = 0f, right = 0f)))
+        val under = when {
+            !typing -> window.bars.atLeast(window.keyboardEdges(keysBar))
+            window.isShared -> window.bars
+            else -> Edges()
+        }
+        val room = window.without(under.atLeast(window.cutoutEdges.copy(left = 0f, right = 0f)))
         val labelled = (ICON + LABEL_GAP).dp + 2 * window.labelLine
         val hasLabels = room.h >= 2 * GAP.dp + max(4 * labelled, 3 * labelled + (STRIP_H + 2 * GAP).dp)
         val buttonH = if (hasLabels) labelled else MIN_BUTTON.dp
