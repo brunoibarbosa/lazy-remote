@@ -3,7 +3,7 @@ id: VAL-002
 title: Captura DXGI validada no Windows e no aparelho Android
 type: real-environment
 created: 2026-12-15
-updated: 2026-12-23
+updated: 2026-12-24
 related: [SPEC-003, RES-002, ADR-0002, ADR-0008, NFR-001]
 ---
 
@@ -200,6 +200,37 @@ A causa exata da perda por UAC e por troca de modo não foi exercitada; a detec�
 dois sinais documentados acima. Limitação conhecida: quando o DXGI não inicia e o GDI é o único
 capturador (host em modo compatível desde o início), a tela protegida não é anunciada - o GDI
 falha com erro genérico (`gdi: Identificador inválido`) em vez de `VideoState(3)`.
+
+## Primeira imagem de cada fonte (2026-12-24)
+
+O primeiro quadro de cada fonte saía preto: ao trocar de tela no app, ele tomava o lugar de `"Trocando de tela…"` até o
+quadro seguinte. A causa está no [RES-002](../../knowledge/research/RES-002-dxgi-capture.md): o adaptador enviava a
+superfície que o Windows entrega antes da primeira imagem. Ele passou a esperar por ela
+([SPEC-003](../../specs/SPEC-003-screen-streaming.md#captura)).
+
+Rodada feita só no computador, sem o celular, em três passos:
+
+1. Um programa auxiliar chamou o adaptador DXGI do produto direto, alternando entre o composto e cada um dos dois
+   monitores (18 trocas por rodada), e contou os primeiros quadros sem nenhum ponto claro.
+2. O programa do host, com a entrada gravada em um arquivo em vez de enviada ao Windows, atendeu o app de verdade,
+   executado em uma simulação do Android neste computador. O app trocou de tela 9 vezes por rodada.
+3. O programa auxiliar fez uma cópia do adaptador informar a perda da duplicação, sem mudar nada no Windows: 6 vezes em
+   cada região, uma vez sem deixar a primeira imagem chegar e uma vez com o segundo monitor 100 pixels mais abaixo.
+
+Todos usaram o código sem commit sobre `66a7a2a`, com os monitores a ~75 Hz e a tela real. Só números foram guardados.
+
+| Verificação | Antes | Depois |
+|---|---|---|
+| Primeiros quadros pretos no adaptador | 17 de 18 | 0 de 108 (6 rodadas) |
+| Primeiros quadros pretos nas trocas feitas pelo app | 9 de 9 | 0 de 18 (2 rodadas) |
+| Tempo da primeira captura nas trocas feitas pelo app | 6 a 20 ms | 8 a 44 ms |
+| Depois de uma perda, primeiros quadros com a imagem de antes dela | 18 de 18 | 0 de 18, em 12 a 44 ms |
+| Perda, e a primeira imagem não chega | A imagem antiga ficava parada, sem prazo | GDI em 281 ms, com o aviso no terminal |
+| Perda com um monitor em outro lugar: a faixa que ele deixou | Com a imagem antiga | Preta |
+
+Os quadros seguintes não esperam: no composto, a captura levou cerca de 6 ms, e o vídeo ficou em 29,5 fps, como antes da
+correção. Falta ver a troca de tela no aparelho e repetir com uma perda de verdade, como a tela bloqueada ou um monitor
+que muda de lugar nas configurações do Windows.
 
 ## Conclusão
 

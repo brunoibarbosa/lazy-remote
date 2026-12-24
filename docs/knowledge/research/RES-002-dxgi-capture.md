@@ -3,7 +3,7 @@ id: RES-002
 title: Captura DXGI Desktop Duplication sem CGO
 status: In Progress
 created: 2026-12-14
-updated: 2026-12-15
+updated: 2026-12-24
 related: [ADR-0002, ADR-0005, ADR-0008, SPEC-003, FR-002, NFR-001]
 ---
 
@@ -62,6 +62,9 @@ Documentado até o experimento; a medição no host do mantenedor está abaixo.
 - A textura da GPU só é lida pela CPU por uma staging texture (`CopyResource` + `Map`).
 - A duplicação é perdida com `DXGI_ERROR_ACCESS_LOST` em troca de modo, tela segura/UAC ou troca
   de desktop, e precisa ser recriada (documentação Microsoft; ADR-0002 já prevê a recriação).
+- O campo `LastPresentTime` de `DXGI_OUTDUPL_FRAME_INFO` é o instante da última atualização da imagem do desktop;
+  zero significa que ela não mudou desde a última chamada a `AcquireNextFrame`. O que a primeira chamada em uma
+  duplicação nova entrega não está documentado.
 
 ### Confirmado no host do mantenedor (2026-12-14 e 15)
 
@@ -132,6 +135,19 @@ troca de modo (o bloqueio de tela foi confirmado em 2026-12-15, abaixo).
   continua sendo capturada; a duplicação só é perdida quando o Windows mostra o pedido de
   credencial.
 
+### Confirmado no host do mantenedor (2026-12-24)
+
+**Primeira imagem de uma duplicação nova**, com os dois monitores a ~75 Hz e uma cópia do host com medição:
+
+- Logo depois do `DuplicateOutput`, o primeiro `AcquireNextFrame` devolveu `S_OK`, com superfície, `LastPresentTime`
+  zero e `AccumulatedFrames` zero. A superfície estava toda preta em 17 de 18 trocas de região.
+- A primeira imagem, a primeira com `LastPresentTime` diferente de zero, chegou 13,6 ms depois da criação (mediana), e
+  no máximo 14,6 ms: cerca de uma atualização do monitor. Ela veio também com a tela parada, em que nada mais chegou
+  nos 300 ms seguintes (4 medidas).
+
+O que chega com `LastPresentTime` zero antes da primeira imagem, portanto, não é a tela e não pode ser enviado. O efeito
+no produto e a correção estão no [VAL-002](../../quality/validations/VAL-002-dxgi-capture-validation.md).
+
 ## Conclusões
 
 1. **Confirmado:** a Desktop Duplication funciona no Windows 10 e na GPU do mantenedor sem CGO,
@@ -142,7 +158,9 @@ troca de modo (o bloqueio de tela foi confirmado em 2026-12-15, abaixo).
    `DXGI_ERROR_ACCESS_LOST` e a recriação é negada com `E_ACCESSDENIED` enquanto o desktop
    seguro está ativo; o host anuncia tela protegida e o vídeo retoma depois de destrancar. UAC e
    troca de modo continuam sem exercício.
-3. O status permanece `In Progress` enquanto UAC e troca de modo não forem confirmados; a
+3. **Confirmado (2026-12-24):** uma duplicação nova só tem imagem depois de cerca de uma atualização do monitor. Quem
+   captura precisa esperar por ela, em vez de usar a primeira superfície.
+4. O status permanece `In Progress` enquanto UAC e troca de modo não forem confirmados; a
    implementação do adaptador de produção segue o roteiro da Onda 1 depois disso.
 
 ## Evidências
@@ -152,5 +170,6 @@ troca de modo (o bloqueio de tela foi confirmado em 2026-12-15, abaixo).
 - Desktop Duplication API: <https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/desktop-dup-api>
 - `IDXGIOutput1::DuplicateOutput`: <https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgioutput1-duplicateoutput>
 - `IDXGIOutputDuplication`: <https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nn-dxgi1_2-idxgioutputduplication>
+- `DXGI_OUTDUPL_FRAME_INFO`: <https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/ns-dxgi1_2-dxgi_outdupl_frame_info>
 - `D3D11CreateDevice`: <https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-d3d11createdevice>
 - RES-001: captura GDI medida no host.

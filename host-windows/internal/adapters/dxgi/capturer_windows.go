@@ -32,11 +32,21 @@ const (
 	// refreshInterval bounds how often a lost or failed duplication is recreated
 	// (SPEC-003, "Captura": at most one attempt per second, never one per frame).
 	refreshInterval = time.Second
+
+	// firstImageWait bounds the wait for the first image of a new duplication. It takes
+	// about one refresh of the monitor, even when nothing moves on the screen.
+	firstImageWait = 250 * time.Millisecond
 )
 
-// errNoOutput means the capturer has no duplication to read from. It is returned
-// instead of a black frame so the video pipeline reports the failure (SPEC-003).
-var errNoOutput = errors.New("dxgi: no output available")
+var (
+	// errNoOutput means the capturer has no duplication to read from. It is returned
+	// instead of a black frame so the video pipeline reports the failure (SPEC-003).
+	errNoOutput = errors.New("dxgi: no output available")
+
+	// errNoImage means a new duplication did not deliver the desktop in time. It is
+	// returned instead of a black frame for the same reason.
+	errNoImage = errors.New("dxgi: no image from the output yet")
+)
 
 // dxgiOutputDesc mirrors DXGI_OUTPUT_DESC.
 type dxgiOutputDesc struct {
@@ -63,6 +73,9 @@ type box struct {
 type output struct {
 	dupl   unsafe.Pointer
 	bounds video.Rect
+	// hasImage is whether an image of the desktop arrived since the duplication was
+	// created. Windows delivers a black surface before it.
+	hasImage bool
 }
 
 // failedOutput is an output that could not be duplicated, with its desktop
@@ -92,7 +105,12 @@ type Capturer struct {
 	dest    unsafe.Pointer
 	staging unsafe.Pointer
 	region  video.Rect
-	origin  time.Time
+	// composed is whether dest has the image of every output of region, from the
+	// current duplications.
+	composed bool
+	// imageDue is until when a capture waits for the first image of the duplications.
+	imageDue time.Time
+	origin   time.Time
 	// lastRefresh is when the duplications were last recreated, successful or not;
 	// it paces the retry so a failing recreation is not attempted per frame.
 	// refreshErr is why the last attempt failed, so the retry keeps the reason in
@@ -150,31 +168,7 @@ func (c *Capturer) Capture(region video.Rect) (video.RawFrame, error) {
 		return video.RawFrame{}, err
 	}
 
-	changed := false
-	lost := false
-	for _, o := range c.outputs {
-		var info frameInfo
-		var resource unsafe.Pointer
-		hr := comCall(o.dupl, 8, // AcquireNextFrame (8), no wait
-			0,
-			uintptr(unsafe.Pointer(&info)),
-			uintptr(unsafe.Pointer(&resource)),
-		)
-		switch uint32(hr) {
-		case 0:
-			if inter := intersect(o.bounds, region); !inter.Empty() {
-				c.copyLocked(resource, o.bounds, region, inter)
-			}
-			comRelease(resource)
-			comCall(o.dupl, 14) // ReleaseFrame (14)
-			changed = true
-		case hresultAccessLost:
-			lost = true
-		}
-		if lost {
-			break
-		}
-	}
+	changed, lost := c.composeLocked(region)
 	if lost {
 		// A secure desktop (lock screen, UAC, Ctrl+Alt+Del) cannot be captured:
 		// report it so the server sends VideoState(3) instead of a frame
@@ -185,17 +179,79 @@ func (c *Capturer) Capture(region video.Rect) (video.RawFrame, error) {
 		if secure, name := secureDesktop(); secure {
 			return video.RawFrame{}, fmt.Errorf("%w: input desktop %q", video.ErrProtectedScreen, name)
 		}
-		err := c.refreshIfDueLocked()
+		if err := c.rebuildIfDueLocked(region); err != nil {
+			return video.RawFrame{}, err
+		}
 		if !c.coversLocked(region) {
 			// The recreation did not bring back a duplication for this region, not
 			// even a partial one: same failure as ensureCoveredLocked, no frame.
-			if err != nil {
-				return video.RawFrame{}, err
-			}
 			return video.RawFrame{}, c.coverageErrLocked(region)
 		}
+		if !c.composed {
+			// The duplications are new, and nothing of them is in dest yet.
+			arrived, _ := c.composeLocked(region)
+			changed = changed || arrived
+		}
+	}
+	if !c.composed {
+		return video.RawFrame{}, errNoImage
 	}
 	return c.readLocked(region, changed)
+}
+
+// composeLocked brings dest up to date with every output of region. It reports whether
+// something arrived and whether a duplication was lost, which ends it.
+func (c *Capturer) composeLocked(region video.Rect) (arrived, lost bool) {
+	imaged := true
+	for _, o := range c.outputs {
+		inter := intersect(o.bounds, region)
+		some, gone := c.acquireLocked(o, region, inter)
+		arrived = arrived || some
+		if gone {
+			return arrived, true
+		}
+		imaged = imaged && (o.hasImage || inter.Empty())
+	}
+	c.composed = c.composed || imaged
+	return arrived, false
+}
+
+// acquireLocked takes what the duplication of o has since the last call and copies the
+// part inter of its image into dest. While dest is not composed, it waits for the first
+// image. It reports whether something arrived and whether the duplication was lost.
+func (c *Capturer) acquireLocked(o *output, region, inter video.Rect) (arrived, lost bool) {
+	for {
+		var wait time.Duration
+		if !c.composed && !o.hasImage && !inter.Empty() {
+			wait = max(0, time.Until(c.imageDue).Truncate(time.Millisecond))
+		}
+		var info frameInfo
+		var resource unsafe.Pointer
+		hr := comCall(o.dupl, 8, // AcquireNextFrame (8)
+			uintptr(wait/time.Millisecond),
+			uintptr(unsafe.Pointer(&info)),
+			uintptr(unsafe.Pointer(&resource)),
+		)
+		switch uint32(hr) {
+		case 0:
+			// Without the time of an image, only the pointer changed.
+			o.hasImage = o.hasImage || info.lastPresentTime != 0
+			if o.hasImage && !inter.Empty() {
+				c.copyLocked(resource, o.bounds, region, inter)
+			}
+			comRelease(resource)
+			comCall(o.dupl, 14) // ReleaseFrame (14)
+			arrived = true
+		case hresultWaitTimeout:
+		case hresultAccessLost:
+			return arrived, true
+		default:
+			return arrived, false
+		}
+		if o.hasImage || wait == 0 {
+			return arrived, false
+		}
+	}
 }
 
 // OutputBounds returns the desktop rectangle of each duplicated output.
@@ -246,13 +302,17 @@ func (c *Capturer) Close() error {
 
 // refreshOutputsLocked recreates one duplication per output of the adapter.
 func (c *Capturer) refreshOutputsLocked() (err error) {
-	// Remember the outcome for the paced retry in refreshIfDueLocked.
+	// Remember the outcome for the paced retry in rebuildIfDueLocked.
 	defer func() { c.refreshErr = err }()
 	for _, o := range c.outputs {
 		comRelease(o.dupl)
 	}
 	c.outputs = nil
+	c.composed = false
 	c.lastRefresh = time.Now()
+	// The wait for their first image starts when the duplications are ready, because
+	// creating them takes a while.
+	defer func() { c.imageDue = time.Now().Add(firstImageWait) }()
 	c.outputErr = nil
 	c.failed = nil
 	c.unknownFailure = false
@@ -343,7 +403,7 @@ func (c *Capturer) ensureCoveredLocked(region video.Rect) error {
 	if c.coversLocked(region) {
 		return nil
 	}
-	if err := c.refreshIfDueLocked(); err != nil {
+	if err := c.rebuildIfDueLocked(region); err != nil {
 		return err
 	}
 	if c.coversLocked(region) {
@@ -389,22 +449,28 @@ func (c *Capturer) coversLocked(region video.Rect) bool {
 	return true
 }
 
-// refreshIfDueLocked rebuilds the duplications unless they were rebuilt less than
-// refreshInterval ago, and otherwise reports the reason of the last failure: a
-// desktop that stays unavailable must not be retried on every captured frame
+// rebuildIfDueLocked rebuilds the capture of region unless the duplications were
+// recreated less than refreshInterval ago, and otherwise reports the reason of the last
+// failure: a desktop that stays unavailable must not be retried on every captured frame
 // (SPEC-003, "Captura").
-func (c *Capturer) refreshIfDueLocked() error {
+func (c *Capturer) rebuildIfDueLocked(region video.Rect) error {
 	if time.Since(c.lastRefresh) < refreshInterval {
 		return c.refreshErr
 	}
-	return c.refreshOutputsLocked()
+	return c.rebuildLocked(region)
 }
 
-// ensureLocked (re)creates the destination and staging textures for region.
+// ensureLocked makes sure the textures are the ones of region.
 func (c *Capturer) ensureLocked(region video.Rect) error {
 	if c.dest != nil && c.region == region {
 		return nil
 	}
+	return c.rebuildLocked(region)
+}
+
+// rebuildLocked creates the textures of region and every duplication again. They go
+// together: a monitor that moved would leave its old image where it was.
+func (c *Capturer) rebuildLocked(region video.Rect) error {
 	c.releaseFramesLocked()
 	desc := texture2DDesc{
 		width: uint32(region.W), height: uint32(region.H),
