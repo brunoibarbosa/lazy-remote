@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
@@ -40,7 +41,7 @@ func main() {
 
 func run() int {
 	port := flag.Uint("port", uint(protocol.DefaultPort), "Porta TCP de escuta na rede local")
-	codec := flag.String("codec", "jpeg", "Codec de vídeo: jpeg ou h264 (h264 exige ffmpeg no PATH)")
+	codec := flag.String("codec", video.DefaultCodecName, "Codec de vídeo: jpeg ou h264 (h264 exige ffmpeg no PATH)")
 	flag.Parse()
 
 	if *port == 0 || *port > 65535 {
@@ -90,32 +91,16 @@ func run() int {
 
 	// The codec is chosen when the host starts: the server offers what the
 	// encoder produces, and the client must accept it (ADR-0002, ADR-0009).
-	codecs := []protocol.Codec{protocol.CodecJPEG}
-	var encoder video.Encoder
-	switch *codec {
-	case "jpeg":
-		encoder = video.NewJPEGEncoder()
-	case "h264":
-		path, found := ffmpegenc.Available()
-		if !found {
-			fmt.Fprintln(os.Stderr, "Codec H.264 pedido, mas o ffmpeg não foi encontrado no PATH.")
-			return 1
-		}
-		w, h, err := video.ComputeFrameSize(layout.Virtual.W, layout.Virtual.H)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Tamanho de quadro inválido: %v\n", err)
-			return 1
-		}
-		enc, err := ffmpegenc.New(path, w, h)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Não foi possível iniciar o codificador H.264: %v\n", err)
-			return 1
-		}
-		encoder = enc
-		codecs = []protocol.Codec{protocol.CodecH264}
-	default:
+	encoder, codecs, err := video.SelectEncoder(*codec, func() (video.Encoder, error) {
+		return startH264(layout.Virtual)
+	})
+	if errors.Is(err, video.ErrUnknownCodec) {
 		fmt.Fprintf(os.Stderr, "Codec desconhecido: %s (use jpeg ou h264).\n", *codec)
 		return 2
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
 	defer encoder.Close()
 	codecName := "JPEG"
@@ -203,6 +188,24 @@ func run() int {
 	case <-time.After(50 * time.Millisecond):
 	}
 	return 0
+}
+
+// startH264 starts the optional ffmpeg encoder for the whole virtual desktop. Its
+// errors are the messages shown to the user.
+func startH264(desktop video.Rect) (video.Encoder, error) {
+	path, found := ffmpegenc.Available()
+	if !found {
+		return nil, errors.New("Codec H.264 pedido, mas o ffmpeg não foi encontrado no PATH.")
+	}
+	w, h, err := video.ComputeFrameSize(desktop.W, desktop.H)
+	if err != nil {
+		return nil, fmt.Errorf("Tamanho de quadro inválido: %w", err)
+	}
+	encoder, err := ffmpegenc.New(path, w, h)
+	if err != nil {
+		return nil, fmt.Errorf("Não foi possível iniciar o codificador H.264: %w", err)
+	}
+	return encoder, nil
 }
 
 // lanAddresses lists "IP:port" for every active interface with a private IPv4

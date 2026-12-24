@@ -225,7 +225,7 @@ func (m *Manager) Pair(pin [protocol.PINLength]byte, remote netip.Addr) (AuthRes
 }
 
 // Resume validates a reconnection token. While AwaitingReconnect it reuses the
-// same token; while Active it replaces the previous connection (SPEC-001 proposal).
+// same token; while Active it replaces the previous connection.
 func (m *Manager) Resume(token [protocol.TokenLength]byte, remote netip.Addr) (AuthResult, <-chan protocol.CloseReason) {
 	rejected := AuthResult{Reason: protocol.AuthRejectTokenInvalid}
 	m.mu.Lock()
@@ -262,8 +262,7 @@ func (m *Manager) Drop(conn uint64) {
 	}
 	if m.revoked {
 		// R was pressed before the loop saw the drop: finish the revocation.
-		m.mu.Unlock()
-		m.EndByHost(conn)
+		m.endAndUnlock(NoticeEndedByHost)
 		return
 	}
 	m.state = AwaitingReconnect
@@ -311,9 +310,7 @@ func (m *Manager) Revoke() bool {
 		m.mu.Unlock()
 		return true
 	case AwaitingReconnect:
-		conn := m.conn
-		m.mu.Unlock()
-		m.EndByHost(conn)
+		m.endAndUnlock(NoticeEndedByHost)
 		return true
 	default:
 		m.mu.Unlock()
@@ -365,6 +362,12 @@ func (m *Manager) end(conn uint64, notice Notice) {
 		m.mu.Unlock()
 		return
 	}
+	m.endAndUnlock(notice)
+}
+
+// endAndUnlock ends the session under the lock that decided it, so that no resumption
+// gets in between, and tells the observer after releasing the lock.
+func (m *Manager) endAndUnlock(notice Notice) {
 	m.finishLocked()
 	snap := m.snapshotLocked()
 	m.mu.Unlock()

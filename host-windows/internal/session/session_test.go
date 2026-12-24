@@ -94,6 +94,7 @@ func TestPairActivatesSession(t *testing.T) {
 	}
 }
 
+// SPEC-002 AC-7 (active session): PairRequest is refused with session_busy.
 func TestPairWhileActiveIsBusy(t *testing.T) {
 	m, p, _, _ := setup(t)
 	ip := netip.MustParseAddr("192.168.0.21")
@@ -126,6 +127,7 @@ func TestDropAndResume(t *testing.T) {
 	}
 }
 
+// SPEC-001 AC-12: after 30 s the token is refused.
 func TestReconnectWindowExpires(t *testing.T) {
 	m, p, c, _ := setup(t)
 	ip := netip.MustParseAddr("192.168.0.23")
@@ -134,8 +136,10 @@ func TestReconnectWindowExpires(t *testing.T) {
 		t.Fatalf("Pair rejected: %+v", res)
 	}
 	m.Drop(res.Conn)
-	// Let the reconnect-window watcher register its timer before advancing the fake clock.
-	time.Sleep(20 * time.Millisecond)
+	// The watcher of the window arms its timer in another goroutine.
+	for deadline := time.Now().Add(2 * time.Second); !c.Due(30*time.Second) && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
 	c.Advance(30 * time.Second)
 	waitForState(t, m, Waiting)
 	rr, _ := m.Resume(res.Token, ip)
@@ -171,6 +175,7 @@ func TestRevokeSignalsCloseAndEnds(t *testing.T) {
 	}
 }
 
+// SPEC-006 AC-4: the end of the session invalidates the token and brings a new PIN.
 func TestEndByClient(t *testing.T) {
 	m, p, _, _ := setup(t)
 	ip := netip.MustParseAddr("192.168.0.25")
@@ -178,9 +183,13 @@ func TestEndByClient(t *testing.T) {
 	if !res.Accepted {
 		t.Fatalf("Pair rejected: %+v", res)
 	}
+	before := p.PINGeneration()
 	m.EndByClient(res.Conn)
 	if got := m.State(); got != Waiting {
 		t.Fatalf("state = %s, want Waiting", got)
+	}
+	if p.HasToken() || p.PINGeneration() == before {
+		t.Fatalf("token valid = %v, PIN renewed = %v", p.HasToken(), p.PINGeneration() != before)
 	}
 }
 
@@ -263,4 +272,46 @@ func waitForState(t *testing.T, m *Manager, want State) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("state = %s, want %s", m.State(), want)
+}
+
+// SPEC-006 AC-3: R wins over a ResumeRequest that arrives with it. Both wait for the manager's lock, R first, and the
+// resumption runs as soon as R lets the lock go.
+func TestRevokeIsNotUndoneByAResumption(t *testing.T) {
+	m, p, _, _ := setup(t)
+	ip := netip.MustParseAddr("192.168.0.21")
+	accepted, _ := m.Pair(currentPIN(t, p), ip)
+	if !accepted.Accepted {
+		t.Fatalf("Pair = %+v", accepted)
+	}
+	m.Drop(accepted.Conn)
+
+	var both sync.WaitGroup
+	queue := func(f func()) {
+		both.Add(1)
+		go func() {
+			defer both.Done()
+			f()
+		}()
+		time.Sleep(5 * time.Millisecond)
+	}
+	m.mu.Lock()
+	queue(func() {
+		if !m.Revoke() {
+			t.Error("Revoke had no effect")
+		}
+	})
+	queue(func() {
+		if res, _ := m.Resume(accepted.Token, ip); res.Accepted {
+			t.Error("the session came back after R")
+		}
+	})
+	// A waiter that still finds the lock taken after 1 ms makes Go hand it over in the order of arrival.
+	m.mu.Unlock()
+	m.mu.Lock()
+	time.Sleep(5 * time.Millisecond)
+	m.mu.Unlock()
+	both.Wait()
+	if p.HasToken() || m.State() != Waiting {
+		t.Fatalf("token valid = %v, state = %s; want an ended session", p.HasToken(), m.State())
+	}
 }

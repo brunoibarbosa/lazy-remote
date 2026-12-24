@@ -63,6 +63,20 @@ func (c *FakeClock) Advance(d time.Duration) {
 	}
 }
 
+// Due reports whether some timer fires if the clock advances by d. A timer armed only after the advance would miss it,
+// so a test waits for this before moving the clock of code that runs in another goroutine.
+func (c *FakeClock) Due(d time.Duration) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	limit := c.now.Add(c.elapsed).Add(d)
+	for _, t := range c.timers {
+		if t.active && !t.deadline.After(limit) {
+			return true
+		}
+	}
+	return false
+}
+
 // After returns a channel that fires when the simulated clock advances by d.
 func (c *FakeClock) After(d time.Duration) <-chan time.Time {
 	return c.NewTimer(d).C()

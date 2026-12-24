@@ -467,7 +467,7 @@ func (s *Server) handleMessage(st *inputState, vc *videoController, out *outboun
 		return true
 	case protocol.MouseMoveRelative, protocol.MouseMoveAbsolute, protocol.MouseButton,
 		protocol.MouseWheel, protocol.Key, protocol.Text, protocol.ReleaseAll:
-		return st.handle(msg, out, s.cfg.Clock.MonotonicMicros()) == nil
+		return st.handle(msg, out, s.cfg.Clock.MonotonicMicros) == nil
 	default:
 		return false
 	}

@@ -21,14 +21,23 @@ host-windows/
     fakes/                    Implementações simuladas das portas para testes
     adapters/
       display/                Enumeração de monitores, EnumDisplayMonitors (//go:build windows)
+      dxgi/                   Captura pela GPU, Desktop Duplication, com uma duplicação por monitor (//go:build windows)
+      ffmpegenc/              Codificador H.264 pelo processo ffmpeg, só com a opção -codec h264
       gdi/                    Adaptador de captura GDI de uma região do desktop virtual (//go:build windows)
       sendinput/              Adaptador real SendInput (//go:build windows; nunca importado em testes)
       winconsole/             Modo do console e DPI awareness (//go:build windows)
 ```
 
-Pacotes do núcleo (`internal/protocol`, `clock`, `video`, `input`) não usam build tags nem importam adaptadores ou
-APIs do Windows. Os vetores de contrato compartilhados com o cliente Android ficam em
+Pacotes do núcleo (`internal/protocol`, `clock`, `pairing`, `session`, `video`, `input`) não usam build tags nem
+importam adaptadores ou APIs do Windows. Os vetores de contrato compartilhados com o cliente Android ficam em
 [`testdata/protocol/`](../testdata/protocol/README.md).
+
+## Opções do executável
+
+| Opção | Valores | Padrão |
+|---|---|---|
+| `-port` | Porta TCP em que o host escuta na rede local, de 1 a 65535 | `47321` |
+| `-codec` | `jpeg` ou `h264`; `h264` exige o `ffmpeg` no `PATH` ([ADR-0010](../docs/architecture/adr/ADR-0010-h264-explicit-option.md)) | `jpeg` |
 
 ## Comandos
 

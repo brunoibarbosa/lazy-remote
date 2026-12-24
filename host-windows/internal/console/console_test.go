@@ -62,6 +62,8 @@ func waitFor(t *testing.T, o *output, want string) {
 
 // SPEC-002 AC-4: the terminal counts down and shows the PIN that replaces an
 // expired one without any session event.
+// SPEC-002 AC-1: with a simulated source the PIN shown is the expected one, leading
+// zeros included.
 func TestRunRefreshesCountdownAndExpiredPIN(t *testing.T) {
 	c := fakes.NewFakeClock(time.Date(2026, 12, 9, 14, 32, 0, 0, time.UTC))
 	pm, err := pairing.New(c, &countingReader{})

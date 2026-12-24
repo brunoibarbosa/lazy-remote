@@ -61,8 +61,7 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
 		t.Fatal("expected StreamConfig")
 	}
-	// Let the capture loop register its timer before advancing the fake clock.
-	time.Sleep(20 * time.Millisecond)
+	settle(c)
 	c.Advance(time.Second / 30)
 	// The cursor goes in the control queue and may overtake the frame.
 	var gotFrame, gotCursor bool
@@ -110,7 +109,7 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	}
 }
 
-// SPEC-003 "Ritmo e descarte": on a still screen the host keeps sending a frame at
+// SPEC-003 AC-3 and "Ritmo e descarte": on a still screen the host keeps sending a frame at
 // the target rate, but an unchanged JPEG frame is reused instead of encoded again.
 func TestRunVideoReusesJPEGForUnchangedFrame(t *testing.T) {
 	c := fakes.NewFakeClock(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
@@ -153,7 +152,7 @@ func TestRunVideoReusesJPEGForUnchangedFrame(t *testing.T) {
 	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
 		t.Fatal("expected StreamConfig")
 	}
-	time.Sleep(20 * time.Millisecond)
+	settle(c)
 
 	// nextFrame advances one tick and reads up to the next VideoFrame.
 	nextFrame := func() protocol.VideoFrame {
@@ -246,7 +245,7 @@ func TestRunVideoSendsCursorChangesWhilePaused(t *testing.T) {
 	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
 		t.Fatal("expected StreamConfig")
 	}
-	time.Sleep(20 * time.Millisecond)
+	settle(c)
 	c.Advance(time.Second / 30)
 	var gotPaused, gotCursor bool
 	for range 2 {
@@ -276,7 +275,7 @@ func TestRunVideoSendsCursorChangesWhilePaused(t *testing.T) {
 	}
 }
 
-// SPEC-003 "Tela protegida" / AC-11: a capturer reporting a protected screen
+// SPEC-003 AC-11 and "Tela protegida": a capturer reporting a protected screen
 // (secure desktop) makes the host announce VideoState(3) once, keep the session
 // alive without frames, and announce VideoState(1) with a keyframe when the
 // capture recovers.
@@ -317,7 +316,7 @@ func TestRunVideoAnnouncesProtectedScreen(t *testing.T) {
 	if _, ok := readMsg(t, clientConn).(protocol.StreamConfig); !ok {
 		t.Fatal("expected StreamConfig")
 	}
-	time.Sleep(20 * time.Millisecond)
+	settle(c)
 	c.Advance(time.Second / 30)
 	if state, ok := readMsg(t, clientConn).(protocol.VideoState); !ok || state.State != protocol.VideoStateProtectedScreen {
 		t.Fatalf("expected VideoState(protected screen), got %#v", state)
@@ -394,8 +393,7 @@ func TestRunVideoRecoversAfterCaptureFailure(t *testing.T) {
 	if !ok {
 		t.Fatal("expected StreamConfig")
 	}
-	// Let the capture loop register its timer before advancing the fake clock.
-	time.Sleep(20 * time.Millisecond)
+	settle(c)
 	c.Advance(time.Second / 30)
 
 	_ = clientConn.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
