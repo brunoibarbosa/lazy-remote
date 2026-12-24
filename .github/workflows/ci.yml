@@ -52,6 +52,12 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+      # The test that opens the app downloads the Android that it runs on, and Gradle's cache doesn't keep it.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android-app/app/build.gradle.kts') }}
+          restore-keys: robolectric-
       - name: Build, lint and tests
         working-directory: android-app
-        run: sh ./gradlew --console=plain :app:assembleDebug :app:lintDebug :protocol:test :client-core:test
+        run: sh ./gradlew --console=plain :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :protocol:test :client-core:test

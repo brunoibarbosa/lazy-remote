@@ -14,12 +14,12 @@ class ProtocolTest {
     fun `Hello do cliente tem vetor dourado`() {
         val bytes = encode(Hello(PROTOCOL_VERSION, Role.CLIENT, listOf(Codec.JPEG)))
         assertContentEquals(
-            byteArrayOf(0x01, 0, 0, 0, 0, 5, 0, 2, 2, 1, 2),
+            byteArrayOf(0x01, 0, 0, 0, 0, 5, 0, 3, 2, 1, 2),
             bytes,
         )
     }
 
-    /** SPEC-001, Handshake de versão: a host that offers something new still offers what this version knows. */
+    /** SPEC-001 AC-19: a host that offers something new still offers what this version knows. */
     @Test
     fun `an unknown codec in the hello is ignored`() {
         val payload = byteArrayOf(0, PROTOCOL_VERSION.toByte(), 1, 3, 9, 2, 1)
@@ -34,9 +34,10 @@ class ProtocolTest {
         val token = ByteArray(TOKEN_LENGTH) { (it * 7).toByte() }
         val messages = listOf(
             Hello(PROTOCOL_VERSION, Role.HOST, listOf(Codec.H264, Codec.JPEG)),
-            PairRequest("123456"),
+            PairRequest("123456", "Celular pessoal"),
             ResumeRequest(token),
-            SessionAccepted(token, 1000, 3000, 30000),
+            AuthorizedRequest,
+            SessionAccepted(token, 1000, 3000, 30000, authorized = true),
             AuthRejected(AuthRejectReason.LOCKED_OUT, 4500),
             Close(CloseReason.ENDED_BY_HOST),
             Ping(123456789L),
@@ -58,13 +59,14 @@ class ProtocolTest {
             MonitorSelect(255),
             MouseMoveRelative(1, -10, 20),
             MouseMoveAbsolute(2, 7L, 100, 200),
-            MouseButtonEvent(3, MouseButton.LEFT, true),
+            MouseButtonEvent(3, MouseButton.FORWARD, true),
             MouseWheel(4, WheelAxis.VERTICAL, -120),
             KeyEvent(5, 0x10, true),
             Text(6, "olá, mundo"),
             ReleaseAll(7),
-            InputAck(7, 123456L),
-            InputRejected(8, InputRejectReason.STALE_CONFIG),
+            KeyPosition(8, 0xE01D, true),
+            InputAck(8, 123456L),
+            InputRejected(9, InputRejectReason.STALE_CONFIG),
         )
         for (msg in messages) {
             val decoded = FrameReader(ByteArrayInputStream(encode(msg))).read()
@@ -133,7 +135,15 @@ class ProtocolTest {
 
     @Test
     fun `PIN invalido e recusado na construcao`() {
-        assertThrows<IllegalArgumentException> { PairRequest("12ab56") }
-        assertTrue(PairRequest("000000").pin == "000000")
+        assertThrows<IllegalArgumentException> { PairRequest("12ab56", "") }
+        assertTrue(PairRequest("000000", "").pin == "000000")
+    }
+
+    /** SPEC-011 AC-11: the limit is in bytes, and the vectors cover the refusal by the reader. */
+    @Test
+    fun `a phone name longer than 64 bytes is refused`() {
+        val name = "ã".repeat(32)
+        assertEquals(name, PairRequest("123456", name).phoneName)
+        assertThrows<IllegalArgumentException> { PairRequest("123456", name + "a") }
     }
 }

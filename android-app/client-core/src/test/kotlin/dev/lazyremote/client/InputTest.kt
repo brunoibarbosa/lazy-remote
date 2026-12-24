@@ -50,7 +50,7 @@ class ModifierBarTest {
         val pressed = bar.tap(KeyModifier.CTRL, 0L)
         assertEquals(listOf(ClientInput.Key(KeyCodes.CTRL, true)), pressed)
         assertEquals(ModifierMode.ONE_SHOT, bar.mode(KeyModifier.CTRL))
-        assertTrue(bar.commandPressed())
+        assertTrue(bar.isPressed(KeyModifier.CTRL))
 
         val released = bar.completeCommand()
         assertEquals(listOf(ClientInput.Key(KeyCodes.CTRL, false)), released)
@@ -91,7 +91,6 @@ class ModifierBarTest {
         // Iniciar nunca chegaria ao host (SPEC-005, "Win sozinho").
         assertEquals(listOf(ClientInput.Key(KeyCodes.WIN, false)), bar.tap(KeyModifier.WIN, 120L))
         assertEquals(ModifierMode.INACTIVE, bar.mode(KeyModifier.WIN))
-        assertTrue(!bar.commandPressed())
     }
 
     /** SPEC-005 AC-11. */
@@ -129,7 +128,10 @@ class ModifierBarTest {
     fun `shift sozinho nao transforma texto em atalho`() {
         val bar = ModifierBar()
         bar.longPress(KeyModifier.SHIFT)
-        assertTrue(!bar.commandPressed())
+        assertEquals(
+            listOf(ClientInput.TypedText("a")),
+            KeyboardController(bar).imeChanged(ImeCapture.SENTINEL + "a", -1, -1),
+        )
     }
 }
 
@@ -172,8 +174,8 @@ class KeyboardControllerTest {
         val outcome = controller.specialKey(KeyCodes.DELETE)
         assertEquals(KeyOutcome.Warning.CTRL_ALT_DEL, outcome.warning)
         val codes = outcome.events.map { (it as ClientInput.Key).code }
-        assertEquals(listOf(KeyCodes.CTRL, KeyCodes.ALT), codes)
-        assertTrue(!bar.commandPressed())
+        assertEquals(listOf(KeyCodes.ALT, KeyCodes.CTRL), codes)
+        assertTrue(KeyModifier.entries.none(bar::isPressed))
     }
 
     /** SPEC-005 AC-3. */
@@ -404,6 +406,35 @@ class ImeTypingTest {
         assertEquals(sentinel, ime.displayedValue())
     }
 
+    /** SPEC-005 AC-7: Windows opens a menu when an `Alt` or a `Win` that nothing used goes up by itself. */
+    @Test
+    fun `an unused Alt or Win goes up with Ctrl down when the user did not ask for it`() {
+        for (modifier in listOf(KeyModifier.ALT, KeyModifier.WIN)) {
+            val released = down(KeyModifier.CTRL) + up(modifier) + up(KeyModifier.CTRL)
+            keyboard.tapModifier(modifier, 0L)
+            assertEquals(released, keyboard.hideKeyboard(), modifier.name)
+            keyboard.longPressModifier(modifier)
+            assertEquals(released, keyboard.hideKeyboard(), modifier.name)
+            keyboard.tapModifier(modifier, 0L)
+            assertEquals(released + text("casa"), field("casa"), modifier.name)
+        }
+
+        // With Ctrl on too, it is the last one to go.
+        for (modifier in KeyModifier.entries) keyboard.tapModifier(modifier, 0L)
+        val inOrder = listOf(KeyModifier.ALT, KeyModifier.WIN, KeyModifier.SHIFT, KeyModifier.CTRL)
+        assertEquals(inOrder.flatMap(::up), keyboard.hideKeyboard())
+    }
+
+    /** SPEC-005 AC-7: with the windows of `Alt`+`Tab` on the screen, a `Ctrl` that the user didn't press is one too many. */
+    @Test
+    fun `an Alt or a Win that was used goes up alone`() {
+        for (modifier in listOf(KeyModifier.ALT, KeyModifier.WIN)) {
+            keyboard.longPressModifier(modifier)
+            keyboard.specialKey(KeyCodes.TAB)
+            assertEquals(up(modifier), keyboard.hideKeyboard(), modifier.name)
+        }
+    }
+
     /** SPEC-005 AC-12. */
     @Test
     fun `before Ctrl, Alt or Win the word being composed is typed and the field starts over`() {
@@ -445,9 +476,9 @@ class ImeTypingTest {
     /** SPEC-005 AC-6. */
     @Test
     fun `an accented letter is no shortcut and releases the modifier first`() {
-        keyboard.tapModifier(KeyModifier.ALT, 0L)
-        assertEquals(up(KeyModifier.ALT) + text("á"), field("á"))
-        assertEquals(ModifierMode.INACTIVE, modifiers.mode(KeyModifier.ALT))
+        keyboard.tapModifier(KeyModifier.CTRL, 0L)
+        assertEquals(up(KeyModifier.CTRL) + text("á"), field("á"))
+        assertEquals(ModifierMode.INACTIVE, modifiers.mode(KeyModifier.CTRL))
     }
 
     /** SPEC-005 AC-6. */
@@ -505,7 +536,7 @@ class ImeTypingTest {
     fun `two modifiers are released together, after a shortcut or before a text`() {
         keyboard.tapModifier(KeyModifier.CTRL, 0L)
         keyboard.tapModifier(KeyModifier.SHIFT, 0L)
-        val released = up(KeyModifier.CTRL) + up(KeyModifier.SHIFT)
+        val released = up(KeyModifier.SHIFT) + up(KeyModifier.CTRL)
         assertEquals(key(0x53) + released, field("s"))
         keyboard.tapModifier(KeyModifier.CTRL, 5_000L)
         keyboard.tapModifier(KeyModifier.SHIFT, 5_000L)

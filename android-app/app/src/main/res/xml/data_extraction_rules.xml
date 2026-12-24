@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the app stores is only about the computers paired with this phone. From Android 12 on,
+<!-- What the app stores is the computers paired with this phone and its settings. From Android 12 on,
      allowBackup="false" may not stop the transfer from one phone to another, and a missing section
      would allow everything. Each domain has its own rules, so all of them are listed. -->
 <data-extraction-rules>

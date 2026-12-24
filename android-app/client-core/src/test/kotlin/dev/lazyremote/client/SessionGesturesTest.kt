@@ -28,26 +28,47 @@ private const val FRAME_H = 1080
 /** Density of the phone used in the validations: 8 dp are 22 px. */
 private const val DENSITY = 2.75f
 
+/** What the enlarged image shows: the size and the pixel of the frame in the corner. */
+private data class Look(val zoom: Float = 1f, val left: Float = 0f, val top: Float = 0f)
+
 /** Plays a gesture with simulated times, the way the screen does. */
 private class Touch(
     mode: ControlMode,
-    var camera: Camera = Camera(),
+    look: Look = Look(),
     private val density: Float = DENSITY,
-    trackpadScale: Float = 1f,
+    speed: Float = 1f,
     landscape: Boolean = false,
+    pinchFocus: FramePoint? = null,
 ) {
-    val viewport = if (landscape) {
-        videoViewport(AREA_H, AREA_W, FRAME_W, FRAME_H)
-    } else {
-        videoViewport(AREA_W, AREA_H, FRAME_W, FRAME_H)
-    }
+    private val room = if (landscape) Rect(0f, 0f, AREA_H, AREA_W) else Rect(0f, 0f, AREA_W, AREA_H)
+
+    /** The place of the image at 100%. The rest of the room is bars. */
+    val viewport = VideoGeometry(VideoPlace(room), FRAME_W, FRAME_H).image
+    var geometry = seen(look)
+        private set
     val actions = mutableListOf<GestureAction>()
 
-    private val gestures = SessionGestures(mode, density) {
-        VideoFraming(viewport, camera, FRAME_W, FRAME_H, trackpadScale)
+    private val gestures = SessionGestures(mode, density) { GestureContext(geometry, speed, pinchFocus) }
+
+    /** The user or the cursor changed what shows. */
+    fun show(look: Look) {
+        geometry = seen(look)
     }
 
-    fun down(atMs: Long, x: Float, y: Float) = gestures.begin(atMs, Finger(1, x, y))
+    private fun seen(look: Look) = VideoGeometry(
+        VideoPlace(viewport),
+        FRAME_W,
+        FRAME_H,
+        zoom = look.zoom,
+        centreX = look.left + FRAME_W / look.zoom / 2f,
+        centreY = look.top + FRAME_H / look.zoom / 2f,
+    )
+
+    /** Another finger pressed a mouse button. */
+    fun buttonDown() = gestures.onlySlides()
+
+    fun down(atMs: Long, x: Float, y: Float, onlySlides: Boolean = false) =
+        gestures.begin(atMs, Finger(1, x, y), onlySlides)
 
     fun move(atMs: Long, x: Float, y: Float) = moveAll(atMs, Finger(1, x, y))
 
@@ -72,7 +93,7 @@ private class Touch(
 
     /** The host reported where the cursor is, with no finger on the image (SPEC-004 AC-6). */
     fun cursorArrives(at: FramePoint) {
-        camera = followCursor(camera, at.x, at.y, visible = true, FRAME_W, FRAME_H)
+        geometry = geometry.following(at)
     }
 
     fun up(atMs: Long) {
@@ -200,24 +221,24 @@ class OneFingerGesturesTest {
     @Test
     fun `direct tap after a pinch or a slide of the image clicks on what is under the finger`() {
         for (pinch in listOf(false, true)) {
-            val touch = Touch(ControlMode.DIRECT, camera = Camera(2f, 480f, 270f))
+            val touch = Touch(ControlMode.DIRECT, look = Look(2f, 480f, 270f))
             touch.down(0, 300f, 900f)
             touch.up(40)
             touch.down(90, 440f, 1000f)
             touch.moveBoth(100, Finger(1, 440f, 1000f), Finger(2, 640f, 1000f))
             if (pinch) {
                 touch.moveBoth(160, Finger(1, 390f, 1000f), Finger(2, 690f, 1000f))
-                touch.camera = Camera(3f, 640f, 360f)
+                touch.show(Look(3f, 640f, 360f))
             } else {
                 touch.moveBoth(160, Finger(1, 340f, 1000f), Finger(2, 540f, 1000f))
-                touch.camera = Camera(2f, 569f, 270f)
+                touch.show(Look(2f, 569f, 270f))
             }
             touch.up(200)
             touch.down(240, 300f, 900f)
             touch.up(280)
 
             val (first, second) = touch.actions.filterIsInstance<Click>()
-            assertEquals(touchToFrame(300f, 900f, touch.viewport, touch.camera, FRAME_W, FRAME_H), second.at)
+            assertEquals(touch.geometry.toFrame(300f, 900f), second.at)
             assertNotEquals(first, second)
         }
     }
@@ -226,7 +247,7 @@ class OneFingerGesturesTest {
     @Test
     fun `direct double tap clicks twice on the same pixel anywhere in the enlarged video`() {
         for (ix in 1..19) for (iy in 1..19) {
-            val touch = Touch(ControlMode.DIRECT, camera = Camera(2f, 480f, 270f))
+            val touch = Touch(ControlMode.DIRECT, look = Look(2f, 480f, 270f))
             val x = touch.viewport.x + touch.viewport.w * ix / 20f
             val y = touch.viewport.y + touch.viewport.h * iy / 20f
             touch.down(0, x, y)
@@ -241,7 +262,7 @@ class OneFingerGesturesTest {
     /** SPEC-004 AC-24. */
     @Test
     fun `direct hold with a finger that rolls does not move the item`() {
-        val touch = Touch(ControlMode.DIRECT, camera = Camera(2f, 480f, 270f))
+        val touch = Touch(ControlMode.DIRECT, look = Look(2f, 480f, 270f))
         val middle = touch.viewport.y + touch.viewport.h / 2f
         touch.down(0, 1050f, middle)
         touch.waitForHold(350)
@@ -342,7 +363,7 @@ class OneFingerGesturesTest {
     @Test
     fun `moving and dragging have the same sensitivity`() {
         fun travel(dragging: Boolean): Pair<Int, Int> {
-            val touch = Touch(ControlMode.TRACKPAD, trackpadScale = 2f)
+            val touch = Touch(ControlMode.TRACKPAD, speed = 2f)
             touch.down(0, 100f, 900f)
             if (dragging) touch.waitForHold(350) else touch.move(10, 122f, 900f)
             val from = if (dragging) 100f else 122f
@@ -357,7 +378,7 @@ class OneFingerGesturesTest {
     /** SPEC-004 AC-19. */
     @Test
     fun `long jump is split into valid events without losing movement`() {
-        val touch = Touch(ControlMode.TRACKPAD, trackpadScale = 3f)
+        val touch = Touch(ControlMode.TRACKPAD, speed = 3f)
         touch.down(0, 0f, 0f)
         touch.move(16, 1000f, -500f)
         val moves = touch.actions.filterIsInstance<MoveBy>()
@@ -536,7 +557,7 @@ class TwoFingerActionsTest {
     fun `two fingers tap, pinch or slide by the limits of the specification`() {
         for (density in listOf(1f, DENSITY, 4f)) {
             fun play(spreadDp: Float = 0f, slideDp: Float = 0f, upAtMs: Long = 150): GestureAction? {
-                val touch = Touch(ControlMode.TRACKPAD, camera = Camera(2f, 480f, 270f), density = density)
+                val touch = Touch(ControlMode.TRACKPAD, look = Look(2f, 480f, 270f), density = density)
                 touch.down(0, 300f, 1000f)
                 touch.moveBoth(20, Finger(1, 300f, 1000f), Finger(2, 700f, 1000f))
                 val y = 1000f + slideDp * density
@@ -602,7 +623,7 @@ class TwoFingerActionsTest {
     @Test
     fun `with zoom two fingers move the image in both modes and send nothing`() {
         for (mode in ControlMode.entries) {
-            val touch = Touch(mode, camera = Camera(2f, 480f, 270f))
+            val touch = Touch(mode, look = Look(2f, 480f, 270f))
             touch.slideTwoFingers(dxDp = -40f, dyDp = 0f)
             val pans = touch.actions.map { it as Pan }
             // 110 px of finger travel, 1080 px of video for half of the 1920 px frame.
@@ -641,7 +662,7 @@ class TwoFingerActionsTest {
     /** SPEC-004, "Foco da pinça": with the phone in landscape the bars are at the sides. */
     @Test
     fun `pinch with the focus on a side bar uses the edge of the video`() {
-        for ((x, edge) in listOf(20f to 0f, 1980f to FRAME_W - 1f)) {
+        for ((x, edge) in listOf(20f to 0f, 1980f to FRAME_W.toFloat())) {
             val touch = Touch(ControlMode.TRACKPAD, landscape = true)
             assertEquals(40f, touch.viewport.x)
             touch.down(0, x, 500f)
@@ -657,8 +678,8 @@ class TwoFingerActionsTest {
     /** SPEC-004 AC-15, enlarged or not. */
     @Test
     fun `only the finger that pressed the button drags`() {
-        for (camera in listOf(Camera(), Camera(2f, 480f, 270f))) for (mode in ControlMode.entries) {
-            val touch = Touch(mode, camera)
+        for (look in listOf(Look(), Look(2f, 480f, 270f))) for (mode in ControlMode.entries) {
+            val touch = Touch(mode, look)
             touch.down(0, 400f, 1000f)
             touch.waitForHold(350)
             // The second finger pinches, slides and leaves, with the first one still.
@@ -861,7 +882,7 @@ class TwoFingerActionsTest {
                     assertEquals(-10f * DENSITY * 1.6f, touch.totalMove().second.toFloat(), 1f, label)
                 } else {
                     val y = 1000f - 18f * DENSITY
-                    val under = touchToFrame(300f, y, touch.viewport, touch.camera, FRAME_W, FRAME_H)
+                    val under = touch.geometry.toFrame(300f, y)
                     assertEquals(under, (touch.actions.lastOrNull() as? MoveTo)?.at, label)
                 }
                 assertTrue(touch.actions.all { it is MoveBy || it is MoveTo }, "$label: ${touch.actions}")
@@ -974,8 +995,8 @@ class TwoFingerActionsTest {
     /** SPEC-004 AC-29: who takes the cursor to a list and adds a finger to scroll it stays on the list. */
     @Test
     fun `second finger that starts a scroll does not let the cursor go`() {
-        for (camera in listOf(Camera(), Camera(2f, 480f, 270f))) {
-            val touch = Touch(ControlMode.TRACKPAD, camera)
+        for (look in listOf(Look(), Look(2f, 480f, 270f))) {
+            val touch = Touch(ControlMode.TRACKPAD, look)
             touch.down(0, 400f, 1500f)
             for (step in 1..10) touch.move(step * 10L, 400f, 1500f - 6f * step)
             touch.moveBoth(110, Finger(1, 400f, 1410f), Finger(2, 600f, 1410f))
@@ -988,7 +1009,7 @@ class TwoFingerActionsTest {
             }
             touch.up(420)
             assertTrue(touch.actions.all { it is Scroll || it is Pan }, "${touch.actions}")
-            if (camera.zoom == 1f) {
+            if (look.zoom == 1f) {
                 assertEquals(-6 * 120, touch.actions.sumOf { (it as Scroll).delta.toInt() })
             } else {
                 // The frame is 1080 px wide on the phone at 100%, and twice that here.
@@ -1001,7 +1022,7 @@ class TwoFingerActionsTest {
     /** SPEC-004 AC-29: past 100 ms with a finger that rests, the image follows what both did, and the cursor stays. */
     @Test
     fun `movement made while waiting for the second finger counts once`() {
-        val touch = Touch(ControlMode.TRACKPAD, camera = Camera(2f, 480f, 270f))
+        val touch = Touch(ControlMode.TRACKPAD, look = Look(2f, 480f, 270f))
         touch.down(0, 300f, 1500f)
         for (step in 1..5) touch.move(step * 10L, 300f, 1500f - 20f * step)
         touch.actions.clear()
@@ -1034,7 +1055,7 @@ class TwoFingerActionsTest {
     /** SPEC-004 AC-29. */
     @Test
     fun `two fingers that move together act at once`() {
-        val touch = Touch(ControlMode.TRACKPAD, camera = Camera(2f, 480f, 270f))
+        val touch = Touch(ControlMode.TRACKPAD, look = Look(2f, 480f, 270f))
         touch.down(0, 400f, 1000f)
         touch.moveBoth(20, Finger(1, 400f, 1000f), Finger(2, 600f, 1000f))
         touch.moveBoth(30, Finger(1, 400f, 970f), Finger(2, 600f, 970f))
@@ -1080,7 +1101,7 @@ class TwoFingerActionsTest {
             }
             // In Direct mode the cursor is under the finger that stays as soon as it slides, and not under the other.
             val direct = play(ControlMode.DIRECT)
-            val under = touchToFrame(700f, 1000f, direct.viewport, direct.camera, FRAME_W, FRAME_H)
+            val under = direct.geometry.toFrame(700f, 1000f)
             assertEquals(under, (direct.actions.last() as MoveTo).at)
 
             val touch = play(ControlMode.TRACKPAD)
@@ -1189,8 +1210,8 @@ class TwoFingerActionsTest {
     /** SPEC-004 AC-14, AC-29: who lifts one finger after a scroll or a pinch is not starting a slide. */
     @Test
     fun `finger left after a scroll or a pinch does nothing`() {
-        for (pinch in listOf(false, true)) for (camera in listOf(Camera(), Camera(2f, 480f, 270f))) {
-            val touch = Touch(ControlMode.TRACKPAD, camera)
+        for (pinch in listOf(false, true)) for (look in listOf(Look(), Look(2f, 480f, 270f))) {
+            val touch = Touch(ControlMode.TRACKPAD, look)
             touch.down(0, 400f, 1000f)
             touch.moveBoth(20, Finger(1, 400f, 1000f), Finger(2, 600f, 1000f))
             val x = if (pinch) 300f else 400f
@@ -1206,7 +1227,7 @@ class TwoFingerActionsTest {
             touch.move(140, x, y - 200f)
             touch.move(160, x, y - 400f)
             touch.up(180)
-            assertEquals(emptyList<GestureAction>(), touch.actions, "pinch = $pinch, zoom = ${camera.zoom}")
+            assertEquals(emptyList<GestureAction>(), touch.actions, "pinch = $pinch, zoom = ${look.zoom}")
         }
     }
 
@@ -1249,7 +1270,7 @@ class TwoFingerActionsTest {
 
     @Test
     fun `finger that comes back in another place does not jump the image`() {
-        val touch = Touch(ControlMode.TRACKPAD, camera = Camera(2f, 480f, 270f))
+        val touch = Touch(ControlMode.TRACKPAD, look = Look(2f, 480f, 270f))
         touch.down(0, 400f, 1000f)
         touch.moveBoth(20, Finger(1, 400f, 1000f), Finger(2, 600f, 1000f))
         touch.moveBoth(40, Finger(1, 300f, 1000f), Finger(2, 700f, 1000f))

@@ -45,14 +45,16 @@ class VectorsTest {
                 Role.fromCode(int("role")),
                 f.getValue("codecs").jsonArray.map { Codec.fromCode(it.jsonPrimitive.int) },
             )
-            "PairRequest" -> PairRequest(f.text("pin"))
+            "PairRequest" -> PairRequest(f.text("pin"), f.text("phone_name"))
             "ResumeRequest" -> ResumeRequest(hex(f.text("token")))
             "SessionAccepted" -> SessionAccepted(
                 hex(f.text("token")),
                 int("heartbeat_ms"),
                 int("timeout_ms"),
                 long("reconnect_window_ms"),
+                flag("authorized"),
             )
+            "AuthorizedRequest" -> AuthorizedRequest
             "AuthRejected" -> AuthRejected(AuthRejectReason.fromCode(int("reason")), long("retry_after_ms"))
             "Close" -> Close(CloseReason.fromCode(int("reason")))
             "Ping" -> Ping(long("sent_us"))
@@ -99,6 +101,7 @@ class VectorsTest {
             "Key" -> KeyEvent(long("seq"), int("key"), int("pressed") == 1)
             "Text" -> Text(long("seq"), f.text("text"))
             "ReleaseAll" -> ReleaseAll(long("seq"))
+            "KeyPosition" -> KeyPosition(long("seq"), int("position"), int("pressed") == 1)
             "InputAck" -> InputAck(long("last_seq"), long("applied_us"))
             "InputRejected" -> InputRejected(long("seq"), InputRejectReason.fromCode(int("reason")))
             else -> fail("tipo de vetor desconhecido: $type")
@@ -116,7 +119,7 @@ class VectorsTest {
             assertContentEquals(bytes, encode(message), name)
             assertEquals(message, FrameReader(ByteArrayInputStream(bytes)).read(), name)
         }
-        assertEquals(26, types.size, "há um vetor para cada tipo de mensagem")
+        assertEquals(28, types.size, "há um vetor para cada tipo de mensagem")
     }
 
     @Test

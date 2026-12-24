@@ -11,7 +11,7 @@ enum class BackAction {
     /** Ask before ending the session: the gesture can be accidental, so it never ends it by itself. */
     CONFIRM_END,
 
-    /** Leave the ended session, like the action of that screen. */
+    /** Leave the ended session for the first screen, without connecting again. */
     LEAVE_ENDED,
 }
 
@@ -22,4 +22,16 @@ fun backAction(state: SessionState): BackAction? = when (state) {
     SessionState.CONNECTING -> BackAction.CANCEL_CONNECTING
     SessionState.ACTIVE, SessionState.RECONNECTING -> BackAction.CONFIRM_END
     SessionState.ENDED -> BackAction.LEAVE_ENDED
+}
+
+/** The pages of the first screen, which has no session and no network. */
+enum class HomePage { HOME, ADDRESS, SCANNER, SETTINGS, LICENSES }
+
+/** The page Back goes to from [page], or null when Back belongs to the system, which leaves the app. */
+fun pageBehind(page: HomePage): HomePage? = when (page) {
+    HomePage.HOME -> null
+    // Back on the QR reader does what its button to type the address does.
+    HomePage.SCANNER -> HomePage.ADDRESS
+    HomePage.ADDRESS, HomePage.SETTINGS -> HomePage.HOME
+    HomePage.LICENSES -> HomePage.SETTINGS
 }

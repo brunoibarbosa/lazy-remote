@@ -1,12 +1,30 @@
 package dev.lazyremote.client
 
-/**
- * Evento de entrada produzido pelo núcleo do cliente antes da numeração de `seq`.
- * O adaptador Android o converte em `KeyEvent` ou `Text` de docs/specs/SPEC-001.
- */
+import dev.lazyremote.protocol.MouseButton
+import dev.lazyremote.protocol.WheelAxis
+
+/** Something for the computer to do, before [InputOutbox] gives it a number and sends it. */
 sealed interface ClientInput {
+    /** A key by what it means ([KeyCodes]): the bar of special keys and the shortcuts. */
     data class Key(val code: Int, val pressed: Boolean) : ClientInput
+
     data class TypedText(val text: String) : ClientInput
+
+    /** A key by its place on the keyboard ([KeyPositions]): the keyboards connected to the phone. */
+    data class Position(val position: Int, val pressed: Boolean) : ClientInput
+
+    data class Button(val button: MouseButton, val pressed: Boolean) : ClientInput
+
+    data class Wheel(val axis: WheelAxis, val delta: Int) : ClientInput
+
+    /** Moves the cursor by pixels of the desktop. */
+    data class MoveBy(val dx: Int, val dy: Int) : ClientInput
+
+    /** Moves the cursor to a pixel of the frame of [configId]. */
+    data class MoveTo(val configId: Long, val x: Int, val y: Int) : ClientInput
+
+    /** Lets go of every key and button that the session holds down. */
+    data object ReleaseAll : ClientInput
 }
 
 /** Modificadores da barra de teclas especiais (SPEC-005). */
@@ -23,6 +41,9 @@ enum class ModifierMode { INACTIVE, ONE_SHOT, LOCKED }
 /** Modificadores que transformam texto em atalho (`Shift` sozinho não transforma). */
 private val COMMAND_MODIFIERS = listOf(KeyModifier.CTRL, KeyModifier.ALT, KeyModifier.WIN)
 
+/** The order in which modifiers go up together. With `Ctrl` still down, no menu opens when the others go. */
+private val RELEASE_ORDER = listOf(KeyModifier.ALT, KeyModifier.WIN, KeyModifier.SHIFT, KeyModifier.CTRL)
+
 /**
  * Estado dos modificadores `Ctrl`, `Alt`, `Shift` e `Win` da barra especial.
  *
@@ -33,20 +54,24 @@ class ModifierBar(private val doubleTapMs: Long = 350L) {
     private val modes = KeyModifier.entries.associateWith { ModifierMode.INACTIVE }.toMutableMap()
     private val lastTapMs = mutableMapOf<KeyModifier, Long>()
 
+    /** The key or button, still down, that each modifier active for one key is serving. */
+    private val servedBy = mutableMapOf<KeyModifier, Any>()
+
+    /** What went down and has done nothing yet. */
+    private val unused = mutableSetOf<KeyModifier>()
+
     /** Estado atual do modificador. */
     fun mode(modifier: KeyModifier): ModifierMode = modes.getValue(modifier)
 
     /** Se o modificador está pressionado no host neste momento. */
     fun isPressed(modifier: KeyModifier): Boolean = mode(modifier) != ModifierMode.INACTIVE
 
-    /** Se há `Ctrl`, `Alt` ou `Win` ativo (one-shot ou travado). */
-    fun commandPressed(): Boolean = COMMAND_MODIFIERS.any { isPressed(it) }
-
     /** Um toque no modificador, com o instante monotônico do toque. */
     fun tap(modifier: KeyModifier, nowMs: Long): List<ClientInput> {
         val previous = lastTapMs[modifier]
         lastTapMs[modifier] = nowMs
         val doubleTap = previous != null && nowMs >= previous && nowMs - previous <= doubleTapMs
+        servedBy.remove(modifier)
         return when (mode(modifier)) {
             ModifierMode.LOCKED -> {
                 modes[modifier] = ModifierMode.INACTIVE
@@ -79,46 +104,78 @@ class ModifierBar(private val doubleTapMs: Long = 350L) {
     }
 
     /** Toque longo (≥ 350 ms) no modificador: trava sem repetir o pressionamento. */
-    fun longPress(modifier: KeyModifier): List<ClientInput> = when (mode(modifier)) {
-        ModifierMode.INACTIVE -> {
-            modes[modifier] = ModifierMode.LOCKED
-            listOf(press(modifier))
-        }
-        ModifierMode.ONE_SHOT -> {
-            modes[modifier] = ModifierMode.LOCKED
-            emptyList()
-        }
-        ModifierMode.LOCKED -> emptyList()
+    fun longPress(modifier: KeyModifier): List<ClientInput> {
+        servedBy.remove(modifier)
+        val pressed = isPressed(modifier)
+        modes[modifier] = ModifierMode.LOCKED
+        return if (pressed) emptyList() else listOf(press(modifier))
     }
 
     /** Fim de um comando: solta somente os modificadores one-shot (SPEC-005). */
-    fun completeCommand(): List<ClientInput> = releaseWhere { it == ModifierMode.ONE_SHOT }
+    fun completeCommand(): List<ClientInput> {
+        unused.clear()
+        return releaseWhere { mode(it) == ModifierMode.ONE_SHOT }
+    }
 
-    /** Solta os one-shot sem usar, antes de enviar texto que não é atalho. */
-    fun releaseOneShot(): List<ClientInput> = releaseWhere { it == ModifierMode.ONE_SHOT }
+    /**
+     * Solta os one-shot sem usar, antes de enviar texto que não é atalho. [hasCtrl] diz se outro teclado mantém o
+     * `Ctrl` pressionado.
+     */
+    fun releaseOneShot(hasCtrl: Boolean = false): List<ClientInput> =
+        releaseUnasked(hasCtrl) { mode(it) == ModifierMode.ONE_SHOT }
 
-    /** Solta todos os modificadores pressionados (ocultar teclado, queda, encerramento). */
-    fun releaseAll(): List<ClientInput> = releaseWhere { it != ModifierMode.INACTIVE }
+    /** Solta todos os modificadores pressionados, ao ocultar o teclado. */
+    fun releaseAll(hasCtrl: Boolean = false): List<ClientInput> =
+        releaseUnasked(hasCtrl) { mode(it) != ModifierMode.INACTIVE }
+
+    /**
+     * A key or a button that stays down until the user lets go of it, [user], went down. The modifiers active for one
+     * key are for it, and stay until [served].
+     */
+    fun serve(user: Any) {
+        unused.clear()
+        for (modifier in KeyModifier.entries) {
+            if (mode(modifier) == ModifierMode.ONE_SHOT) servedBy.putIfAbsent(modifier, user)
+        }
+    }
+
+    /** [user] went up, and the modifiers that were for it go too. */
+    fun served(user: Any): List<ClientInput> = releaseWhere { servedBy[it] == user }
 
     /** Limpa o estado local sem enviar eventos (reconexão ou sessão encerrada). */
     fun clear() {
         KeyModifier.entries.forEach { modes[it] = ModifierMode.INACTIVE }
         lastTapMs.clear()
+        servedBy.clear()
+        unused.clear()
     }
 
-    private fun releaseWhere(predicate: (ModifierMode) -> Boolean): List<ClientInput> {
-        val events = mutableListOf<ClientInput>()
-        for (modifier in KeyModifier.entries) {
-            if (predicate(mode(modifier))) {
-                modes[modifier] = ModifierMode.INACTIVE
-                lastTapMs.remove(modifier)
-                events += release(modifier)
-            }
+    /**
+     * The user didn't ask for these to go up. Windows opens a menu when an `Alt` or a `Win` that nothing used goes up by
+     * itself, but not with `Ctrl` down.
+     */
+    private fun releaseUnasked(hasCtrl: Boolean, predicate: (KeyModifier) -> Boolean): List<ClientInput> {
+        val opensMenu = listOf(KeyModifier.ALT, KeyModifier.WIN).any { it in unused && predicate(it) }
+        val needsCtrl = opensMenu && !hasCtrl && !isPressed(KeyModifier.CTRL)
+        val released = releaseWhere(predicate)
+        if (!needsCtrl) return released
+        return listOf(ClientInput.Key(KeyCodes.CTRL, true)) + released + ClientInput.Key(KeyCodes.CTRL, false)
+    }
+
+    private fun releaseWhere(predicate: (KeyModifier) -> Boolean): List<ClientInput> {
+        val released = RELEASE_ORDER.filter(predicate)
+        for (modifier in released) {
+            modes[modifier] = ModifierMode.INACTIVE
+            lastTapMs.remove(modifier)
+            servedBy.remove(modifier)
         }
-        return events
+        return released.map(::release)
     }
 
-    private fun press(modifier: KeyModifier): ClientInput = ClientInput.Key(modifier.code, true)
+    private fun press(modifier: KeyModifier): ClientInput {
+        unused += modifier
+        return ClientInput.Key(modifier.code, true)
+    }
 
     private fun release(modifier: KeyModifier): ClientInput = ClientInput.Key(modifier.code, false)
 }
@@ -130,9 +187,19 @@ data class KeyOutcome(val events: List<ClientInput>, val warning: Warning? = nul
 
 /**
  * Traduz texto confirmado pelo IME e teclas especiais em eventos de entrada,
- * conforme docs/specs/SPEC-005-virtual-keyboard.md.
+ * conforme docs/specs/SPEC-005-virtual-keyboard.md. [heldElsewhere] tells which modifiers a keyboard connected to the
+ * phone holds down: they act together with the ones of the bar.
  */
-class KeyboardController(private val modifiers: ModifierBar, private val ime: ImeCapture = ImeCapture()) {
+class KeyboardController(
+    private val modifiers: ModifierBar,
+    private val ime: ImeCapture = ImeCapture(),
+    private val heldElsewhere: (KeyModifier) -> Boolean = { false },
+) {
+    /** Whether the modifier is down on the computer, held by the bar or by a connected keyboard. */
+    fun isDown(modifier: KeyModifier): Boolean = modifiers.isPressed(modifier) || heldElsewhere(modifier)
+
+    /** With `Ctrl` and `Alt` down, a `Del` would ask Windows for what it only accepts from its own keyboard. */
+    val refusesDelete: Boolean get() = isDown(KeyModifier.CTRL) && isDown(KeyModifier.ALT)
 
     /**
      * Turns a change of the IME field, composition included, into what has to be sent. Null when the change was made
@@ -146,7 +213,7 @@ class KeyboardController(private val modifiers: ModifierBar, private val ime: Im
         generation: Int = ime.generation,
     ): List<ClientInput>? {
         if (generation != ime.generation) return null
-        if (modifiers.commandPressed()) return commandChanged(ime.update(value, -1, -1))
+        if (COMMAND_MODIFIERS.any(::isDown)) return commandChanged(ime.update(value, -1, -1))
         val update = ime.update(value, compositionStart, compositionEnd)
         val events = mutableListOf<ClientInput>()
         if (update.removed > 0) {
@@ -170,7 +237,7 @@ class KeyboardController(private val modifiers: ModifierBar, private val ime: Im
         val events = when {
             key != null -> press(key) + modifiers.completeCommand()
             // Not a shortcut: it is typed as text.
-            typed.isNotEmpty() -> modifiers.releaseOneShot() + commitText(update.committed).events
+            typed.isNotEmpty() -> releaseOneShot() + commitText(update.committed).events
             update.removed > 0 -> press(KeyCodes.BACKSPACE) + modifiers.completeCommand()
             else -> emptyList()
         }
@@ -188,23 +255,26 @@ class KeyboardController(private val modifiers: ModifierBar, private val ime: Im
     fun finishTyping(): List<ClientInput> = typePending().also { ime.reset() }
 
     /** Hiding the keyboard: what is composed is typed, then every modifier is released. */
-    fun hideKeyboard(): List<ClientInput> = finishTyping() + modifiers.releaseAll()
+    fun hideKeyboard(): List<ClientInput> = finishTyping() + modifiers.releaseAll(heldElsewhere(KeyModifier.CTRL))
 
     /** Tecla especial (Esc, Tab, Backspace, Enter, Del, setas, espaço, F1–F12). */
     fun specialKey(code: Int): KeyOutcome {
-        val events = typePending().toMutableList()
-        if (code == KeyCodes.DELETE &&
-            modifiers.isPressed(KeyModifier.CTRL) &&
-            modifiers.isPressed(KeyModifier.ALT)
-        ) {
-            events += modifiers.releaseOneShot()
-            return KeyOutcome(events, KeyOutcome.Warning.CTRL_ALT_DEL)
+        if (code == KeyCodes.DELETE && refusesDelete) {
+            return KeyOutcome(refuseDelete(), KeyOutcome.Warning.CTRL_ALT_DEL)
         }
-        events += press(code)
-        events += modifiers.completeCommand()
-        ime.reset()
+        val events = finishTyping() + press(code) + modifiers.completeCommand()
         return KeyOutcome(events)
     }
+
+    /** What goes in place of a `Del` that can't be sent ([refusesDelete]). */
+    fun refuseDelete(): List<ClientInput> = typePending() + releaseOneShot()
+
+    private fun releaseOneShot(): List<ClientInput> = modifiers.releaseOneShot(heldElsewhere(KeyModifier.CTRL))
+
+    /** Before a key of a connected keyboard goes down: what is composed on the phone came first. */
+    fun beforePosition(position: Int): List<ClientInput> =
+        // `Shift` alone doesn't take the cursor anywhere: the phone's keyboard keeps its text to correct.
+        if (position in KeyPositions.of(KeyModifier.SHIFT)) typePending() else finishTyping()
 
     /** A tap on a modifier of the bar, at a monotonic time. */
     fun tapModifier(modifier: KeyModifier, nowMs: Long): List<ClientInput> =

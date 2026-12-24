@@ -4,8 +4,8 @@ import dev.lazyremote.protocol.MonitorList
 import dev.lazyremote.protocol.SOURCE_COMPOSITE
 
 /** Menor resolução garantida por FR-002: o composto abaixo disso é só visão geral (SPEC-003). */
-private const val MIN_READABLE_W = 1280
-private const val MIN_READABLE_H = 720
+internal const val MIN_READABLE_W = 1280
+internal const val MIN_READABLE_H = 720
 
 /**
  * Estado da seleção de telas do cliente (docs/specs/SPEC-003, "Lista e seleção de monitores",
@@ -26,6 +26,9 @@ data class ScreenSelection(
 ) {
     /** O seletor só aparece com mais de uma tela (SPEC-003). */
     val selectorVisible: Boolean get() = (list?.monitors?.size ?: 0) > 1
+
+    /** All of several screens are in one image. */
+    val isComposite: Boolean get() = selectorVisible && source == SOURCE_COMPOSITE
 
     /** Trocando de tela: último quadro esmaecido até o primeiro quadro da nova configuração. */
     val switching: Boolean get() = pending != null

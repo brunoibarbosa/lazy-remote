@@ -6,12 +6,12 @@ import dev.lazyremote.protocol.FrameReader
 import dev.lazyremote.protocol.FrameWriter
 import dev.lazyremote.protocol.Message
 import java.io.Closeable
-import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
@@ -26,6 +26,8 @@ class HostChangedException(message: String, cause: Throwable? = null) : Exceptio
  * Conexão TLS 1.3 com o host, com fixação da impressão digital do certificado
  * (ADR-0004). No primeiro pareamento a impressão é aprendida (TOFU) e guardada pelo
  * chamador somente após `SessionAccepted`.
+ *
+ * The phone shows its own key when it has one, and the computer recognises it by that key.
  */
 class HostConnection private constructor(
     private val transport: Socket,
@@ -93,6 +95,8 @@ class HostConnection private constructor(
         /**
          * Abre TCP e TLS 1.3, conferindo a impressão digital fixada quando existir.
          * Lança [HostChangedException] quando o certificado difere do esperado.
+         *
+         * [clientKey] only leaves the phone after that check: TLS 1.3 sends it last.
          */
         fun connect(
             address: String,
@@ -100,11 +104,12 @@ class HostConnection private constructor(
             connectTimeoutMs: Int,
             readTimeoutMs: Int,
             onSocket: (Closeable) -> Unit,
+            clientKey: KeyManager? = null,
         ): HostConnection {
             val (host, port) = parseAddress(address)
             val trust = PinningTrustManager(expectedFingerprint)
             val context = SSLContext.getInstance("TLSv1.3")
-            context.init(null, arrayOf(trust), null)
+            context.init(clientKey?.let { arrayOf(it) }, arrayOf(trust), null)
             val transport = Socket()
             onSocket(transport)
             try {

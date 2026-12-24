@@ -14,14 +14,13 @@ data class Finger(val id: Long, val x: Float, val y: Float)
 /** Every finger still on the screen at one moment. */
 data class TouchSample(val atMs: Long, val fingers: List<Finger>)
 
-/** What the video area shows right now, to turn finger positions into frame pixels. */
-data class VideoFraming(
-    val viewport: Rect,
-    val camera: Camera,
-    val frameW: Int,
-    val frameH: Int,
-    /** Width of the virtual desktop relative to the reference one ([ScreenSelection.trackpadScale]). */
-    val trackpadScale: Float = 1f,
+/** What a gesture needs to know about the session at the moment it happens. */
+data class GestureContext(
+    val geometry: VideoGeometry,
+    /** How much the cursor moves, relative to the normal speed on a desktop of the reference width. */
+    val speed: Float = 1f,
+    /** Where a pinch enlarges when the fingers aren't over the image. Null means between the fingers. */
+    val pinchFocus: FramePoint? = null,
 )
 
 /** What a gesture asks the session to do. Frame positions are always over the video. */
@@ -52,17 +51,16 @@ sealed interface GestureAction {
 }
 
 /**
- * Touch gestures over the video, from the first finger down to the last one up. It knows nothing
- * about Android: the screen feeds finger positions with their event times, calls [hold] when
- * [holdRemainingMs] runs out, and carries out the actions returned.
+ * Touch gestures over the video or on the trackpad, from the first finger down to the last one up. It knows nothing
+ * about Android: whoever uses it feeds finger positions with their event times, calls [hold] when [holdRemainingMs]
+ * runs out, and carries out the actions returned.
  *
- * One instance serves one control mode and one viewport; the screen replaces it when either
- * changes, after calling [cancel].
+ * One instance serves one control mode: another one takes its place when the mode changes, after [cancel].
  */
 class SessionGestures(
     private val mode: ControlMode,
     density: Float,
-    private val framing: () -> VideoFraming,
+    private val context: () -> GestureContext,
 ) {
     private enum class Phase { IDLE, IGNORED, UNDECIDED, MOVING, DRAGGING, TWO_FINGERS }
 
@@ -73,6 +71,9 @@ class SessionGestures(
 
     private var phase = Phase.IDLE
     private var buttonHeld = false
+
+    /** Another finger holds a mouse button down: the slide of one finger drags with it, and nothing else counts. */
+    private var onlySlides = false
 
     /** Whether the finger that drags in Direct mode already left the place where it pressed. */
     private var leftPress = false
@@ -109,12 +110,13 @@ class SessionGestures(
     private var restX = 0f
     private var restY = 0f
 
-    /** The first finger touched the video area. */
-    fun begin(atMs: Long, finger: Finger) {
+    /** The first finger landed. See [onlySlides] for the other parameter. */
+    fun begin(atMs: Long, finger: Finger, onlySlides: Boolean = false) {
         // In Direct mode the finger points at the video, so the neutral bars do nothing.
         val dead = mode == ControlMode.DIRECT && frameAt(ScreenPoint(finger.x, finger.y)) == null
         phase = if (dead) Phase.IGNORED else Phase.UNDECIDED
         buttonHeld = false
+        this.onlySlides = onlySlides
         moved = false
         downAtMs = atMs
         holdAtMs = atMs + HOLD_MS
@@ -130,13 +132,18 @@ class SessionGestures(
         restY = 0f
     }
 
+    /** A mouse button went down elsewhere on the screen: from here on only slides count, until every finger leaves. */
+    fun onlySlides() {
+        onlySlides = true
+    }
+
     /** Time left until a still finger starts dragging, or null when it no longer can. */
     fun holdRemainingMs(nowMs: Long): Long? =
-        if (phase == Phase.UNDECIDED) (holdAtMs - nowMs).coerceAtLeast(0L) else null
+        if (phase == Phase.UNDECIDED && !onlySlides) (holdAtMs - nowMs).coerceAtLeast(0L) else null
 
     /** [holdRemainingMs] ran out with no news from the finger: press the button. */
     fun hold(nowMs: Long): List<GestureAction> {
-        if (phase != Phase.UNDECIDED) return emptyList()
+        if (phase != Phase.UNDECIDED || onlySlides) return emptyList()
         if (nowMs - holdAtMs > LATE_MS && holdAtMs == downAtMs + HOLD_MS) {
             // The app was busy, so a slide or a tap can still be in the queue: let it arrive first.
             holdAtMs = nowMs + QUEUE_MS
@@ -161,7 +168,7 @@ class SessionGestures(
     fun end(atMs: Long): List<GestureAction> {
         val actions = when {
             buttonHeld -> listOf(GestureAction.Release)
-            phase == Phase.UNDECIDED -> pointingAt(inside) { at ->
+            phase == Phase.UNDECIDED && !onlySlides -> pointingAt(inside) { at ->
                 GestureAction.Click(MouseButton.LEFT, at?.let { doubleTap.reuse(downAtMs, atMs, inside, it) })
             }
             phase == Phase.TWO_FINGERS -> endTwo(atMs)
@@ -194,7 +201,7 @@ class SessionGestures(
             last = finger
             val at = ScreenPoint(finger.x, finger.y)
             if (frameAt(at) != null) inside = at
-            if (sample.atMs - downAtMs >= HOLD_MS) return press()
+            if (sample.atMs - downAtMs >= HOLD_MS && !onlySlides) return press()
             if (fingers.size == 1) return emptyList()
         }
         return when {
@@ -278,7 +285,7 @@ class SessionGestures(
     }
 
     private fun moveBy(dx: Float, dy: Float): List<GestureAction> {
-        val scale = TRACKPAD_SENSITIVITY * framing().trackpadScale
+        val scale = TRACKPAD_SENSITIVITY * context().speed
         restX += dx * scale
         restY += dy * scale
         val moves = mutableListOf<GestureAction>()
@@ -318,12 +325,13 @@ class SessionGestures(
         waiting.clear()
         moved = true
         pairActed = true
+        if (onlySlides) return emptyList()
         return if (step.kind == TwoFingerGesture.Kind.PINCH) pinch(step) else slide(step.panDx, step.panDy)
     }
 
     private fun endTwo(atMs: Long): List<GestureAction> {
         // One finger that slides while the other holds still is not a tap with two.
-        val tap = twoFingers.end(atMs - downAtMs) && !moved && waiting.size != 1
+        val tap = twoFingers.end(atMs - downAtMs) && !moved && waiting.size != 1 && !onlySlides
         return if (tap) pointingAt(centre) { GestureAction.Click(MouseButton.RIGHT, it) } else endPair()
     }
 
@@ -333,24 +341,18 @@ class SessionGestures(
     private fun pinch(step: TwoFingerGesture.Step): List<GestureAction> {
         if (step.zoomFactor == 1f) return emptyList()
         doubleTap.reset()
-        // The focus may fall on the bars: use the closest point of the video.
-        val area = framing().viewport
-        val focus = frameAt(
-            ScreenPoint(
-                step.focusX.coerceIn(area.x, area.x + area.w - EDGE_PX),
-                step.focusY.coerceIn(area.y, area.y + area.h - EDGE_PX),
-            ),
-        )
-        return listOfNotNull(focus?.let { GestureAction.Zoom(step.zoomFactor, it) })
+        val now = context()
+        // Between the fingers there may be no image: the closest point of it will do.
+        val focus = now.pinchFocus ?: now.geometry.nearest(step.focusX, step.focusY)
+        return listOf(GestureAction.Zoom(step.zoomFactor, focus))
     }
 
     private fun slide(dx: Float, dy: Float): List<GestureAction> {
-        val now = framing()
-        if (now.camera.zoom > 1f) {
+        val view = context().geometry
+        if (view.zoom > 1f) {
             doubleTap.reset()
             // The image follows the fingers, so the view goes the other way.
-            val scale = contentTransform(now.viewport, now.camera, now.frameW, now.frameH).scale
-            return listOf(GestureAction.Pan(-dx / scale, -dy / scale))
+            return listOf(GestureAction.Pan(-dx / view.scale, -dy / view.scale))
         }
         if (mode == ControlMode.DIRECT) return emptyList()
         val axis = wheelAxis ?: startScroll(dx, dy)
@@ -375,10 +377,7 @@ class SessionGestures(
             ControlMode.DIRECT -> listOfNotNull(frameAt(point)?.let(action))
         }
 
-    private fun frameAt(point: ScreenPoint): FramePoint? {
-        val now = framing()
-        return touchToFrame(point.x, point.y, now.viewport, now.camera, now.frameW, now.frameH)
-    }
+    private fun frameAt(point: ScreenPoint): FramePoint? = context().geometry.toFrame(point.x, point.y)
 
     private fun distance(a: Finger, b: Finger): Float = hypot(b.x - a.x, b.y - a.y)
 
@@ -402,8 +401,5 @@ class SessionGestures(
 
         /** Limit of `dx` and `dy` in `MouseMoveRelative`. */
         const val MAX_MOVE = 2048
-
-        /** The right and bottom edges of a [Rect] are outside it. */
-        const val EDGE_PX = 0.01f
     }
 }

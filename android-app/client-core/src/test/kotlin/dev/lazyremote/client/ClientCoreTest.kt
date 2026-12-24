@@ -2,12 +2,10 @@ package dev.lazyremote.client
 
 import dev.lazyremote.protocol.AuthRejectReason
 import dev.lazyremote.protocol.CloseReason
-import dev.lazyremote.protocol.MouseButton
-import dev.lazyremote.protocol.MouseButtonEvent
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import kotlin.math.abs
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -128,6 +126,47 @@ class SessionMachineTest {
         assertEquals(SessionState.ACTIVE, active.state)
     }
 
+    private fun at(state: SessionState): SessionMachine = when (state) {
+        SessionState.IDLE -> SessionMachine()
+        SessionState.PAIRING -> SessionMachine().apply { on(SessionEvent.AddressConfirmed("192.168.0.10:47321")) }
+        SessionState.CONNECTING -> connecting()
+        SessionState.ACTIVE -> active()
+        SessionState.RECONNECTING -> active().apply { on(SessionEvent.ConnectionLost) }
+        SessionState.ENDED -> active().apply { on(SessionEvent.Ended(CloseReason.ENDED_BY_HOST)) }
+    }
+
+    /** SPEC-002 AC-16: a tap on a screen that is going away, or an answer that comes late. */
+    @Test
+    fun `what does not belong to the state changes nothing`() {
+        val connection = setOf(SessionState.CONNECTING, SessionState.RECONNECTING)
+        val places = mapOf(
+            SessionEvent.AddressConfirmed("10.0.0.9:1") to setOf(SessionState.IDLE),
+            SessionEvent.AuthorizedConnect("10.0.0.9:1") to setOf(SessionState.IDLE, SessionState.ENDED),
+            SessionEvent.PinConfirmed("654321") to setOf(SessionState.PAIRING),
+            SessionEvent.Accepted(ByteArray(32) { 2 }) to connection,
+            SessionEvent.Rejected(AuthRejectReason.SESSION_BUSY) to connection,
+            SessionEvent.FingerprintMismatch to connection,
+            SessionEvent.Cancelled to setOf(SessionState.PAIRING, SessionState.CONNECTING),
+            SessionEvent.ConnectionLost to setOf(SessionState.CONNECTING, SessionState.ACTIVE),
+            SessionEvent.Resumed to setOf(SessionState.RECONNECTING),
+            SessionEvent.Ended(CloseReason.ENDED_BY_CLIENT) to connection + SessionState.ACTIVE,
+        )
+        for ((event, belongs) in places) for (state in SessionState.entries) {
+            val label = "$event in $state"
+            val machine = at(state)
+            assertEquals(state in belongs, machine.takes(event), label)
+            val before = listOf(machine.address, machine.token?.toList(), machine.lastReject)
+            val after = machine.on(event)
+            assertEquals(after, machine.state)
+            if (state in belongs) {
+                assertNotEquals(state, after, label)
+            } else {
+                assertEquals(state, after, label)
+                assertEquals(before, listOf(machine.address, machine.token?.toList(), machine.lastReject), label)
+            }
+        }
+    }
+
     @Test
     fun `reset volta ao inicio e esquece endereco e token`() {
         val m = active()
@@ -154,96 +193,5 @@ class ReconnectPolicyTest {
         assertThrows<IllegalArgumentException> {
             ReconnectPolicy(delaysMs = listOf(10_000, 10_000, 10_000), attemptTimeoutMs = 5_000, windowMs = 30_000)
         }
-    }
-}
-
-class CoordinatesTest {
-
-    private val viewport = Rect(0f, 0f, 1080f, 607.5f) // 16:9 numa tela de 1080 de largura
-    private val frameW = 1920
-    private val frameH = 1080
-
-    @Test
-    fun `toque fora do video e descartado`() {
-        assertNull(touchToFrame(-1f, 10f, viewport, Camera(), frameW, frameH))
-        assertNull(touchToFrame(10f, 700f, viewport, Camera(), frameW, frameH))
-    }
-
-    @Test
-    fun `centro e cantos mapeiam para o quadro`() {
-        val center = touchToFrame(540f, 303.75f, viewport, Camera(), frameW, frameH)
-        assertNotNull(center)
-        assertEquals(960f, center.x, 1f)
-        assertEquals(540f, center.y, 1f)
-
-        val topLeft = touchToFrame(0f, 0f, viewport, Camera(), frameW, frameH)!!
-        assertEquals(0f, topLeft.x, 0.01f)
-        assertEquals(0f, topLeft.y, 0.01f)
-    }
-
-    @Test
-    fun `erro de mapeamento fica abaixo de 5 px por toque de 1 px`() {
-        val a = touchToFrame(500f, 300f, viewport, Camera(), frameW, frameH)!!
-        val b = touchToFrame(501f, 300f, viewport, Camera(), frameW, frameH)!!
-        val delta = abs(a.x - b.x)
-        assertTrue(delta < 5f, "delta de $delta px excede a precisão de FR-003")
-    }
-
-    @Test
-    fun `zoom dobra a resolucao visivel e respeita o deslocamento`() {
-        val zoomed = touchToFrame(540f, 303.75f, viewport, Camera(zoom = 2f), frameW, frameH)!!
-        assertEquals(480f, zoomed.x, 1f)
-
-        val panned = touchToFrame(0f, 0f, viewport, Camera(zoom = 2f, panX = 200f, panY = 100f), frameW, frameH)!!
-        assertEquals(200f, panned.x, 1f)
-        assertEquals(100f, panned.y, 1f)
-    }
-
-    @Test
-    fun `zoom fora do intervalo e recusado`() {
-        assertThrows<IllegalArgumentException> { Camera(zoom = 5f) }
-        assertThrows<IllegalArgumentException> { Camera(zoom = 0.5f) }
-    }
-}
-
-class InputQueueTest {
-
-    @Test
-    fun `seq comeca em 1 e cresce de 1 em 1`() {
-        val q = InputQueue()
-        val a = q.enqueue { MouseButtonEvent(it, MouseButton.LEFT, true) }
-        val b = q.enqueue { MouseButtonEvent(it, MouseButton.LEFT, false) }
-        assertEquals(1, a.seq)
-        assertEquals(2, b.seq)
-        assertEquals(2, q.pendingCount())
-    }
-
-    @Test
-    fun `ack cumulativo remove pendentes conhecidos`() {
-        val q = InputQueue()
-        repeat(4) { q.enqueue { seq -> MouseButtonEvent(seq, MouseButton.LEFT, true) } }
-        q.onAck(2)
-        assertEquals(2, q.pendingCount())
-        assertEquals(4, q.lastEnqueuedSeq())
-    }
-
-    /** SPEC-002 AC-11. */
-    @Test
-    fun `descarte devolve todos os nao confirmados e limpa`() {
-        val q = InputQueue()
-        repeat(3) { q.enqueue { seq -> MouseButtonEvent(seq, MouseButton.LEFT, true) } }
-        q.onAck(1)
-        val discarded = q.discardUnconfirmed()
-        assertEquals(listOf(2L, 3L), discarded.map { it.seq })
-        assertEquals(0, q.pendingCount())
-    }
-
-    @Test
-    fun `nova conexao reinicia seq em 1`() {
-        val q = InputQueue()
-        q.enqueue { seq -> MouseButtonEvent(seq, MouseButton.LEFT, true) }
-        q.resetForNewConnection()
-        val first = q.enqueue { seq -> MouseButtonEvent(seq, MouseButton.LEFT, true) }
-        assertEquals(1, first.seq)
     }
 }
