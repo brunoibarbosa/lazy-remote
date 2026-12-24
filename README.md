@@ -27,12 +27,16 @@ cd android-app
 ./gradlew :protocol:test :client-core:test
 ```
 
+As opções do host (`-port` e `-codec`) estão em [`host-windows/README.md`](host-windows/README.md#opções-do-executável).
+
 ## Verificações
 
-O projeto usa um único ponto de verificação:
+`scripts/verify.sh` verifica o host. Os testes do app rodam pelo último comando de "Como começar", e a documentação,
+por `scripts/check-docs.sh`. O CI verifica os três. No Windows, execute os comandos `sh` pelo Git Bash:
 
 ```sh
-scripts/verify.sh
+sh scripts/verify.sh
+sh scripts/check-docs.sh
 ```
 
 Antes de cada commit que toca código, formatação e lint rodam pelo hook versionado. Ative-o uma vez por clone:
@@ -41,13 +45,13 @@ Antes de cada commit que toca código, formatação e lint rodam pelo hook versi
 git config core.hooksPath .githooks
 ```
 
-`scripts/verify.sh -- <argumentos>` roda as verificações rápidas e um teste focado; `scripts/verify.sh --staged` é o
-modo usado pelo hook.
+`sh scripts/verify.sh -- <argumentos>` roda as verificações rápidas e um teste focado; `sh scripts/verify.sh --staged` é
+o modo usado pelo hook.
 
 ## Documentação
 
-- [`docs/`](docs/README.md): fonte oficial de verdade — princípios, processo, produto, arquitetura, especificações,
-  planos e qualidade.
+- [`docs/`](docs/README.md): fonte oficial de verdade — princípios, processo, produto, arquitetura, especificações e
+  qualidade.
 - [`.agents/`](.agents/README.md): papéis, skills e workflows para agentes de IA.
 
 ## Contribuição
@@ -57,4 +61,5 @@ mudanças.
 
 ## Licença
 
-MIT
+[MIT](LICENSE). Os componentes de terceiros e suas licenças estão em
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

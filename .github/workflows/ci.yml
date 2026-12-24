@@ -1,8 +1,5 @@
 name: CI
 
-# Esqueleto de CI. Adapte `branches`, a instalação da stack e os passos de build/teste
-# ao perfil do projeto (docs/governance/project-profile.md).
-
 on:
   push:
     branches: ["develop"]
@@ -42,3 +39,19 @@ jobs:
       - name: Format, lint and tests
         shell: bash
         run: bash scripts/verify.sh
+
+  android:
+    name: Build, lint and tests (Android app)
+    # The tests run on the JVM: no phone and no emulator.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Build, lint and tests
+        working-directory: android-app
+        run: sh ./gradlew --console=plain :app:assembleDebug :app:lintDebug :protocol:test :client-core:test
