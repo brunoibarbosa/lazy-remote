@@ -40,7 +40,7 @@ requisitos. -->
 
 ## Restrições
 
-- Host escrito em Go (`windows/amd64`) sem dependência obrigatória de CGO; codificação H.264 via `ffmpeg` opcional com fallback JPEG em Go puro ([ADR-0002](../architecture/adr/ADR-0002-video-pipeline.md)).
+- Host escrito em Go (`windows/amd64`) sem dependência obrigatória de CGO; JPEG em Go puro como codec padrão e H.264 via `ffmpeg` só por opção explícita ([ADR-0002](../architecture/adr/ADR-0002-video-pipeline.md), [ADR-0009](../architecture/adr/ADR-0009-video-codec-selection.md), [ADR-0010](../architecture/adr/ADR-0010-h264-explicit-option.md)).
 - Cliente escrito em Kotlin nativo com Jetpack Compose; textos visíveis em Português (pt-BR).
 - Nenhuma operação automática destrutiva ou de injeção real de input (`SendInput`) em testes sem isolamento.
 

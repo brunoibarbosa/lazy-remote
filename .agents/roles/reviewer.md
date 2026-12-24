@@ -23,6 +23,8 @@ Além das regras comuns:
 
 - O trabalho a revisar (diferença de código ou de documentos).
 - Os artefatos que ele deve cumprir: especificação, ADRs e padrões.
+- Os locais desses artefatos, no [catálogo](../../docs/governance/artifacts.md#catálogo): ADRs em
+  `docs/architecture/adr/`, especificações em `docs/specs/`.
 
 ## Saídas
 

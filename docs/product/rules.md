@@ -23,6 +23,9 @@ Protege o usuário contra acesso não autorizado ao computador e garante control
 #### Como aplicar
 
 - O pareamento só é concluído quando o cliente informa o PIN numérico de 6 dígitos gerado e exibido pelo hospedeiro.
+- Quem decide se um celular já pareado precisa de um novo PIN em cada sessão é o computador acessado, e o aplicativo
+  segue a escolha ([FR-010](requirements.md)). O usuário do computador pode remover na hora um celular dispensado do
+  PIN: a sessão dele termina, e a próxima exige um PIN.
 - Ao revogar/encerrar, o hospedeiro interrompe imediatamente a aceitação de novos comandos/transmissão.
 - O hospedeiro envia aviso de encerramento quando o canal ainda permitir, e fecha a conexão.
 - O cliente exibe estado de sessão encerrada ao receber o aviso ou detectar a queda do canal.

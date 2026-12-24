@@ -6,6 +6,63 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 
 ## [Unreleased]
 
+### Adicionado
+
+- Host: captura de tela pela GPU (DXGI), com GDI como alternativa automática quando ela não está disponível (SPEC-003).
+- Host: vídeo em H.264 opcional, com `ffmpeg` no PATH e a opção `-codec h264` (SPEC-003).
+- O app avisa quando o Windows mostra uma tela protegida, como a que pede a senha (SPEC-003).
+- App: o Voltar do Android pede confirmação durante a sessão e volta um passo nas outras telas (SPEC-002, SPEC-006).
+- App: a tela do celular não apaga durante a sessão (SPEC-003).
+- Licença MIT (`LICENSE`) e aviso de terceiros com os componentes do host e do app.
+
+### Alterado
+
+- Vídeo mais fluido: captura e codificação em paralelo e codificação JPEG cerca de 6 vezes mais rápida (SPEC-003).
+- App, modo Trackpad: o gesto pode começar em qualquer ponto da tela, arrastar tem a mesma velocidade de mover, e a
+  rolagem segue os dedos nos dois sentidos (SPEC-004).
+- App: a imagem é suavizada ao mudar de tamanho, para o texto pequeno não perder traços (SPEC-003).
+- App: o campo de digitação pede ao teclado do celular que não faça sugestões (SPEC-005).
+
+### Corrigido
+
+- Tela preta no app quando a captura falhava: o host deixa de enviar o quadro e o vídeo volta quando a captura se
+  recupera (SPEC-003).
+- Conexão que cai no meio de uma mensagem não encerra mais a sessão: o app reconecta sem pedir outro PIN (SPEC-001).
+- Host: ao trocar de monitor, a imagem do monitor anterior não aparece mais como se fosse a do escolhido, e a última
+  mudança da tela sempre chega ao celular (SPEC-003).
+- Host: a rolagem horizontal usa o código certo do Windows (SPEC-004).
+- Host: um clique não cai em outro lugar quando o movimento que vem antes dele é recusado, e soltar um botão ou tecla
+  que a sessão não pressionou não tem efeito (SPEC-004, SPEC-005).
+- App: soltar o dedo fora do vídeo não deixa mais o botão do mouse pressionado no computador (SPEC-004).
+- App: a imagem ampliada não salta mais quando o cursor some, e o movimento lento no Trackpad não se perde (SPEC-004).
+- App, modo Toque Direto: a imagem ampliada não anda sob o dedo, o toque só vale sobre a imagem atual, e um deslize que
+  chega atrasado não vira arrastar (SPEC-004).
+- App: um segundo dedo que só encosta na tela durante um deslize não vira mais um clique direito nem muda onde o cursor
+  para (SPEC-004).
+- App: com o vídeo pausado ou a tela do computador parada, mudar o zoom atualiza a imagem, e a seta e o toque continuam
+  no mesmo ponto (SPEC-004).
+- App: o vídeo que o usuário pausou continua pausado depois de uma reconexão (SPEC-003).
+- App: o aviso "Recuperando vídeo…" some quando a imagem volta (SPEC-003).
+- App, modo Toque Direto: um duplo toque sem pressa também vira duplo clique (SPEC-004).
+- App: uma sessão nova sempre começa no modo Trackpad (SPEC-004).
+- App: a espera por PIN errado em um computador não vale mais para outro, lido por QR Code (SPEC-002).
+- App: `Ctrl`, `Alt`, `Shift` e `Win` são soltos quando o Android recolhe o teclado, e a barra mostra só os que estão
+  pressionados no computador (SPEC-005).
+- App: a palavra ainda sublinhada no teclado do celular não se perde nem sai fora de ordem ao usar as teclas especiais,
+  clicar ou ocultar o teclado (SPEC-005).
+- App: atalhos com `Ctrl`, `Alt` e `Win` saem na hora, e apagar um espaço ou trocar um emoji não apaga nem corrompe o
+  texto vizinho (SPEC-005).
+- App: com `Ctrl`, `Alt` ou `Win`, vale sempre a tecla tocada: o que o teclado do celular acrescenta ou corrige sozinho
+  não vira mais outro atalho (SPEC-005).
+- App: as teclas especiais, inclusive os modificadores, se apresentam ao leitor de tela como botões (SPEC-005).
+- App: mover o cursor pelo teclado do celular não troca nem perde mais letras (SPEC-005).
+- App: no Android 15 ou mais novo, as telas deixam de ficar por baixo da barra de status e da barra de navegação.
+
+### Segurança
+
+- Host: a tecla `R` encerra a sessão mesmo quando o celular reconecta no mesmo instante (SPEC-006).
+- App: a lista de computadores pareados fica fora da transferência de dados entre celulares (SPEC-002).
+
 ## [0.1.0] - 2026-12-13
 
 ### Adicionado

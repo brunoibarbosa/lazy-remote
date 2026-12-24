@@ -22,11 +22,11 @@ qualidade. Pessoas e agentes de IA leem os mesmos documentos.
 | [`architecture/`](architecture/) | Estrutura técnica e decisões arquiteturais (`ADR`) |
 | `docs/specs/` | Especificações de funcionalidades e integrações (`SPEC`) |
 | `docs/knowledge/` | Pesquisas técnicas (`RES`) |
-| [`quality/`](quality/) | Estratégia de testes e validações |
+| [`quality/`](quality/) | Estratégia de testes e relatórios de verificação (`VAL`, em `docs/quality/validations/`) |
 | [`templates/`](templates/) | Modelos dos artefatos numerados |
 
-As pastas de artefatos (`docs/specs/`, `docs/architecture/adr/`, `docs/knowledge/research/`) são criadas quando recebem
-o primeiro arquivo.
+As pastas de artefatos (`docs/specs/`, `docs/architecture/adr/`, `docs/knowledge/research/`, `docs/quality/validations/`)
+são criadas quando recebem o primeiro arquivo.
 
 ## Idiomas
 

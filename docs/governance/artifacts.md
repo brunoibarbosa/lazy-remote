@@ -23,14 +23,14 @@ e como se relacionam. O fluxo de trabalho está em [process.md](process.md).
 | Architecture Decision Record | `ADR` | `docs/architecture/adr/` | Decisões estruturais duráveis (`ADR-001`) |
 | Especificação | `SPEC` | `docs/specs/` | Comportamento esperado, cenários e critérios de aceite (`SPEC-001`) |
 | Pesquisa | `RES` | `docs/knowledge/research/` | Investigações técnicas e evidências (`RES-001`) |
-| Relatório de validação | `VAL` | `docs/quality/validations/` | Conferência registrada em ambiente real (`VAL-001`) |
+| Relatório de verificação | `VAL` | `docs/quality/validations/` | Conferência registrada de critérios de aceite não automatizáveis, manual ou em ambiente real (`VAL-001`) |
 
 Uma pasta de artefatos só é criada quando recebe o seu primeiro arquivo.
 
 ## Identificação
 
 - Prefixos numerados por arquivo: `ADR-001`, `SPEC-001` e `RES-001` (três dígitos; projetos existentes com quatro dígitos como `ADR-0001` continuam aceitos). Referências (`related`, `superseded_by`, `Especificações`) devem usar o identificador literal do arquivo (por exemplo, `ADR-001` e `ADR-0001` são tratados como IDs distintos).
-- Relatórios de validação usam `VAL-001`.
+- Relatórios de verificação usam `VAL-001`.
 - Requisitos e regras usam `FR-001`, `NFR-001` e `RULE-001` dentro de `docs/product/requirements.md` e `docs/product/rules.md`.
 - O nome do arquivo numerado é `<ID>-<titulo-curto-em-ingles>.md` (ex.: `SPEC-001-user-login.md`), em minúsculas e separado por hífens.
 - O número nunca é reaproveitado, mesmo quando o artefato é descontinuado.
@@ -56,6 +56,7 @@ related: [FR-001, ADR-001]
 | `id` | Obrigatório; igual ao prefixo do nome do arquivo e único no repositório |
 | `title` | Obrigatório; título em português, sem placeholder |
 | `status` | Obrigatório nos tipos com estado (ausente apenas em `VAL`); um dos valores válidos abaixo |
+| `type` | Apenas em `VAL`: `manual` ou `real-environment` |
 | `created` | Obrigatório; data de criação no formato `AAAA-MM-DD` |
 | `updated` | Obrigatório; data da última mudança no formato `AAAA-MM-DD` |
 | `related` | Identificadores citados em `related:` devem existir no repositório (pode ser `[]`) |
@@ -79,23 +80,47 @@ Os valores são escritos em inglês porque são validados por ferramentas.
 - `Draft`: em escrita
 - `In Review`: completa, aguardando revisão e aprovação
 - `Approved`: aprovada para implementação
-- `Implemented`: todos os critérios de aceite verificados
+- `Implemented`: todos os critérios de aceite verificados (estado de aprovação, ver abaixo)
 - `Deprecated`: comportamento removido do produto
 - `Superseded`: substituída por outra especificação (`superseded_by` obrigatório)
 
-Uma especificação `Implemented` cujo comportamento precisa mudar volta para `In Review`.
+Uma especificação `Approved` ou `Implemented` cujo comportamento precisa mudar volta para `In Review` e é aprovada
+de novo ([Aprovação](process.md#aprovação)).
+
+`Approved` e `Implemented` são estados de aprovação: quem os aplica é o mantenedor. Para `Implemented`, o autor da
+entrega (ou o orquestrador, quando o trabalho foi dividido) propõe a mudança com uma tabela que liga cada critério de
+aceite à sua evidência (nome do teste ou `VAL-xxx`) e lista os critérios que faltam, se houver.
 
 ### Pesquisas (`RES`)
 
 - `In Progress`: investigação em andamento
 - `Done`: concluída, com resultados registrados
 
-Relatórios de validação (`VAL`) não possuem campo `status`: registram uma conferência feita em uma data.
+### Relatórios de verificação (`VAL`)
+
+Relatórios de verificação (`VAL`) não possuem campo `status`: registram uma conferência feita em uma data. O campo
+`type` diz se ela foi `manual` ou em ambiente real (`real-environment`).
+Uma conferência `real-environment` só acontece depois da liberação do gate de operação irreversível.
+
+## Evolução das especificações
+
+- A especificação descreve o comportamento vigente. Uma mudança reescreve o trecho afetado no lugar; o texto anterior
+  fica no histórico do git.
+- O corpo não tem marcadores de onda, lote, versão, data ou tarefa ("desde a onda 3", "Decisões da versão 0.2").
+- O Histórico tem uma linha por mudança: data, seções alteradas e motivo curto. Não registra aprovações nem decisões.
+- Decisão estrutural (contrato entre partes, dado persistido, tecnologia, escopo do produto, política transversal) é
+  registrada em `ADR`; a especificação cita o ADR e não guarda tabela de decisões com alternativas.
+- Perguntas em aberto só existem enquanto a especificação está `Draft`; antes de `In Review`, a resposta vai para o
+  corpo ou para um ADR.
+- Uma especificação por capacidade. Acima do limite de tamanho (padrão de 800 linhas, ajustável em
+  `scripts/check-docs.conf` com `SPEC_MAX_LINES`), ela é dividida por área em especificações ligadas por `related`.
+  `sh scripts/check-docs.sh` avisa sobre especificação acima do limite, seção de perguntas em aberto em especificação
+  aprovada e artefato fora da pasta do catálogo.
 
 ## Rastreabilidade
 
 ```
-Visão -> FR / NFR / RULE -> ADR -> SPEC -> Commit / Teste
+Visão -> FR / NFR / RULE -> ADR -> SPEC -> Commit / Teste / VAL
 ```
 
 | Relação | Onde é registrada |
@@ -105,6 +130,6 @@ Visão -> FR / NFR / RULE -> ADR -> SPEC -> Commit / Teste
 | ADR -> especificações e requisitos afetados | Campo `related` do `ADR` |
 | Commit -> artefato | Rodapé `Refs: SPEC-xxx` |
 | Teste -> critério de aceite | Comentário ou nome no teste de aceite: `SPEC-xxx AC-n` |
-| Validação -> especificação | Campo `related` do `VAL` |
+| Verificação -> especificação | Campo `related` do `VAL` e coluna Verificação do critério de aceite |
 
 Código de produção não carrega identificadores de artefatos; a relação fica nos testes e nos commits.

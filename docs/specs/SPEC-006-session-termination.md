@@ -3,8 +3,8 @@ id: SPEC-006
 title: Encerramento e revogação de sessão
 status: Approved
 created: 2026-12-09
-updated: 2026-12-09
-related: [FR-005, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, SPEC-001, SPEC-002, SPEC-003]
+updated: 2026-12-24
+related: [FR-002, FR-005, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, SPEC-001, SPEC-002, SPEC-003]
 superseded_by:
 ---
 
@@ -23,7 +23,8 @@ em [SPEC-001](SPEC-001-session-protocol.md).
 
 **Dentro:**
 
-- Encerramento explícito iniciado pelo cliente Android (em `Active` ou `Reconnecting`).
+- Encerramento explícito iniciado pelo cliente Android (em `Active` ou `Reconnecting`) e o Voltar do Android durante a
+  sessão.
 - Revogação local imediata da sessão no host Windows (host permanece rodando e volta para `Waiting` com novo PIN).
 - Finalização do processo do host Windows (`Ctrl+C` / sinal de encerramento), encerrando eventual sessão ativa e
   fechando também a porta de escuta.
@@ -43,17 +44,20 @@ em [SPEC-001](SPEC-001-session-protocol.md).
 
 ### Encerramento pelo cliente Android
 
-1. O usuário aciona `"Encerrar sessão"` na barra de ferramentas (`Active`) ou na faixa de reconexão (`Reconnecting`).
-2. Em `Active`, a interface pede confirmação (conforme [padrões de interface](../governance/ui-standards.md#ações),
-   **proposta aguardando aprovação do mantenedor**); em `Reconnecting`, encerra imediatamente ao tocar.
-3. A partir da confirmação (em `Active`) ou do toque (em `Reconnecting`), o cliente conclui em **≤ 1 segundo**:
+1. O usuário aciona `"Encerrar sessão"` na barra de ferramentas, disponível em `Active` e em `Reconnecting`, ou usa o
+   Voltar do Android na tela de sessão.
+2. Em `Active`, `"Encerrar sessão"` pede confirmação (conforme
+   [padrões de interface](../governance/ui-standards.md#ações)); em `Reconnecting`, encerra imediatamente ao tocar. O
+   Voltar do Android pede confirmação nos dois estados, porque o gesto pode ser acidental, e nunca sai da tela de sessão
+   sem ela. Com a confirmação aberta, o Voltar equivale a `"Cancelar"`.
+3. A partir da confirmação ou do toque sem confirmação em `Reconnecting`, o cliente conclui em **≤ 1 segundo**:
    - desativa imediatamente controle de cursor, gestos e teclado virtual, e recolhe o teclado do sistema;
    - cancela qualquer tentativa de reconexão agendada;
-   - envia `Close(ended_by_client)` pela fila de controle se o socket ainda estiver aberto, com prazo curto de escrita
-     (**proposto: 200 ms**) e sem esperar resposta do host;
+   - envia `Close(ended_by_client)` pela fila de controle se o socket ainda estiver aberto, com prazo de escrita de
+     200 ms e sem esperar resposta do host;
    - fecha o socket TCP/TLS, interrompe o decodificador (`MediaCodec` ou decodificador JPEG), libera a `Surface` e
      remove o token da memória;
-   - transiciona a sessão para `Ended` com motivo `"Sessão encerrada por você."`.
+   - transiciona a sessão para `Ended` com o motivo `ended_by_client` (textos na [Interface](#cliente-android)).
 
 ### Reação do host ao `Close(ended_by_client)`
 
@@ -63,8 +67,7 @@ Ao receber `Close(ended_by_client)`, o host conclui em **≤ 1 segundo**:
 2. Interrompe imediatamente a aplicação de eventos de entrada no executor e executa `ReleaseAll` interno para soltar
    todas as teclas e botões pressionados pela sessão ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)).
 3. Para o pipeline de vídeo (`Capturer` e `Encoder`).
-4. Cancela o `context.Context` da sessão e fecha o socket da conexão da sessão (sem aguardar drenagem da fila de
-   vídeo).
+4. Sinaliza o fim da sessão e fecha o socket da conexão da sessão (sem aguardar drenagem da fila de vídeo).
 5. Aguarda o término das goroutines da sessão (leitura, escrita, vídeo, executor de entrada) dentro do prazo de 1 s e
    retorna ao estado `Waiting`, gerando e exibindo um novo PIN ([SPEC-002](SPEC-002-connection-pairing-and-session.md)).
 
@@ -73,8 +76,8 @@ Ao receber `Close(ended_by_client)`, o host conclui em **≤ 1 segundo**:
 Conforme [RULE-001](../product/rules.md), a revogação é **imediata, sem
 confirmação adicional além da ação local do usuário no host**:
 
-- Ação local no terminal do host: tecla `R` (maiúscula ou minúscula, **proposta** alinhada a
-  [SPEC-002](SPEC-002-connection-pairing-and-session.md)).
+- Ação local no terminal do host: tecla `R` (maiúscula ou minúscula), como em
+  [SPEC-002](SPEC-002-connection-pairing-and-session.md).
 - Funciona tanto em `Active` quanto em `AwaitingReconnect` (neste caso, invalida imediatamente o token pendente sem
   esperar o fim da janela de 30 s).
 - A partir do acionamento, o host conclui em **≤ 1 segundo**:
@@ -83,8 +86,8 @@ confirmação adicional além da ação local do usuário no host**:
      interno para soltar quaisquer teclas ou botões pressionados pela sessão.
   3. Para o pipeline de vídeo (`Capturer` e `Encoder`).
   4. Se a conexão da sessão ainda estiver aberta, enfileira `Close(ended_by_host)` na fila de controle (sem drenar a
-     fila de vídeo) e tenta escrever com prazo curto (**proposto: 200 ms**), sem aguardar resposta.
-  5. Cancela o `context.Context` da sessão e fecha o socket da conexão da sessão.
+     fila de vídeo) e tenta escrever com prazo de 200 ms, sem aguardar resposta.
+  5. Sinaliza o fim da sessão e fecha o socket da conexão da sessão.
   6. Encerra todas as goroutines da sessão e retorna a `Waiting`, gerando e exibindo um novo PIN.
 - **Portas e conexões após a revogação (FR-005):** na revogação da sessão (`R`), a conexão ativa da sessão (socket
   TCP/TLS aceito) é fechada em ≤ 1 s e nenhum canal da sessão permanece aberto; conforme
@@ -97,9 +100,8 @@ confirmação adicional além da ação local do usuário no host**:
 - Ao receber `Ctrl+C` (`SIGINT` ou `SIGTERM`):
   - se houver sessão em `Active` ou `AwaitingReconnect`, executa a mesma sequência da revogação usando
     `Close(host_shutdown)` em vez de `Close(ended_by_host)`;
-  - fecha também o listener TCP (porta de escuta), libera `Capturer` e `Encoder` (incluindo encerrar eventual processo
-    `ffmpeg` quando o caminho H.264 estiver habilitado) e finaliza o processo sem gerar novo PIN, tudo em **≤ 1
-    segundo**.
+  - fecha também o listener TCP (porta de escuta), libera `Capturer` e `Encoder` (incluindo o processo `ffmpeg`, quando
+    o host foi iniciado com `-codec h264`) e finaliza o processo sem gerar novo PIN, tudo em **≤ 1 segundo**.
 
 ### Reação do cliente ao encerramento ou revogação pelo host
 
@@ -109,19 +111,21 @@ confirmação adicional além da ação local do usuário no host**:
   - **não tenta reconectar** (encerramento explícito invalida a sessão);
   - transiciona para `Ended` exibindo o motivo correspondente.
 - **Quando o aviso `Close` se perde na rede durante a revogação:** o cliente detecta a queda (EOF/erro de socket ou
-  timeout de 3 s) e entra em `Reconnecting`; na primeira tentativa de `ResumeRequest`, o host responde
-  `AuthRejected(token_invalid)` (se continuou rodando em `Waiting`) ou recusa a conexão (se foi finalizado), levando o
-  cliente a `Ended` sem novas tentativas com aquele token ([SPEC-002](SPEC-002-connection-pairing-and-session.md)).
+  timeout de 3 s) e entra em `Reconnecting`. Se o host continua rodando, responde `AuthRejected(token_invalid)` à
+  primeira tentativa, e o cliente vai a `Ended`. Se o host foi finalizado, a conexão é recusada: é uma tentativa que
+  falhou, e o cliente segue a política de [SPEC-002](SPEC-002-connection-pairing-and-session.md) até esgotá-la.
+- `Close(replaced)` não encerra a sessão: o cliente o trata como queda ([SPEC-001](SPEC-001-session-protocol.md)).
 
 ### Aplicativo Android em segundo plano ou fechado pelo sistema
 
-Pendência referenciada em [SPEC-003](SPEC-003-screen-streaming.md). **Proposta aguardando decisão do mantenedor:**
+O vídeo é pausado como em [SPEC-003](SPEC-003-screen-streaming.md) e a sessão continua enquanto o Android permitir:
 
 - **App vai para segundo plano (`onStop`):** o cliente solta eventual arrastar/modificadores ativos (`ReleaseAll`),
   envia `VideoPause`, libera `MediaCodec` e `Surface`, e mantém o canal de controle enquanto o Android permitir. Ao
   voltar ao primeiro plano com a sessão ainda ativa, recria `MediaCodec`/`Surface` e envia `VideoResume` +
-  `KeyframeRequest`. Se o sistema suspender a rede em segundo plano, o timeout de 3 s dispara o fluxo normal de
-  queda/reconexão.
+  `KeyframeRequest`. Uma pausa feita pelo usuário continua até ele retomar ([SPEC-003](SPEC-003-screen-streaming.md)).
+  Se o sistema suspender a rede em segundo plano, o timeout de 3 s dispara o fluxo normal de queda/reconexão. Uma
+  conexão que volta com o app ainda em segundo plano é pausada na hora.
 - **App encerrado pelo usuário na lista de recentes (`onDestroy`):** envia `Close(ended_by_client)` em melhor esforço e
   fecha o socket imediatamente.
 
@@ -171,36 +175,50 @@ Pendência referenciada em [SPEC-003](SPEC-003-screen-streaming.md). **Proposta 
 - **Então** o host invalida o token, solta teclas presas e interrompe a entrada imediatamente, aguarda no máximo 200 ms
   para enviar `Close(ended_by_host)`, fecha o socket à força e conclui o encerramento em menos de 1 segundo
 
+### Cenário 7 — Voltar do Android durante a sessão
+
+- **Dado** uma sessão `Active`
+- **Quando** o usuário usa o Voltar do Android
+- **Então** o diálogo `"Encerrar sessão?"` aparece e a sessão continua; outro Voltar fecha o diálogo, e só
+  `"Encerrar sessão"` encerra
+
 ## Critérios de aceite
 
 | ID | Critério | Requisitos | Verificação |
 |---|---|---|---|
-| AC-1 | Ao encerrar no cliente, o envio de `Close(ended_by_client)`, fechamento do socket, desativação de entrada, liberação do decodificador/`Surface`, descarte do token e transição para `Ended` concluem em ≤ 1 s. | FR-005, ADR-0001, ADR-0006 | Teste de integração em `:client-core` com relógio e adaptadores simulados |
+| AC-1 | Ao encerrar no cliente, o envio de `Close(ended_by_client)`, fechamento do socket, desativação de entrada, liberação do decodificador/`Surface`, descarte do token e transição para `Ended` concluem em ≤ 1 s. | FR-005, ADR-0001, ADR-0006 | Prazo do `Close`: teste de `:client-core`. Restante: validação no aparelho (`VAL`), até existir teste ([roadmap](../product/roadmap.md#diferenças-entre-o-código-e-as-especificações)) |
 | AC-2 | Ao acionar a revogação no host (`R`), sem confirmação adicional: o token é invalidado, nenhum evento de entrada posterior é aplicado no `Injector`, todas as teclas e botões pressionados são soltos, `Close(ended_by_host)` é enviado pela fila de controle antes da fila de vídeo, o socket da sessão fecha e todas as goroutines terminam em ≤ 1 s, retornando o host a `Waiting` com novo PIN. | FR-005, RULE-001, ADR-0001, ADR-0003, ADR-0004, ADR-0005 | Teste de integração no host com `net.Pipe`, relógio e `Injector` simulados |
 | AC-3 | Ao acionar `R` durante `AwaitingReconnect`, o token é invalidado imediatamente e `ResumeRequest` subsequente recebe `AuthRejected(token_invalid)`. | RULE-001, ADR-0004 | Teste de integração no host |
 | AC-4 | Ao receber `Close(ended_by_client)`, o host invalida o token, solta teclas/botões presos, para o vídeo, fecha o socket da sessão e retorna a `Waiting` com novo PIN em ≤ 1 s. | FR-005, ADR-0001, ADR-0003 | Teste de integração no host |
 | AC-5 | Ao finalizar o host (`Ctrl+C`), o host envia `Close(host_shutdown)`, fecha a conexão da sessão, fecha a porta de escuta TCP e libera todos os adaptadores em ≤ 1 s. | FR-005, ADR-0005 | Teste de integração do ciclo de vida do servidor em `host-windows` |
-| AC-6 | Ao receber `Close(ended_by_host)` ou `Close(host_shutdown)`, o cliente desativa entrada, fecha socket, libera recursos, limpa o token, não tenta reconectar e entra em `Ended` com o motivo correto. | FR-005, RULE-001, ADR-0006 | Teste de unidade/integração em `:client-core` |
-| AC-7 | Com escrita no socket travada (simulada bloqueando além de 200 ms), o encerramento/revogação ainda conclui, fecha o socket e libera os recursos em ≤ 1 s. | FR-005, ADR-0001 | Teste de integração com conexão simulada bloqueante e relógio simulado |
+| AC-6 | Ao receber `Close(ended_by_host)` ou `Close(host_shutdown)`, o cliente desativa entrada, fecha socket, libera recursos, limpa o token, não tenta reconectar e entra em `Ended` com o motivo correto. | FR-005, RULE-001, ADR-0006 | Estado e token: teste de unidade em `:client-core`. Motivo, entrada e recursos: revisão do código, até existir teste ([roadmap](../product/roadmap.md#diferenças-entre-o-código-e-as-especificações)) |
+| AC-7 | Com escrita no socket travada (simulada bloqueando além de 200 ms), o encerramento/revogação ainda conclui, fecha o socket e libera os recursos em ≤ 1 s. | FR-005, ADR-0001 | Teste com conexão simulada bloqueante, no host e em `:client-core` |
 | AC-8 | Dois `Close` cruzados encerram os dois lados em ≤ 1 s sem erro espúrio nem vazamento de goroutines/corrotinas. | FR-005, ADR-0001 | Teste de integração com `net.Pipe` |
 | AC-9 | Nenhum teste automatizado desta especificação usa rede real ou `SendInput` real. | RULE-002, ADR-0005 | Verificação automática em `scripts/verify.sh` e revisão |
 | AC-10 | Encerramento pelo cliente, revogação imediata no host (`R`) e finalização do host (`Ctrl+C`) funcionam em ≤ 1 s no ambiente real do mantenedor, sem deixar conexões ou portas indevidas abertas. | FR-005, RULE-001 | Validação manual registrada (`VAL`) |
+| AC-11 | O Voltar do Android na tela de sessão abre a confirmação em `Active` e em `Reconnecting`, sem encerrar nem sair da tela; com a confirmação aberta, equivale a `"Cancelar"`; em `Ended`, volta à tela `"Conectar"`. | FR-005 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
+| AC-12 | Com o app em segundo plano, o vídeo fica pausado, inclusive na conexão que volta nesse período. Ao voltar ao primeiro plano, o cliente envia `VideoResume` e `KeyframeRequest`, salvo se a pausa for do usuário. | FR-002, ADR-0006 | Teste de unidade em `:client-core`; recursos liberados, no aparelho (`VAL`) |
 
 ## Casos-limite
 
 - **Eventos de entrada já em trânsito no buffer TCP quando o host revoga:** assim que a revogação marca a sessão como
   encerrada, o executor de entrada descarta qualquer evento ainda na fila sem chamar `Injector`.
+- **`R` e pedido de reconexão ao mesmo tempo:** a revogação vence; o pedido recebe `token_invalid`.
 - **Pressionar `R` no terminal do host quando está em `Waiting` (sem sessão):** ignorado sem efeito e sem trocar o PIN
   atual.
 - **Cancelar pelo cliente durante `Pairing` ou `Connecting`:** em `Pairing`, volta a `Idle`; em `Connecting`, cancela
   a tentativa de conexão imediatamente e retorna a `Pairing` mantendo o endereço (sem entrar em `Ended`), conforme
   [ADR-0007](../architecture/adr/ADR-0007-client-session-states.md) e [SPEC-002](SPEC-002-connection-pairing-and-session.md).
-- **Encerrar pelo cliente durante `Reconnecting`:** interrompe imediatamente o laço de tentativas de reconexão, limpa o
-  token e vai para `Ended` sem pedir confirmação.
+- **Tocar em `"Encerrar sessão"` durante `Reconnecting`:** interrompe imediatamente o laço de tentativas de reconexão,
+  limpa o token e vai para `Ended` sem pedir confirmação.
+- **Reconexão concluída com a confirmação aberta:** o diálogo continua aberto e vale para a sessão retomada.
+- **Voltar do Android em `Ended`:** volta à tela `"Conectar"`, como a ação da tela.
+- **Voltar com o teclado do celular aberto:** o Android usa o primeiro Voltar para recolher o teclado
+  ([SPEC-005](SPEC-005-virtual-keyboard.md)); o seguinte abre a confirmação.
 - **Perda do quadro `Close(ended_by_host)` por queda simultânea da rede:** o cliente percebe a queda e, ao tentar
   reconectar com o token já invalidado, recebe `token_invalid` e vai a `Ended`.
-- **Processo `ffmpeg` travado durante `Ctrl+C` (quando H.264 estiver habilitado):** o host fecha o `stdin` do processo e,
-  se ele não encerrar em curto prazo (ex.: 300 ms), envia término forçado para respeitar o limite total de 1 s.
+- **Processo `ffmpeg` travado durante `Ctrl+C` (host iniciado com `-codec h264`):** o host fecha o `stdin` do processo
+  e, se ele não encerrar em 300 ms, força o término para respeitar o limite total de 1 s.
 
 ## Erros
 
@@ -229,8 +247,8 @@ Consistente com [SPEC-002](SPEC-002-connection-pairing-and-session.md):
 
 ### Cliente (Android)
 
-**Diálogo de confirmação de encerramento** (acionado pelo botão `"Encerrar sessão"` em `Active`; segue
-[padrões de interface](../governance/ui-standards.md#ações)):
+**Diálogo de confirmação de encerramento** (aberto pelo botão `"Encerrar sessão"` em `Active` ou pelo Voltar do Android;
+segue [padrões de interface](../governance/ui-standards.md#ações)):
 
 - Título: `"Encerrar sessão?"`
 - Texto: `"A visualização da tela e o controle do computador serão interrompidos. Para voltar, será preciso usar um novo
@@ -261,10 +279,9 @@ Consistente com [SPEC-002](SPEC-002-connection-pairing-and-session.md):
 - **Acessibilidade:** foco inicial no título do diálogo/tela; áreas de toque ≥ 48 dp; ícones com texto alternativo;
   nenhuma diferenciação de motivo depende só de cor.
 
-## Pendências
+## Histórico
 
-| Pendência | Origem | Encaminhamento |
-|---|---|---|
-| Confirmação antes de encerrar no cliente Android (`Active`): proposta segue `ui-standards.md`, mas encerramento em 1 toque é alternativa | [FR-005](../product/requirements.md), [ui-standards](../governance/ui-standards.md) | Decisão do mantenedor na aprovação do design |
-| Comportamento da sessão quando o app Android vai para segundo plano (`onStop`): proposta de `VideoPause` + liberação do decodificador mantendo canal de controle enquanto o sistema permitir | [SPEC-003](SPEC-003-screen-streaming.md), [ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md) | Decisão do mantenedor na aprovação |
-| Prazo curto de escrita de `Close` (200 ms) para garantir o teto total de 1 s | FR-005, [ADR-0001](../architecture/adr/ADR-0001-transport-and-session-protocol.md) | Confirmação do mantenedor na aprovação |
+- 2026-12-23 — Encerramento pelo cliente, Cenário 7, AC-11, Casos-limite — o Voltar do Android abre a confirmação
+- 2026-12-23 — Encerramento, Revogação, Segundo plano — prazos e comportamento em uso confirmados
+- 2026-12-23 — Reação do cliente, AC-1, Casos-limite — host fechado segue as tentativas; `R` vence a reconexão
+- 2026-12-23 — Segundo plano, AC-12 — conexão que volta em segundo plano é pausada na hora

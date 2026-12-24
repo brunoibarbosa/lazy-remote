@@ -3,8 +3,8 @@ id: RES-003
 title: Codec de vídeo - H.264 por hardware ou JPEG com SIMD
 status: Done
 created: 2026-12-15
-updated: 2026-12-15
-related: [ADR-0002, SPEC-003, RES-001, RES-002, NFR-001, FR-002]
+updated: 2026-12-23
+related: [ADR-0002, ADR-0010, SPEC-003, RES-001, RES-002, RES-004, NFR-001, FR-002]
 ---
 
 # RES-003 — Codec de vídeo: H.264 por hardware ou JPEG com SIMD
@@ -100,10 +100,13 @@ mas entrega uma ordem de grandeza menos banda.
 - Módulo temporário de medição: `%LOCALAPPDATA%\Temp\jpegbench` (fora do repositório).
 - Medição H.264: `%LOCALAPPDATA%\Temp\ffmpeg\bench-h264.sh` e a build portátil em
   `%LOCALAPPDATA%\Temp\ffmpeg` (fora do repositório).
-- Integração H.264 no aparelho (2026-12-15): o host codificou e enviou os quadros, mas o
-  `MediaCodec` do cliente não consumiu nenhum buffer de entrada (0 de 46 tentativas) nesta
-  configuração. A decodificação H.264 no cliente fica pendente de depuração; o caminho JPEG
-  permanece o validado.
+- Integração H.264 no aparelho (2026-12-15), primeira tentativa, superada pela medição em "Fim a fim no
+  aparelho": o host codificou e enviou os quadros, mas o `MediaCodec` do cliente não consumiu nenhum buffer
+  de entrada (0 de 46 tentativas).
+- As medições de H.264 usaram imagens simples. Com texto na tela, a saída do `ffmpeg` chega em pedaços:
+  [RES-004](RES-004-ffmpeg-output-framing.md).
+- A latência de 71 ms é menor que a real, porque a base de tempo do host está errada
+  ([roadmap](../../product/roadmap.md)).
 - `jpegn` v0.7.2, MIT: <https://github.com/gen2brain/jpegn>.
 - `ffmpeg` ausente no host em 2026-12-15.
 - RES-001 (JPEG padrão) e RES-002 (captura DXGI).

@@ -30,6 +30,7 @@
 uma. Em qualquer tarefa que envolva operação irreversível, inclusive testes, cópias de segurança e recursos somente
 de leitura, a política de segurança entra sempre, inteira. Em tarefa R2, o revisor lê os documentos completos. -->
 
+- `docs/governance/artifacts.md`, seção Catálogo (locais dos artefatos), sempre.
 -
 
 ## Arquivos permitidos

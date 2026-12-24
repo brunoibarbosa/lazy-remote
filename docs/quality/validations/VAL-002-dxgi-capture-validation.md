@@ -1,8 +1,9 @@
 ---
 id: VAL-002
 title: Captura DXGI validada no Windows e no aparelho Android
+type: real-environment
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-23
 related: [SPEC-003, RES-002, ADR-0002, ADR-0008, NFR-001]
 ---
 
@@ -205,5 +206,9 @@ falha com erro genérico (`gdi: Identificador inválido`) em vez de `VideoState(
 A captura DXGI e o codec JPEG SIMD atendem a NFR-001 com folga nas duas condições medidas no
 aparelho (30 fps é o teto configurado, e ambas ficam nele). Com o encode fora do caminho, a
 decodificação (~22 ms) e a rede passam a ser a maior parte da latência.
+
+**Correção de 2026-12-23:** as latências deste relatório são menores que as reais, porque o host conta a captura e o
+relógio de referência a partir de instantes diferentes. As taxas de quadros não são afetadas. A base de tempo precisa
+ser corrigida e a latência, medida de novo ([roadmap](../../product/roadmap.md)).
 
 Pendente: repetir com um desktop real e Wi-Fi (a condição de NFR-001).

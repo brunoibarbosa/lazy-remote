@@ -51,10 +51,36 @@ comandos e ferramentas estão no [perfil do projeto](project-profile.md).
 - Toda implementação de uma mesma interface passa pela mesma bateria de testes de contrato.
 - Dados de referência gravados nunca são regenerados automaticamente a partir do código que verificam.
 
+## Regras da stack
+
+### Host Windows (Go)
+
+- O host compila com `CGO_ENABLED=0`. As APIs do Windows são chamadas pelo pacote `syscall`, e as interfaces COM, por
+  tabela de métodos ([ADR-0005](../architecture/adr/ADR-0005-host-boundaries-and-packages.md)).
+- Código do Windows fica em arquivos `_windows.go` com `//go:build windows`, em `internal/adapters/` ou `cmd/`. Os
+  demais pacotes de `internal/` compilam em qualquer sistema.
+- `unsafe` só aparece em `internal/adapters/`, em blocos pequenos, atrás de uma função segura e comentados.
+- Só `cmd/lazyremote-host` importa `internal/adapters/sendinput`. `scripts/check-test-deps.sh` falha se um teste
+  depender dele ([RULE-002](../product/rules.md)).
+- No núcleo (`protocol`, `pairing`, `session`, `input` e `video`), o tempo vem da porta `clock.Clock`, para que prazos
+  sejam testados com relógio simulado.
+
+### App Android (Kotlin)
+
+- `:protocol` e `:client-core` são módulos JVM, sem Android SDK, e recebem a lógica testável sem aparelho. `:app` fica
+  com a interface Compose e os adaptadores do Android
+  ([ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md)).
+- `minSdk` 29, porque o TLS 1.3 nativo começa nessa versão
+  ([ADR-0004](../architecture/adr/ADR-0004-pairing-and-session-security.md)).
+- Textos visíveis ficam em `app/src/main/res/values/strings.xml`. Só ficam no código os nomes de tecla e as unidades
+  iguais em qualquer idioma (`Ctrl`, `F1`, `min`, `s`).
+- O estado da sessão muda na thread principal, e a escrita no socket sai de uma thread própria (`lazy-remote-send`).
+
 ## Formatação e lint
 
 - O formatter do projeto é obrigatório; a configuração fica versionada.
-- O lint não pode ter avisos.
+- O lint não pode ter avisos: no app, qualquer aviso faz o build falhar. O ícone que falta e as versões novas das
+  dependências são só informados.
 - Qualquer supressão local de lint exige comentário justificando a exceção.
 - Comandos exatos no [perfil do projeto](project-profile.md).
 
@@ -63,7 +89,8 @@ comandos e ferramentas estão no [perfil do projeto](project-profile.md).
 - Uma dependência nova precisa de motivo e é avaliada por tamanho, manutenção, licença e segurança.
 - Uma dependência só é declarada quando passa a ser usada.
 - Configurações de lint e build comuns ficam centralizadas.
-- Dependências distribuídas com o produto respeitam as atribuições de licença exigidas.
+- Dependências distribuídas com o produto respeitam as atribuições de licença exigidas, registradas no aviso de
+  terceiros (ver [Versionamento](#versionamento)).
 
 ## Segurança
 
@@ -98,4 +125,13 @@ Nunca se contorna o hook com `--no-verify`; uma falha é corrigida ou relatada. 
 ## Versionamento
 
 - Versionamento semântico.
-- O histórico de mudanças segue o formato Keep a Changelog.
+- O histórico de mudanças (`CHANGELOG.md`) segue o formato Keep a Changelog, com uma ou duas linhas por mudança
+  visível a quem usa ou integra e a especificação citada (`SPEC-xxx`) quando houver. Não copia textos de interface,
+  detalhes de implementação nem listas de commits: o detalhe fica na especificação.
+- O aviso de terceiros fica em `THIRD_PARTY_NOTICES.md`, na raiz, e é atualizado no commit de versão:
+  - escopo: dependências distribuídas com o produto ou executadas em produção, diretas e transitivas; ferramentas
+    de desenvolvimento, teste e build ficam de fora;
+  - conteúdo mínimo: resumo por licença, tabela componente / versão / licença, e o comando e a data da geração;
+  - gerado pelo comando "Aviso de terceiros" do [perfil do projeto](project-profile.md#comandos), nunca à mão;
+  - licença desconhecida, copyleft forte ou que exige reproduzir texto ou arquivo NOTICE (por exemplo, Apache-2.0
+    com NOTICE, MPL-2.0) vai para decisão do mantenedor antes da liberação da versão.
