@@ -44,7 +44,9 @@ Regras de apresentação comuns a todas as telas do projeto. Toda mudança visua
 ## Acessibilidade
 
 - Foco visível em todo elemento interativo.
-- Navegação por teclado para as ações principais.
+- Navegação por teclado para as ações principais. Exceção: na tela de sessão, as teclas de um teclado ligado ao
+  celular vão para o computador, e os botões do aplicativo não recebem o foco. A lista de telas e os diálogos seguem a
+  regra ([ADR-0012](../architecture/adr/ADR-0012-physical-keyboard-and-mouse.md)).
 - Texto alternativo em imagens que carregam informação.
 - Nenhuma informação depende só de cor.
 - Áreas de toque e espaçamento suficientes para uso com mouse, teclado ou toque.

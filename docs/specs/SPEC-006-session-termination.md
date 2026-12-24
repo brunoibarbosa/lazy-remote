@@ -4,7 +4,7 @@ title: Encerramento e revogação de sessão
 status: Approved
 created: 2026-12-09
 updated: 2026-12-24
-related: [FR-002, FR-005, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, SPEC-001, SPEC-002, SPEC-003]
+related: [FR-002, FR-005, FR-010, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0012, ADR-0014, SPEC-001, SPEC-002, SPEC-003, SPEC-005, SPEC-007, SPEC-008, SPEC-009, SPEC-011]
 superseded_by:
 ---
 
@@ -39,17 +39,20 @@ em [SPEC-001](SPEC-001-session-protocol.md).
 - Queda involuntária seguida de reconexão bem-sucedida ([SPEC-001](SPEC-001-session-protocol.md) e
   [SPEC-002](SPEC-002-connection-pairing-and-session.md)).
 - Bloqueio por IP e expiração de PIN ([SPEC-002](SPEC-002-connection-pairing-and-session.md)).
+- Volta sem PIN e remoção de um celular autorizado ([SPEC-011](SPEC-011-authorized-phones.md)).
 
 ## Comportamento
 
 ### Encerramento pelo cliente Android
 
-1. O usuário aciona `"Encerrar sessão"` na barra de ferramentas, disponível em `Active` e em `Reconnecting`, ou usa o
-   Voltar do Android na tela de sessão.
-2. Em `Active`, `"Encerrar sessão"` pede confirmação (conforme
-   [padrões de interface](../governance/ui-standards.md#ações)); em `Reconnecting`, encerra imediatamente ao tocar. O
-   Voltar do Android pede confirmação nos dois estados, porque o gesto pode ser acidental, e nunca sai da tela de sessão
-   sem ela. Com a confirmação aberta, o Voltar equivale a `"Cancelar"`.
+1. O usuário aciona o botão de encerrar ou usa o Voltar do Android na tela de sessão. O botão é o `"Encerrar"` dos
+   modos retrato e paisagem ([SPEC-009](SPEC-009-session-screen.md)) ou o `"Encerrar sessão"` que aparece sobre o vídeo
+   na falha de captura e, no modo imersivo, em `Reconnecting` ([SPEC-008](SPEC-008-immersive-mode.md)).
+2. Em `Active`, o botão pede confirmação (conforme [padrões de interface](../governance/ui-standards.md#ações)); em
+   `Reconnecting`, encerra imediatamente ao tocar. O Voltar do Android fecha primeiro o que estiver aberto e sai do modo
+   imersivo ([SPEC-009](SPEC-009-session-screen.md#voltar-do-android)). Sem nada disso, pede confirmação nos dois
+   estados, porque o gesto pode ser acidental, e nunca sai da tela de sessão sem ela. Com a confirmação aberta, o Voltar
+   equivale a `"Cancelar"`.
 3. A partir da confirmação ou do toque sem confirmação em `Reconnecting`, o cliente conclui em **≤ 1 segundo**:
    - desativa imediatamente controle de cursor, gestos e teclado virtual, e recolhe o teclado do sistema;
    - cancela qualquer tentativa de reconexão agendada;
@@ -66,6 +69,7 @@ Ao receber `Close(ended_by_client)`, o host conclui em **≤ 1 segundo**:
 1. Marca a sessão como encerrada e invalida o token em memória (impedindo qualquer reconexão).
 2. Interrompe imediatamente a aplicação de eventos de entrada no executor e executa `ReleaseAll` interno para soltar
    todas as teclas e botões pressionados pela sessão ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)).
+   O que o Windows recusar nessa hora é solto depois ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#no-host)).
 3. Para o pipeline de vídeo (`Capturer` e `Encoder`).
 4. Sinaliza o fim da sessão e fecha o socket da conexão da sessão (sem aguardar drenagem da fila de vídeo).
 5. Aguarda o término das goroutines da sessão (leitura, escrita, vídeo, executor de entrada) dentro do prazo de 1 s e
@@ -77,7 +81,8 @@ Conforme [RULE-001](../product/rules.md), a revogação é **imediata, sem
 confirmação adicional além da ação local do usuário no host**:
 
 - Ação local no terminal do host: tecla `R` (maiúscula ou minúscula), como em
-  [SPEC-002](SPEC-002-connection-pairing-and-session.md).
+  [SPEC-002](SPEC-002-connection-pairing-and-session.md). Com um celular autorizado, há também a tecla `X`, que faz o
+  mesmo e o tira da lista ([SPEC-011](SPEC-011-authorized-phones.md#remover-um-celular-no-computador)).
 - Funciona tanto em `Active` quanto em `AwaitingReconnect` (neste caso, invalida imediatamente o token pendente sem
   esperar o fim da janela de 30 s).
 - A partir do acionamento, o host conclui em **≤ 1 segundo**:
@@ -134,7 +139,7 @@ O vídeo é pausado como em [SPEC-003](SPEC-003-screen-streaming.md) e a sessão
 ### Cenário 1 — Encerramento pelo cliente Android
 
 - **Dado** uma sessão `Active` com transmissão de vídeo e controle ativos
-- **Quando** o usuário toca em `"Encerrar sessão"` e confirma no diálogo
+- **Quando** o usuário toca em `"Encerrar"` e confirma no diálogo
 - **Então** em até 1 segundo o cliente desativa a entrada, envia `Close(ended_by_client)`, fecha o socket, libera o
   decodificador e a `Surface`, descarta o token e mostra a tela `"Sessão encerrada"`; o host solta teclas/botões
   presos, para o vídeo, invalida o token, fecha o socket da sessão e volta a `Waiting` com novo PIN
@@ -177,7 +182,7 @@ O vídeo é pausado como em [SPEC-003](SPEC-003-screen-streaming.md) e a sessão
 
 ### Cenário 7 — Voltar do Android durante a sessão
 
-- **Dado** uma sessão `Active`
+- **Dado** uma sessão `Active`, no modo retrato e sem nada aberto sobre a tela
 - **Quando** o usuário usa o Voltar do Android
 - **Então** o diálogo `"Encerrar sessão?"` aparece e a sessão continua; outro Voltar fecha o diálogo, e só
   `"Encerrar sessão"` encerra
@@ -196,7 +201,7 @@ O vídeo é pausado como em [SPEC-003](SPEC-003-screen-streaming.md) e a sessão
 | AC-8 | Dois `Close` cruzados encerram os dois lados em ≤ 1 s sem erro espúrio nem vazamento de goroutines/corrotinas. | FR-005, ADR-0001 | Teste de integração com `net.Pipe` |
 | AC-9 | Nenhum teste automatizado desta especificação usa rede real ou `SendInput` real. | RULE-002, ADR-0005 | Verificação automática em `scripts/verify.sh` e revisão |
 | AC-10 | Encerramento pelo cliente, revogação imediata no host (`R`) e finalização do host (`Ctrl+C`) funcionam em ≤ 1 s no ambiente real do mantenedor, sem deixar conexões ou portas indevidas abertas. | FR-005, RULE-001 | Validação manual registrada (`VAL`) |
-| AC-11 | O Voltar do Android na tela de sessão abre a confirmação em `Active` e em `Reconnecting`, sem encerrar nem sair da tela; com a confirmação aberta, equivale a `"Cancelar"`; em `Ended`, volta à tela `"Conectar"`. | FR-005 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
+| AC-11 | O Voltar do Android na tela de sessão, sem nada aberto e fora do modo imersivo, abre a confirmação em `Active` e em `Reconnecting`, sem encerrar nem sair da tela; com a confirmação aberta, equivale a `"Cancelar"`; em `Ended`, volta à tela inicial sem conectar. | FR-005 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
 | AC-12 | Com o app em segundo plano, o vídeo fica pausado, inclusive na conexão que volta nesse período. Ao voltar ao primeiro plano, o cliente envia `VideoResume` e `KeyframeRequest`, salvo se a pausa for do usuário. | FR-002, ADR-0006 | Teste de unidade em `:client-core`; recursos liberados, no aparelho (`VAL`) |
 
 ## Casos-limite
@@ -208,13 +213,15 @@ O vídeo é pausado como em [SPEC-003](SPEC-003-screen-streaming.md) e a sessão
   atual.
 - **Cancelar pelo cliente durante `Pairing` ou `Connecting`:** em `Pairing`, volta a `Idle`; em `Connecting`, cancela
   a tentativa de conexão imediatamente e retorna a `Pairing` mantendo o endereço (sem entrar em `Ended`), conforme
-  [ADR-0007](../architecture/adr/ADR-0007-client-session-states.md) e [SPEC-002](SPEC-002-connection-pairing-and-session.md).
-- **Tocar em `"Encerrar sessão"` durante `Reconnecting`:** interrompe imediatamente o laço de tentativas de reconexão,
-  limpa o token e vai para `Ended` sem pedir confirmação.
+  [ADR-0007](../architecture/adr/ADR-0007-client-session-states.md) e
+  [SPEC-002](SPEC-002-connection-pairing-and-session.md). Em uma entrada sem PIN, retorna a `Idle`
+  ([SPEC-011](SPEC-011-authorized-phones.md#entrar-sem-pin)).
+- **Botão de encerrar durante `Reconnecting`:** interrompe imediatamente o laço de tentativas de reconexão, limpa o
+  token e vai para `Ended` sem pedir confirmação.
 - **Reconexão concluída com a confirmação aberta:** o diálogo continua aberto e vale para a sessão retomada.
-- **Voltar do Android em `Ended`:** volta à tela `"Conectar"`, como a ação da tela.
+- **Voltar do Android em `Ended`:** volta à tela inicial, sem conectar de novo.
 - **Voltar com o teclado do celular aberto:** o Android usa o primeiro Voltar para recolher o teclado
-  ([SPEC-005](SPEC-005-virtual-keyboard.md)); o seguinte abre a confirmação.
+  ([SPEC-005](SPEC-005-virtual-keyboard.md#ocultar-o-teclado)); o seguinte abre a confirmação.
 - **Perda do quadro `Close(ended_by_host)` por queda simultânea da rede:** o cliente percebe a queda e, ao tentar
   reconectar com o token já invalidado, recebe `token_invalid` e vai a `Ended`.
 - **Processo `ffmpeg` travado durante `Ctrl+C` (host iniciado com `-codec h264`):** o host fecha o `stdin` do processo
@@ -226,18 +233,20 @@ O vídeo é pausado como em [SPEC-003](SPEC-003-screen-streaming.md) e a sessão
 |---|---|---|
 | Falha ao enviar `Close` (socket já caído ou timeout de 200 ms) | Nenhum erro técnico; fluxo normal de encerramento | Socket fechado à força; token invalidado; recursos liberados em ≤ 1 s |
 | Erro ao liberar `MediaCodec` no Android | Nenhum erro técnico; registrado em log local sem dados pessoais | Cliente em `Ended`; socket fechado e token limpo |
-| Revogação no host com `Close` perdido na rede | Cliente tenta reconectar uma vez, recebe token inválido e mostra `"A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo."` | Cliente em `Ended`; host já em `Waiting` com novo PIN |
+| Revogação no host com `Close` perdido na rede | Cliente tenta reconectar uma vez, recebe token inválido e mostra `"A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo."` ou, com um celular autorizado, o texto da [SPEC-011](SPEC-011-authorized-phones.md#aplicativo) | Cliente em `Ended`; host já em `Waiting` com novo PIN |
 | Erro de protocolo que força encerramento ([SPEC-001](SPEC-001-session-protocol.md)) | Cliente: `"A sessão foi encerrada por uma falha de comunicação. Tente conectar de novo."` | Cliente em `Ended`; ambos fecham socket, invalidam token e soltam teclas presas |
 
 ## Interface
 
-> **Design aprovado pelo mantenedor em 2026-12-09** ([ui-standards](../governance/ui-standards.md#aprovação)).
+- **Aprovação:** terminal do host aprovado pelo mantenedor em 2026-12-09; telas do aplicativo, em 2026-12-24.
+- **Referência externa:** documento do OpenPencil do mantenedor, página "App Android".
 
 ### Host (terminal)
 
 Consistente com [SPEC-002](SPEC-002-connection-pairing-and-session.md):
 
-- Em `Active`: exibe `R  encerrar a sessão agora` e `Ctrl+C  sair (encerra a sessão)`.
+- Em `Active`: exibe `R  encerrar a sessão agora` e `Ctrl+C  sair (encerra a sessão)`. Com um celular autorizado, o
+  texto de `R` muda e aparece `X` ([SPEC-011](SPEC-011-authorized-phones.md#terminal-do-host)).
 - Em `AwaitingReconnect`: exibe `R encerra agora` e `Ctrl+C  sair (encerra a sessão)`.
 - Ao pressionar `R` (sem pergunta de confirmação, por `RULE-001`): exibe `"Sessão encerrada pelo computador."` e em
   seguida passa à visualização `Waiting` com o novo PIN.
@@ -247,12 +256,12 @@ Consistente com [SPEC-002](SPEC-002-connection-pairing-and-session.md):
 
 ### Cliente (Android)
 
-**Diálogo de confirmação de encerramento** (aberto pelo botão `"Encerrar sessão"` em `Active` ou pelo Voltar do Android;
-segue [padrões de interface](../governance/ui-standards.md#ações)):
+**Diálogo de confirmação de encerramento** (aberto pelo botão de encerrar em `Active` ou pelo Voltar do Android; segue
+os [padrões de interface](../governance/ui-standards.md#ações)):
 
 - Título: `"Encerrar sessão?"`
 - Texto: `"A visualização da tela e o controle do computador serão interrompidos. Para voltar, será preciso usar um novo
-  PIN."`
+  PIN."` Com um celular autorizado, vale o texto da [SPEC-011](SPEC-011-authorized-phones.md#aplicativo).
 - Ação secundária: `"Cancelar"`
 - Ação primária/destrutiva: `"Encerrar sessão"`
 
@@ -266,7 +275,7 @@ segue [padrões de interface](../governance/ui-standards.md#ações)):
 | `ended_by_client` | `"Sessão encerrada"` | `"Você encerrou a conexão com 192.168.0.10:47321."` | `"Conectar de novo"` |
 | `ended_by_host` | `"Sessão encerrada pelo computador"` | `"A sessão foi encerrada diretamente no computador 192.168.0.10:47321."` | `"Conectar de novo"` |
 | `host_shutdown` | `"Computador desconectado"` | `"O Lazy Remote foi fechado no computador 192.168.0.10:47321."` | `"Conectar de novo"` |
-| Queda sem reconexão / `token_invalid` | `"Conexão perdida"` | `"A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo."` | `"Conectar de novo"` |
+| Queda sem reconexão / `token_invalid` | `"Conexão perdida"` | `"A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo."` ou, com um celular autorizado, os textos da [SPEC-011](SPEC-011-authorized-phones.md#aplicativo) | `"Conectar de novo"` |
 | `protocol_error` | `"Erro de comunicação"` | `"A sessão foi encerrada por uma falha de comunicação. Tente conectar de novo."` | `"Conectar de novo"` |
 | `version_incompatible` | `"Versões incompatíveis"` | `"O Lazy Remote do computador e o do celular são de versões diferentes. Atualize os dois."` | `"Voltar ao início"` |
 | `no_common_codec` | `"Formato de vídeo incompatível"` | `"O computador e o celular não encontraram um formato de vídeo em comum."` | `"Voltar ao início"` |
@@ -274,8 +283,9 @@ segue [padrões de interface](../governance/ui-standards.md#ações)):
 - Para divergência de impressão digital, o cliente interrompe a conexão, volta a `Idle` e exibe o aviso `"Computador
   diferente do esperado"` de [SPEC-002](SPEC-002-connection-pairing-and-session.md) (não entra em `Ended`, conforme
   [ADR-0007](../architecture/adr/ADR-0007-client-session-states.md)).
-- `"Conectar de novo"` volta à tela `"Conectar"` com o endereço pré-preenchido (novo pareamento por PIN); `"Voltar ao
-  início"` volta à tela `"Conectar"`.
+- `"Conectar de novo"` abre `"Digitar endereço"` com o endereço preenchido, para um novo pareamento por PIN; com um
+  computador que autorizou o celular, vai direto a `"Conectando"`. `"Voltar ao início"` e o Voltar do Android abrem a
+  tela inicial ([SPEC-002](SPEC-002-connection-pairing-and-session.md#cliente-android)).
 - **Acessibilidade:** foco inicial no título do diálogo/tela; áreas de toque ≥ 48 dp; ícones com texto alternativo;
   nenhuma diferenciação de motivo depende só de cor.
 
@@ -285,3 +295,4 @@ segue [padrões de interface](../governance/ui-standards.md#ações)):
 - 2026-12-23 — Encerramento, Revogação, Segundo plano — prazos e comportamento em uso confirmados
 - 2026-12-23 — Reação do cliente, AC-1, Casos-limite — host fechado segue as tentativas; `R` vence a reconexão
 - 2026-12-23 — Segundo plano, AC-12 — conexão que volta em segundo plano é pausada na hora
+- 2026-12-24 — Encerramento, Revogação, Cenário 7, AC-11, Casos-limite, Interface — telas novas e volta sem PIN

@@ -4,7 +4,7 @@ title: Controle de cursor e cliques via toque
 status: Approved
 created: 2026-12-09
 updated: 2026-12-24
-related: [FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0008, ADR-0011, SPEC-001, SPEC-002, SPEC-003, SPEC-005]
+related: [FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0008, ADR-0011, ADR-0012, RES-005, SPEC-001, SPEC-002, SPEC-003, SPEC-005, SPEC-006, SPEC-007, SPEC-008, SPEC-009, SPEC-010]
 superseded_by:
 ---
 
@@ -43,7 +43,10 @@ está em [SPEC-001](SPEC-001-session-protocol.md); a captura multitelas e a tran
 - Captura multitelas, transmissão do vídeo, modos de exibição e desenho da posição do cursor
   ([SPEC-003](SPEC-003-screen-streaming.md)).
 - Teclado virtual e teclas especiais ([SPEC-005](SPEC-005-virtual-keyboard.md)).
-- Gestos de três ou mais dedos e personalização de botões extras do mouse.
+- Controles em volta do vídeo, inclusive a área de trackpad, a faixa `"Rolar"` e os botões de clique
+  ([SPEC-009](SPEC-009-session-screen.md)).
+- Mouse e touchpad ligados ao celular ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md)).
+- Gestos de três ou mais dedos.
 
 ## Comportamento
 
@@ -58,20 +61,25 @@ em memória (`:client-core` e `internal/input`). A entrega real se apoia nestes 
 | `SendInput` para `MOUSEEVENTF_WHEEL` e `MOUSEEVENTF_HWHEEL` (unidades de `WHEEL_DELTA = 120`) | Documentado | Validação manual (`VAL`), pelo gate |
 | Limitação de UIPI (janelas elevadas não recebem entrada) e área de trabalho segura | Documentado ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)) | Validação manual (`VAL`) |
 | Zoom e deslocamento aplicados ao conteúdo desenhado na `Surface` (JPEG), com a superfície sempre limitada à área útil; H.264 em `1,0×` | Confirmado no aparelho com JPEG ([ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md), [SPEC-003](SPEC-003-screen-streaming.md)) | [VAL-001](../quality/validations/VAL-001-mvp-device-validation.md) |
-| Reserva da borda da tela contra o gesto de voltar do Android (`systemGestureExclusion`), até 200 dp de altura por borda, de baixo para cima; o limite não vale com a barra de navegação escondida | Limite documentado ([`View.setSystemGestureExclusionRects`](https://developer.android.com/reference/android/view/View)); por borda e de baixo para cima no código do Android 10, 13 e 15 ([DisplayContent](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-13.0.0_r1/services/core/java/com/android/server/wm/DisplayContent.java)) | Validação no aparelho (`VAL`) |
+| Reserva da borda da tela contra o gesto de voltar do Android (`systemGestureExclusion`), até 200 dp de altura por borda, de baixo para cima; o limite não vale com a barra de navegação escondida | Limite documentado ([`View.setSystemGestureExclusionRects`](https://developer.android.com/reference/android/view/View)); por borda e de baixo para cima no código do Android 10, 13 e 15 ([DisplayContent](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-13.0.0_r1/services/core/java/com/android/server/wm/DisplayContent.java)). O HyperOS, da Xiaomi, não respeita a reserva | [RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md#experimentos), experimento E13; outros celulares, no aparelho (`VAL`) |
 
 ### Modo ativo e alternância
 
 - A sessão inicia em modo **Trackpad**, que facilita o apontamento fino na tela do celular antes de qualquer zoom.
-- O usuário alterna entre **Trackpad** e **Toque Direto** pela barra de ferramentas da tela de sessão.
+- O usuário alterna entre **Trackpad** e **Toque Direto** pelo botão do
+  [modo de controle](SPEC-009-session-screen.md#modo-de-controle) da tela de sessão.
 - Gestos na área de vídeo só geram eventos de protocolo quando a sessão está em `Active`. Em `Reconnecting` ou `Ended`,
   toques na área de vídeo não geram eventos.
 - No modo Toque Direto o dedo aponta para a imagem, então ele só vale sobre um quadro da `StreamConfig` atual. Entre uma
   nova `StreamConfig` (troca de tela, mudança de resolução ou reconexão) e o primeiro quadro dela, o toque não gera
-  evento. O que foi calculado sobre a imagem anterior é descartado, exceto a soltura do botão.
-- As bordas laterais da área de vídeo são reservadas aos gestos da sessão, até o limite do Android, para que um deslize
-  a partir da borda não acione o Voltar. No Toque Direto a reserva cobre só o vídeo, porque as barras neutras não têm
-  função. O Voltar do Android segue a [SPEC-006](SPEC-006-session-termination.md).
+  evento. O que foi calculado sobre a imagem anterior é descartado, exceto a soltura do botão. O mesmo vale para a
+  [falha de captura](SPEC-009-session-screen.md#avisos).
+- As bordas laterais da tela são reservadas aos gestos da sessão, até o limite do Android, para que um deslize a partir
+  da borda não acione o Voltar. Onde a reserva fica, em cada modo de tela, está na
+  [SPEC-009](SPEC-009-session-screen.md#trackpad); no modo imersivo não há reserva
+  ([SPEC-008](SPEC-008-immersive-mode.md#toque-durante-o-modo)). No Toque Direto, a parte dela que cobre o vídeo cobre
+  só a imagem, porque as barras neutras não têm função. Alguns celulares não respeitam a reserva, e ali um deslize que
+  começa na borda aciona o [Voltar](SPEC-009-session-screen.md#voltar-do-android).
 - Quando o Android toma um toque já iniciado (no gesto de voltar, por exemplo), o cliente não clica e solta o botão
   esquerdo, se ele estiver pressionado.
 - Ao alternar de modo durante um arrastar em andamento, o cliente envia `MouseButton(1, 0)` (solta o botão esquerdo)
@@ -111,14 +119,17 @@ em memória (`:client-core` e `internal/input`). A entrega real se apoia nestes 
     a decisão, que pede de 12 a 20 dp de deslize, e não se move depois dela.
 - **Terceiro dedo:** cancela o gesto em andamento, com o movimento que esperava, exceto o arrastar. Nada mais é enviado
   até todos os dedos saírem.
+- **Botão do mouse já apertado:** com um dos [botões de clique](SPEC-009-session-screen.md#botões-de-clique) da tela
+  apertado, só o deslize de um dedo tem efeito, e ele arrasta. Com o botão de um mouse ligado ao celular apertado, um
+  toque novo é ignorado. Um botão apertado em mais de um lugar só é solto quando todos o soltaram.
 
 ### Pinça como zoom do vídeo
 
 - A pinça de dois dedos amplia ou reduz o **vídeo exibido** entre `1,0×` e `4,0×`, nos dois modos de controle e nos
   dois modos de exibição, mantendo o ponto focal estável e sem enviar nenhum evento de entrada. A superfície nativa fica
-  sempre limitada à área útil abaixo da barra e o zoom é aplicado ao conteúdo: no JPEG, ao desenhar o bitmap no canvas;
-  no H.264, o vídeo fica em `1,0×`, porque ampliar exigiria crescer a superfície ou trocar por
-  `SurfaceTexture`/`TextureView` (novo ADR). Ver [SPEC-003](SPEC-003-screen-streaming.md).
+  sempre limitada à área do vídeo e o zoom é aplicado ao conteúdo: no JPEG, ao desenhar o bitmap no canvas; no H.264, o
+  vídeo fica em `1,0×`, porque ampliar exigiria crescer a superfície ou trocar por `SurfaceTexture`/`TextureView` (novo
+  ADR). Ver [SPEC-003](SPEC-003-screen-streaming.md).
 - "100%" é o quadro ajustado à área de vídeo (fit), definido na [SPEC-003](SPEC-003-screen-streaming.md); não é um
   pixel do quadro por pixel da tela do celular.
 - A pinça não altera `StreamConfig`, resolução do host, codec ou taxa de quadros. Ela só muda a transformação local
@@ -130,6 +141,8 @@ em memória (`:client-core` e `internal/input`). A entrega real se apoia nestes 
   recomeça na nova posição, sem salto da imagem. Com um dos dedos parado, a decisão espera 100 ms, e o deslize do outro
   não vira clique direito (**Dedo que só encosta na tela**, acima).
 - **Foco da pinça:** é o ponto médio entre os dedos. Se ele cai nas barras neutras, vale o ponto do vídeo mais próximo.
+  Na área de trackpad, os dedos não estão sobre a imagem, e o foco é o cursor
+  ([SPEC-009](SPEC-009-session-screen.md#trackpad)).
 - **Deslizar dois dedos com `zoom > 1,0×`** move a visualização, nos dois modos: o conteúdo acompanha os dedos, dentro
   dos limites do quadro, e nenhum evento é enviado ao host. Com o vídeo ampliado não há gesto de rolagem
   ([ADR-0011](../architecture/adr/ADR-0011-two-finger-pan-when-zoomed.md)).
@@ -142,7 +155,10 @@ em memória (`:client-core` e `internal/input`). A entrega real se apoia nestes 
 - **Acompanhamento do cursor, nos dois modos:** com `zoom > 1,0×`, quando o cursor recebido em `CursorPosition` entra na
   margem de borda da área visível (10% da largura e 10% da altura dela), a visualização se desloca na direção da borda
   até o limite do quadro, para manter o cursor visível ([FR-003](../product/requirements.md)). O deslocamento nunca
-  expõe área vazia além do quadro.
+  expõe área vazia além do quadro. Vale também em 100%, quando o teclado aberto no
+  [modo paisagem](SPEC-009-session-screen.md#modo-paisagem) deixa a imagem maior que a área.
+- **Mouse ligado ao celular:** a visualização não acompanha o cursor que ele move; quem a desloca é a borda da área
+  ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#mouse)).
 - **Dedo sobre a imagem no Toque Direto:** a visualização não acompanha o cursor enquanto há um dedo na tela, porque
   mover a imagem mudaria o que está embaixo dele. Quando o dedo sai, ela vai até o cursor, a menos que o usuário tenha
   movido ou ampliado a imagem depois do último movimento do cursor.
@@ -180,7 +196,8 @@ remota.
   eventos consecutivos.
 - **Sensibilidade:** cada pixel de deslize do dedo vale 1,6 pixel físico do desktop virtual, multiplicado pela largura
   do desktop virtual em relação a 1920 px (fator entre 1 e 3), para que um mesmo deslize continue atravessando a tela
-  toda. A mesma sensibilidade vale para mover e para arrastar. A fração de pixel de cada passo é acumulada para o
+  toda. A [velocidade do cursor](SPEC-010-app-settings.md#velocidade-do-cursor) escolhida nas configurações multiplica
+  esse valor. A mesma sensibilidade vale para mover e para arrastar. A fração de pixel de cada passo é acumulada para o
   seguinte, para que um movimento lento não se perca. Os 8 dp que servem para reconhecer o deslize não movem o cursor.
 
 ### Modo Toque Direto
@@ -220,7 +237,8 @@ correntes.
    - Caso contrário:
      - `fx = clamp(floor((tx - vx) * frame_w / vw), 0, frame_w - 1)`
      - `fy = clamp(floor((ty - vy) * frame_h / vh), 0, frame_h - 1)`
-   - O deslocamento é limitado para que o quadro cubra toda a área visível. Assim nunca aparece área vazia.
+   - No eixo em que o quadro é maior que a área do vídeo, o deslocamento é limitado para que ele a cubra toda; no
+     outro, o quadro fica centralizado ([SPEC-009](SPEC-009-session-screen.md#imagem-na-área-do-vídeo)).
    - O mesmo cálculo, aplicado à posição do cursor recebida, define onde a seta é desenhada.
    - O evento enviado carrega o `config_id` da `StreamConfig` atualmente exibida.
 2. **Host (`internal/input`) — pixel do quadro → região capturada → `SendInput`:**
@@ -260,17 +278,16 @@ rede ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)):
   8 ms (~120 Hz)**:
   - `MouseMoveRelative` consecutivos têm `dx` e `dy` somados (divididos em múltiplos eventos se a soma exceder ±2048);
   - `MouseMoveAbsolute` consecutivos são substituídos pelo mais recente.
-- Antes de enviar qualquer `MouseButton`, `MouseWheel`, `Key`, `Text` ou `ReleaseAll`, o cliente **descarrega
-  imediatamente** qualquer movimento pendente no agrupador, preservando a ordem exata (por exemplo, o movimento chega
-  antes do clique).
+- Antes de enviar qualquer outra mensagem, o cliente **descarrega imediatamente** o movimento pendente no agrupador,
+  preservando a ordem exata (por exemplo, o movimento chega antes do clique).
 - `MouseButton`, `MouseWheel` e `ReleaseAll` **nunca** são agrupados nem descartados.
 
 ### Proteção contra botões presos
 
-- O host mantém o conjunto de botões pressionados pela sessão (`esquerdo`, `direito`, `meio`).
+- O host mantém o conjunto dos botões que a sessão pressionou, entre os cinco do mouse.
 - Na queda de conexão, em `Close`, na revogação local ou ao receber `ReleaseAll`, o host envia soltura (`pressed = 0`)
-  apenas para os botões marcados como pressionados e os tira do conjunto. O que o Windows recusa soltar continua no
-  conjunto, para a próxima soltura tentar de novo.
+  apenas para os botões marcados como pressionados e os tira do conjunto. A ordem e o que o Windows recusa soltar seguem
+  a [SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#no-host).
 - Uma soltura (`MouseButton(b, 0)`) de um botão que a sessão não pressionou é confirmada sem chamar o `Injector`:
   sozinha, ela agiria sobre o que estiver embaixo do cursor, como um menu aberto.
 - Em queda de conexão durante um arrastar, o cliente cancela o estado de arrastar localmente e não reenvia eventos não
@@ -364,15 +381,15 @@ rede ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)):
 | AC-5 | O gesto de pinça altera apenas o zoom do vídeo entre `1,0×` e `4,0×`, preserva o ponto focal dentro dos limites do quadro e não envia eventos de clique ou movimento ao host, nos modos Trackpad e Toque Direto e nos modos composto e monitor individual. | FR-003, ADR-0006, ADR-0008 | Teste de unidade em `:client-core` |
 | AC-6 | Com zoom `> 1,0×`, nos dois modos de controle, quando o cursor visível entra na margem de 10% da borda da área visível, a câmera local desloca na direção correspondente sem ultrapassar os limites do quadro; um cursor com `visible = 0` não move a câmera. | FR-003, ADR-0006, ADR-0008 | Teste de unidade em `:client-core` |
 | AC-7 | O host converte `MouseMoveRelative` em movimento absoluto limitado ao retângulo do desktop virtual e chama `Injector` em modo absoluto, sem depender da aceleração do ponteiro do Windows; com monitores lado a lado, o cursor atravessa a fronteira sem parar na borda de um monitor. | FR-003, ADR-0003, ADR-0008 | Teste de integração em `internal/server` com `Injector` simulado |
-| AC-8 | O agrupador do cliente emite no máximo 1 movimento por 8 ms e descarrega qualquer movimento pendente antes de enviar `MouseButton` ou `MouseWheel`; nenhum `MouseButton` ou `MouseWheel` é descartado. | NFR-001, ADR-0003 | Teste de unidade em `:client-core` com relógio simulado, quando o agrupador existir ([roadmap](../product/roadmap.md#diferenças-entre-o-código-e-as-especificações)) |
-| AC-9 | Alternar modo durante um arrastar envia `MouseButton(1, 0)` antes da troca; queda de conexão ou `ReleaseAll` faz o host soltar todos os botões pressionados pela sessão no `Injector` simulado. | FR-003, ADR-0003 | Host: teste de integração com `Injector` simulado. Cliente: soltura ao cancelar o gesto em teste de unidade; troca durante o arrastar por validação no aparelho (`VAL`) |
-| AC-10 | Eventos com `|dx| > 2048`, `|dy| > 2048`, `|delta| > 1200`, coordenada fora do quadro, `button ∉ {1,2,3}`, `axis ∉ {0,1}` ou `config_id` obsoleto são rejeitados com `InputRejected` sem chamar o `Injector`. | ADR-0003 | Teste de integração em `internal/server` com `Injector` simulado |
+| AC-8 | O agrupador do cliente emite no máximo 1 movimento por 8 ms e descarrega qualquer movimento pendente antes de enviar `MouseButton` ou `MouseWheel`; nenhum `MouseButton` ou `MouseWheel` é descartado. | NFR-001, ADR-0003 | Teste de unidade em `:client-core` com relógio simulado |
+| AC-9 | Alternar modo durante um arrastar envia `MouseButton(1, 0)` antes da troca; queda de conexão ou `ReleaseAll` faz o host soltar todos os botões pressionados pela sessão no `Injector` simulado. | FR-003, ADR-0003 | Cliente: teste de unidade em `:client-core`. Host: teste de integração com `Injector` simulado |
+| AC-10 | Eventos com `|dx| > 2048`, `|dy| > 2048`, `|delta| > 1200`, coordenada fora do quadro, `button ∉ {1,2,3,4,5}`, `axis ∉ {0,1}` ou `config_id` obsoleto são rejeitados com `InputRejected` sem chamar o `Injector`. | ADR-0003 | Teste de integração em `internal/server` com `Injector` simulado |
 | AC-11 | Nenhum teste automatizado desta especificação chama `SendInput` real ou move o cursor real do usuário. | RULE-002, ADR-0005 | Verificação automática em `scripts/verify.sh` e revisão |
 | AC-12 | Em 1920×1080 a 100% de zoom no modo monitor individual, na rede de NFR-001: precisão ponta a ponta ≤ 5 px, latência de entrada ≤ 50 ms (percentil 95) e 0% de perda de eventos em sessão estável ≥ 30 s com ≥ 5 eventos/s. | FR-003, NFR-001, ADR-0008 | Validação manual registrada (`VAL`), liberada pelo gate de operação irreversível |
 | AC-13 | `SendInput` absoluto com `MOUSEEVENTF_VIRTUALDESK` sob DPI por monitor e desktop virtual com origem negativa, soltura de botões presos após queda e fluidez da pinça no `SurfaceView` funcionam no Windows e no aparelho do mantenedor, nos dois modos de exibição. | FR-003, ADR-0003, ADR-0006, ADR-0008 | Validação manual registrada (`VAL`), pelo gate |
 | AC-14 | Nos dois modos, a pinça (variação de distância ≥ 12 dp predominante) não emite `MouseWheel`, clique direito nem movimento. Um deslize paralelo de 2 dedos emite `MouseWheel` só no modo Trackpad em 100%; com `zoom > 1,0×`, ele move a visualização nos dois modos sem enviar eventos. Um gesto que já moveu o cursor, a imagem ou a página não termina em clique. | FR-003, ADR-0008, ADR-0011 | Teste de unidade da máquina de gestos em `:client-core` com relógio simulado |
-| AC-15 | Com um arrastar em andamento, uma pinça é ignorada e nenhum evento de transformação é aplicado até o botão ser solto; trocar de modo ou de tela durante o arrastar envia `MouseButton(1, 0)` antes da mudança. | FR-003, ADR-0008 | Pinça: teste de unidade em `:client-core`. Troca durante o arrastar: validação no aparelho (`VAL`) |
-| AC-16 | Alternar entre Trackpad e Toque Direto mantém o zoom e o deslocamento atuais; alternar entre composto e monitor individual redefine o zoom para 100% e centraliza o deslocamento, e o botão "100%" redefine o zoom nos dois modos. | FR-003, ADR-0008 | Validação no aparelho (`VAL`) |
+| AC-15 | Com um arrastar em andamento, uma pinça é ignorada e nenhum evento de transformação é aplicado até o botão ser solto; trocar de modo ou de tela durante o arrastar envia `MouseButton(1, 0)` antes da mudança. | FR-003, ADR-0008 | Teste de unidade em `:client-core` |
+| AC-16 | Alternar entre Trackpad e Toque Direto mantém o zoom e o deslocamento atuais; alternar entre composto e monitor individual redefine o zoom para 100% e centraliza o deslocamento, e o botão "100%" redefine o zoom nos dois modos. | FR-003, ADR-0008 | Teste de unidade em `:client-core` |
 | AC-17 | Para geometrias de referência com origem negativa e monitores de tamanhos diferentes, a conversão pixel do quadro → normalizado `0–65535` do desktop virtual e a conversão da posição do cursor no desktop virtual → posição no quadro são exatas (< 1 px) em ambos os modos de exibição. | FR-003, ADR-0003, ADR-0008 | Teste de unidade de `internal/input`, `internal/video` e `:client-core` com geometrias de referência |
 | AC-18 | No modo Toque Direto, um arrastar que termina com o dedo fora da área útil do vídeo envia `MouseButton(1, 0)`, com o cursor no último ponto válido; um toque ou toque longo que escorrega para fora também age no último ponto válido. | FR-003 | Teste de unidade em `:client-core` |
 | AC-19 | No modo Trackpad, mover e arrastar aplicam a mesma sensibilidade, a soma dos movimentos enviados difere do deslize escalado em menos de 1 px por eixo, por mais lento que ele seja (ao mover, sem os 8 dp que servem para reconhecer o deslize), e cada evento respeita `|dx|, |dy| ≤ 2048`. | FR-003 | Teste de unidade em `:client-core` |
@@ -382,7 +399,7 @@ rede ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)):
 | AC-23 | No modo Toque Direto, os dois toques de um duplo clique usam o mesmo pixel do quadro, mesmo que a imagem ampliada se mova entre eles. O prazo de 300 ms vai do fim do primeiro toque ao começo do segundo. | FR-003 | Teste de unidade em `:client-core` |
 | AC-24 | No modo Toque Direto, um toque longo com o dedo tremendo < 8 dp pressiona e solta no mesmo pixel; a partir de 8 dp, o item acompanha o dedo. A imagem ampliada não se move sozinha com um dedo sobre ela e vai até o cursor quando ele sai, salvo se o usuário a moveu ou ampliou. | FR-003 | Teste de unidade em `:client-core` |
 | AC-25 | Um deslize entregue com atraso, com várias posições em um só evento, não pressiona o botão; um toque longo cujo temporizador atrasa espera os toques da fila antes de pressionar. | FR-003 | Teste de unidade em `:client-core` com tempos simulados |
-| AC-26 | No modo Toque Direto, o toque só vale sobre um quadro da `StreamConfig` atual. No host, o botão pressionado logo depois de um `MouseMoveAbsolute` recusado é recusado com o mesmo motivo, e a soltura de um botão que a sessão não pressionou não chama o `Injector`. | FR-003, ADR-0003 | Cliente: quadro da configuração atual em teste de unidade (`:client-core`) e toque durante a troca por validação no aparelho (`VAL`). Host: teste de integração com `Injector` simulado |
+| AC-26 | No modo Toque Direto, o toque só vale sobre um quadro da `StreamConfig` atual. No host, o botão pressionado logo depois de um `MouseMoveAbsolute` recusado é recusado com o mesmo motivo, e a soltura de um botão que a sessão não pressionou não chama o `Injector`. | FR-003, ADR-0003 | Cliente: teste de unidade em `:client-core`. Host: teste de integração com `Injector` simulado |
 | AC-27 | Com o vídeo pausado ou a tela do computador parada, mudar o zoom ou mover a imagem redesenha o último quadro JPEG: a seta e o toque continuam sobre o mesmo ponto da imagem. | FR-003 | Validação no aparelho (`VAL`) |
 | AC-28 | Botões e rolagem vertical e horizontal usam os códigos que o Windows documenta para `MOUSEINPUT`. | FR-003, ADR-0003 | Teste de unidade em `internal/input`; efeito no Windows por validação manual (`VAL`), pelo gate |
 | AC-29 | Nos dois modos, um dedo parado que encosta na tela por menos de 100 ms durante um deslize não gera clique direito nem muda onde o cursor para, por mais curto que seja o deslize, saia primeiro quem sair e mesmo que o deslize saia do vídeo; um dedo parado que continua na tela depois do que deslizava não move o cursor nem clica. Dois dedos que se movem juntos agem na hora, e o cursor fica onde estava; quando só um se move, a pinça ou o deslize de dois dedos começa aos 100 ms. O movimento que um só dedo faz na espera não conta duas vezes e só se perde quando um terceiro dedo cancela o gesto ou quando esse dedo sai e o outro já levava o cursor. Com um dedo apoiado que não deslizou, cada novo deslize de menos de 100 ms move o cursor como moveria sozinho. Dois dedos parados que saem um depois do outro em ≤ 300 ms geram o clique direito. | FR-003 | Teste de unidade em `:client-core` com tempos simulados |
@@ -411,8 +428,7 @@ rede ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)):
   porque o Windows conta o tempo entre os dois cliques, e o segundo só sai ao soltar o toque.
 - **Rotação do celular durante zoom > 1,0×:** o cliente recalcula `(vx, vy, vw, vh)` e ajusta `(panX, panY)` para não
   expor área vazia fora do quadro.
-- **App enviado para segundo plano durante um arrastar:** o cliente envia `MouseButton(1, 0)` antes de pausar/desativar
-  a entrada.
+- **App enviado para segundo plano durante um arrastar:** o cliente solta o botão antes de pausar/desativar a entrada.
 - **Segundo dedo que toca a tela no fim de um deslize, ou dedo que volta logo depois de uma pinça:** nenhum clique.
 
 ## Erros
@@ -423,32 +439,25 @@ rede ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)):
 | Tela protegida (UAC, bloqueio) ativa | Aviso de tela protegida de [SPEC-003](SPEC-003-screen-streaming.md) | Sessão permanece `Active`; o Windows não aplica a entrada |
 | `InputRejected(stale_config)` após troca de resolução | Nada (recuperação transparente no próximo evento com o novo `config_id`) | Sessão permanece `Active` |
 | `InputRejected(out_of_range)` | Nada para o usuário (log de diagnóstico sem dados pessoais) | Evento descartado no host; sessão permanece `Active` |
-| Sessão em `Reconnecting` | Controles de modo e área de toque esmaecidos e bloqueados ([SPEC-002](SPEC-002-connection-pairing-and-session.md)) | Nenhum evento enviado; arrastar em andamento cancelado |
+| Sessão em `Reconnecting` | Controles esmaecidos e sem ação, menos o de encerrar ([SPEC-009](SPEC-009-session-screen.md#fora-de-active)) | Nenhum evento enviado; arrastar em andamento cancelado |
 
 ## Interface
 
-> **Design aprovado pelo mantenedor em 2026-12-09**; botão "100%" nos dois modos e seletor de telas aprovados em
-> **2026-12-11**, com o restante da tela de sessão ([SPEC-003](SPEC-003-screen-streaming.md#interface)).
+- **Aprovação:** aprovado pelo mantenedor em 2026-12-24, com a tela da sessão ([SPEC-009](SPEC-009-session-screen.md)).
+- **Referência externa:** documento do OpenPencil do mantenedor, página "App Android".
+- **Controles:** o botão do modo de controle, o seletor de telas e o `"100%"` estão na SPEC-009. O `"100%"` aparece com
+  `zoom > 1,0×`, nos dois modos de controle, e nenhum deles aparece no modo imersivo.
 
-Controles integrados à barra de ferramentas da tela de sessão ([SPEC-003](SPEC-003-screen-streaming.md)):
+Retorno visual sobre a área do vídeo:
 
-| Elemento | Estados | Texto visível / acessibilidade |
-|---|---|---|
-| Alternador de modo | Normal (Trackpad selecionado), Normal (Toque direto selecionado), Pressionado, Desabilitado (`Reconnecting`/`Ended`) | Rótulo `"Trackpad"` ou `"Toque direto"` + ícone distinto; leitor de tela: `"Modo de controle: Trackpad. Toque para mudar para Toque direto"` |
-| Seletor de telas | Definidos na [SPEC-003](SPEC-003-screen-streaming.md#interface) | Definidos na [SPEC-003](SPEC-003-screen-streaming.md#interface) |
-| Botão de zoom (visível quando `zoom > 100%`, nos dois modos) | Normal, Pressionado, Desabilitado | Texto `"100%"`; leitor de tela: `"Redefinir zoom para 100%"` |
-
-Feedback visual sobre a área de vídeo:
-
-- **Troca de modo:** aviso discreto no topo da área de vídeo por 1,5 s: `"Modo Trackpad"` ou `"Modo Toque direto"`.
-- **Zoom por pinça:** o nível atual (`"150%"`) aparece por 1 s ao final do gesto, sem bloquear a área de toque; a
-  pinça não desloca o cursor remoto.
-- **Arrastar ativo:** anel visível ao redor da seta do cursor desenhada pelo cliente (não depende só de cor) enquanto o
-  botão esquerdo está segurado, acompanhado de retorno tátil curto ao iniciar o arrastar.
-- **Vídeo pausado ([SPEC-003](SPEC-003-screen-streaming.md)):** o modo Trackpad continua operando normalmente; no modo
-  Toque Direto, o selo de pausa exibe a dica `"Vídeo pausado: a imagem pode estar desatualizada."`.
-- **Acessibilidade:** áreas de toque de no mínimo 48 dp na barra; nenhuma indicação depende apenas de cor; foco
-  visível em todos os controles da barra.
+- **Troca de modo:** aviso discreto no topo por 1,5 s: `"Modo Trackpad"` ou `"Modo Toque direto"`.
+- **Zoom por pinça:** o nível atual (`"150%"`) aparece no topo por 1 s ao final do gesto, sem bloquear a área de toque;
+  a pinça não desloca o cursor remoto.
+- **Arrastar ativo:** anel visível ao redor da seta desenhada pelo cliente (não depende só de cor) enquanto um dedo
+  segura o botão esquerdo. O arrastar que começa com um toque longo tem também um retorno tátil curto.
+- **Vídeo pausado:** o modo Trackpad continua operando normalmente; no modo Toque Direto, o primeiro toque mostra
+  `"Vídeo pausado: a imagem pode estar desatualizada."` ([SPEC-009](SPEC-009-session-screen.md#avisos)).
+- **Acessibilidade:** nenhuma indicação depende apenas de cor. Os nomes dos controles estão na SPEC-009.
 
 ## Histórico
 
@@ -469,3 +478,6 @@ Feedback visual sobre a área de vídeo:
 - 2026-12-23 — Modo Trackpad, Toque Direto, AC-19, AC-23 — prazo do duplo clique vai do fim de um toque ao outro
 - 2026-12-23 — Regras comuns, AC-29 — dedo que só encosta na tela não interrompe o deslize nem vira clique direito
 - 2026-12-24 — Regras comuns, Pinça, AC-29 — espera de 100 ms com um dedo parado; deslize de um só dedo nunca clica
+- 2026-12-24 — Mecanismos, Modo ativo — celulares que não respeitam a reserva das bordas
+- 2026-12-24 — Modo ativo, Regras comuns, Pinça, Verificações, Erros, Interface — controles passam à SPEC-009
+- 2026-12-24 — Agrupamento de movimentos — o movimento pendente sai antes de qualquer outra mensagem

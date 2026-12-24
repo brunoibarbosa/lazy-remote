@@ -4,7 +4,7 @@ title: Protocolo de comunicação entre host e cliente
 status: Approved
 created: 2026-12-09
 updated: 2026-12-24
-related: [FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0010, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006]
+related: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-010, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0010, ADR-0012, ADR-0014, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-009, SPEC-011]
 superseded_by:
 ---
 
@@ -25,6 +25,8 @@ protocolo está nas demais SPECs:
 | Controle de cursor por toque | [SPEC-004](SPEC-004-touch-cursor-control.md) |
 | Teclado virtual e teclas especiais | [SPEC-005](SPEC-005-virtual-keyboard.md) |
 | Encerramento e revogação | [SPEC-006](SPEC-006-session-termination.md) |
+| Teclado e mouse ligados ao celular | [SPEC-007](SPEC-007-physical-keyboard-and-mouse.md) |
+| Celulares autorizados | [SPEC-011](SPEC-011-authorized-phones.md) |
 
 ## Escopo
 
@@ -66,6 +68,8 @@ ambiente real. Ele se apoia em três mecanismos externos:
 - Uma única conexão TCP por sessão, iniciada pelo cliente, protegida por TLS 1.3
   ([ADR-0004](../architecture/adr/ADR-0004-pairing-and-session-security.md)). Nenhuma mensagem deste protocolo trafega
   fora do canal TLS.
+- O host pede o certificado do cliente no TLS, sem exigi-lo, e desliga a retomada de sessões do TLS
+  ([SPEC-011](SPEC-011-authorized-phones.md)).
 - `TCP_NODELAY` ativado nos dois lados.
 - Porta TCP única no host: 47321 por padrão, configurável pela opção de linha de comando `-port`.
 - Antes do handshake TLS, o host recusa (fecha o socket sem responder) conexões cuja origem não seja endereço privado
@@ -92,10 +96,10 @@ ambiente real. Ele se apoia em três mecanismos externos:
 - Tipo desconhecido para a versão negociada é erro de protocolo.
 - Payload recebido por inteiro com tamanho diferente do esperado para o tipo (campos fixos), `str16` com UTF-8 inválido
   ou comprimento além do payload é erro de protocolo. Valores fora do domínio em eventos de entrada (`button`, `axis`,
-  `pressed`, coordenadas, `delta`, `key`, `config_id`, tamanho ou caracteres de controle em `Text`) seguem a regra de
-  rejeição de [Entrada](#entrada). Nas demais mensagens, um valor fora do domínio (`role`, `pin`, `codec`, `state`,
-  `reason` e, em `MonitorList`, `source`, `index` e `primary`) é erro de protocolo. A exceção é a lista `codecs[]` de
-  `Hello`, em que um código desconhecido é ignorado.
+  `pressed`, coordenadas, `delta`, `key`, `position`, `config_id`, tamanho ou caracteres de controle em `Text`) seguem a
+  regra de rejeição de [Entrada](#entrada). Nas demais mensagens, um valor fora do domínio (`role`, `pin`, tamanho de
+  `phone_name`, `authorized`, `codec`, `state`, `reason` e, em `MonitorList`, `source`, `index` e `primary`) é erro de
+  protocolo. A exceção é a lista `codecs[]` de `Hello`, em que um código desconhecido é ignorado.
 
 ### Codificação dos campos
 
@@ -114,11 +118,12 @@ Direção: H→C (host para cliente), C→H (cliente para host), ↔ (ambos).
 | Tipo | Nome | Dir. | Payload | Quando |
 |---|---|---|---|---|
 | `0x01` | `Hello` | ↔ | `version u16`, `role u8` (1 = host, 2 = cliente), `codec_count u8`, `codecs u8[codec_count]` | Primeira mensagem de cada lado |
-| `0x02` | `PairRequest` | C→H | `pin bytes[6]` (dígitos ASCII `0`–`9`) | Pareamento com PIN |
+| `0x02` | `PairRequest` | C→H | `pin bytes[6]` (dígitos ASCII `0`–`9`), `phone_name str16` (0 a 64 bytes) | Pareamento com PIN |
 | `0x03` | `ResumeRequest` | C→H | `token bytes[32]` | Reconexão com token |
-| `0x04` | `SessionAccepted` | H→C | `token bytes[32]`, `heartbeat_ms u16`, `timeout_ms u16`, `reconnect_window_ms u32` | Autenticação aceita |
+| `0x04` | `SessionAccepted` | H→C | `token bytes[32]`, `heartbeat_ms u16`, `timeout_ms u16`, `reconnect_window_ms u32`, `authorized u8` (0/1: este celular pode entrar sem PIN) | Autenticação aceita |
 | `0x05` | `AuthRejected` | H→C | `reason u8`, `retry_after_ms u32` | Autenticação recusada; o host fecha a conexão em seguida |
 | `0x06` | `Close` | ↔ | `reason u8` | Encerramento explícito; quem envia fecha o socket sem esperar resposta |
+| `0x07` | `AuthorizedRequest` | C→H | vazio | Entrada sem PIN, com a chave apresentada no TLS ([SPEC-011](SPEC-011-authorized-phones.md)) |
 
 #### Tempo (`0x20`–`0x2F`)
 
@@ -135,7 +140,7 @@ Direção: H→C (host para cliente), C→H (cliente para host), ↔ (ambos).
 | `0x31` | `VideoFrame` | H→C | `config_id u32`, `capture_us u64`, `keyframe u8` (0/1), `data tail` | Cada quadro codificado |
 | `0x32` | `KeyframeRequest` | C→H | vazio | Após reconexão ou erro de decodificação |
 | `0x33` | `CursorPosition` | H→C | `config_id u32`, `x i32`, `y i32`, `visible u8` (0/1) | Mudança de posição do cursor, em pixels do quadro |
-| `0x34` | `VideoState` | H→C | `state u8` (1 = transmitindo, 2 = pausado, 3 = tela protegida indisponível) | Mudança de estado do fluxo |
+| `0x34` | `VideoState` | H→C | `state u8` (1 = transmitindo, 2 = pausado, 3 = tela protegida indisponível, 4 = falha de captura) | Mudança de estado do fluxo |
 | `0x35` | `VideoPause` | C→H | vazio | Usuário interrompe a visualização ([SPEC-003](SPEC-003-screen-streaming.md)) |
 | `0x36` | `VideoResume` | C→H | vazio | Usuário retoma a visualização |
 | `0x37` | `MonitorList` | H→C | `virtual_x i32`, `virtual_y i32`, `virtual_w u16`, `virtual_h u16`, `monitor_count u8`, `source u8`, e `monitor_count` entradas | Depois de `SessionAccepted` e sempre que a geometria de exibição mudar |
@@ -159,22 +164,25 @@ Todo evento C→H começa com `seq u32`, exceto `MonitorSelect`, que não é eve
 |---|---|---|---|---|
 | `0x40` | `MouseMoveRelative` | C→H | `dx i16`, `dy i16` (pixels do desktop capturado) | `|dx|, |dy| ≤ 2048` |
 | `0x41` | `MouseMoveAbsolute` | C→H | `config_id u32`, `x u16`, `y u16` (pixels do quadro) | `x < frame_w`, `y < frame_h` da configuração citada |
-| `0x42` | `MouseButton` | C→H | `button u8` (1 = esquerdo, 2 = direito, 3 = meio), `pressed u8` (0/1) | — |
+| `0x42` | `MouseButton` | C→H | `button u8` (1 = esquerdo, 2 = direito, 3 = meio, 4 = lateral "voltar", 5 = lateral "avançar"), `pressed u8` (0/1) | — |
 | `0x43` | `MouseWheel` | C→H | `axis u8` (0 = vertical, 1 = horizontal), `delta i16` (unidades de 1/120 de "dente") | `|delta| ≤ 1200` |
 | `0x44` | `Key` | C→H | `key u16` (tabela de [SPEC-005](SPEC-005-virtual-keyboard.md)), `pressed u8` (0/1) | Tecla do conjunto fechado |
 | `0x45` | `Text` | C→H | `text str16` | 1 a 1024 bytes UTF-8, sem caracteres de controle (U+0000–U+001F, U+007F) |
 | `0x46` | `ReleaseAll` | C→H | vazio | — |
 | `0x47` | `InputAck` | H→C | `last_seq u32`, `applied_us u64` (sem `seq` próprio) | Confirmação cumulativa |
 | `0x48` | `InputRejected` | H→C | `seq u32`, `reason u8` (sem `seq` próprio) | Evento recusado pela validação |
+| `0x49` | `KeyPosition` | C→H | `position u16` (tabela de [SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#posições-das-teclas)), `pressed u8` (0/1) | Posição do conjunto fechado |
 
 ### Handshake de versão
 
-- Versão deste documento: **2**.
+- Versão deste documento: **3**.
 - O cliente envia `Hello` logo após o handshake TLS e, quando já tem a impressão digital daquele computador, depois de
   conferi-la ([SPEC-002](SPEC-002-connection-pairing-and-session.md)). O host responde com o seu `Hello`.
 - Cada lado declara em `Hello.version` a maior versão que implementa. **Não há negociação para baixo:** versões
-  diferentes resultam em `Close(version_incompatible)` e fechamento, antes de qualquer pareamento. Um cliente v2 não
-  fala com um host v1, e vice-versa; a atualização dos dois lados é coordenada.
+  diferentes resultam em `Close(version_incompatible)` e fechamento, antes de qualquer pareamento. Um cliente v3 não
+  fala com um host v2, e vice-versa; a atualização dos dois lados é coordenada.
+- Um tipo de mensagem novo, ou um valor novo em um campo que o outro lado valida, exige aumentar a versão. Um codec novo
+  na lista de `Hello` não exige, porque o código desconhecido é ignorado.
 - O cliente lista os codecs que aceita; o host lista os que pode usar: JPEG sempre e H.264 só quando foi iniciado com a
   opção explícita ([SPEC-003](SPEC-003-screen-streaming.md#codec),
   [ADR-0010](../architecture/adr/ADR-0010-h264-explicit-option.md)). O codec usado é informado em `StreamConfig`. Um
@@ -182,8 +190,8 @@ Todo evento C→H começa com `seq u32`, exceto `MonitorSelect`, que não é eve
 - Versão diferente: o host envia `Close(version_incompatible)` e fecha, antes de qualquer pareamento. O cliente que
   recebe `Hello` com versão diferente faz o mesmo.
 - Nenhum codec em comum: o host envia `Close(no_common_codec)` e fecha.
-- A autenticação (`PairRequest` ou `ResumeRequest`) é a primeira mensagem do cliente depois do `Hello`. Qualquer outra
-  mensagem antes de `SessionAccepted`, exceto `Ping`/`Pong` e `Close`, é erro de protocolo.
+- A autenticação (`PairRequest`, `AuthorizedRequest` ou `ResumeRequest`) é a primeira mensagem do cliente depois do
+  `Hello`. Qualquer outra mensagem antes de `SessionAccepted`, exceto `Ping`/`Pong` e `Close`, é erro de protocolo.
 - **Prazo do handshake: 10 s** desde a aceitação TCP até `SessionAccepted` ou `AuthRejected`. Excedido, o
   host fecha a conexão sem resposta.
 
@@ -194,9 +202,9 @@ Cliente                                   Host
    |---- TCP connect ----------------------->|  origem não local: fecha
    |<=== TLS 1.3 handshake ================>|
    |  (cliente confere impressão digital)    |
-   |---- Hello(v2, cliente, [JPEG,H264]) --->|
-   |<--- Hello(v2, host, [JPEG]) ------------|
-   |---- PairRequest(PIN) ou ResumeRequest ->|
+   |---- Hello(v3, cliente, [JPEG,H264]) --->|
+   |<--- Hello(v3, host, [JPEG]) ------------|
+   |---- PairRequest(PIN, nome) ------------>|  ou AuthorizedRequest, ou ResumeRequest(token)
    |<--- SessionAccepted(token, tempos) -----|  ou AuthRejected(motivo) + fechamento
    |<--- MonitorList ------------------------|
    |<--- StreamConfig -----------------------|
@@ -235,7 +243,9 @@ Cliente                                   Host
 - Um evento é **perdido**, para NFR-001, quando o cliente o enviou e não recebeu confirmação cobrindo o seu `seq` até o
   fim da sessão estável.
 - Movimentos consecutivos podem ser agrupados pelo cliente; botões, rolagem, teclas, texto e `ReleaseAll` nunca são
-  agrupados nem descartados ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)).
+  agrupados nem descartados ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)). A exceção é a repetição
+  automática de uma tecla segurada, que o cliente pode deixar de enviar
+  ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#teclado)).
 - Depois de `Close`, revogação ou queda detectada, nenhum evento recebido é aplicado.
 - `MonitorSelect` não é um evento de entrada: não tem `seq`, não entra na ordem de `seq` nem é confirmado por
   `InputAck`. Sua validação e os efeitos da seleção estão em [SPEC-003](SPEC-003-screen-streaming.md).
@@ -246,10 +256,13 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 
 | Parâmetro | Valor |
 |---|---|
-| `heartbeat_ms`: cada lado envia `Ping` se não enviou nada nesse intervalo | 1000 |
+| `heartbeat_ms`: o host envia `Ping` se não enviou nada nesse intervalo | 1000 |
 | `timeout_ms`: sem receber nenhum quadro nesse intervalo, a conexão é considerada caída | 3000 |
 | `reconnect_window_ms`: tempo, contado da detecção da queda no host, em que o token aceita reconexão | 30000 |
 
+- O cliente envia um `Ping` por segundo, ou a cada `heartbeat_ms` se for menor, do aceite da sessão até a queda ou o
+  fim, com ou sem outro tráfego. Além de sinal de vida, a resposta mede a conexão
+  ([SPEC-009](SPEC-009-session-screen.md#qualidade-da-conexão)).
 - Qualquer quadro recebido conta como sinal de vida.
 - `Pong` é respondido imediatamente, pela fila de controle.
 - Além do timeout, também são queda: o fim da conexão sem `Close`, inclusive no meio de um quadro, e uma falha de
@@ -278,6 +291,8 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 - `Close(reason)` é enviado pela fila de controle; em seguida o remetente fecha o socket sem esperar resposta nem
   drenar a fila de vídeo. Quem recebe fecha o seu lado.
 - `Close` enviado pelo host por encerramento ou revogação invalida o token. `Close` enviado pelo cliente também.
+  `Close(replaced)` só o invalida quando a conexão dá lugar a uma sessão nova do mesmo celular
+  ([SPEC-011](SPEC-011-authorized-phones.md#o-que-muda-no-protocolo)).
 - Detalhes de prazo e liberação de recursos em [SPEC-006](SPEC-006-session-termination.md).
 
 ### Códigos
@@ -291,6 +306,7 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 | 3 | `locked_out` | IP de origem bloqueado | Tempo restante de bloqueio |
 | 4 | `session_busy` | Já existe sessão ativa ou em espera de reconexão | 0 |
 | 5 | `token_invalid` | Token desconhecido, expirado ou invalidado | 0 |
+| 6 | `pin_required` | A chave do celular não basta: é preciso um PIN | 0 |
 
 `Close.reason`:
 
@@ -302,14 +318,14 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 | 4 | `protocol_error` | Mensagem malformada, tipo desconhecido, sequência inválida ou quadro acima do máximo |
 | 5 | `version_incompatible` | Versões de protocolo diferentes |
 | 6 | `no_common_codec` | Nenhum codec em comum |
-| 7 | `replaced` | Conexão substituída por reconexão com o mesmo token |
+| 7 | `replaced` | Conexão substituída por reconexão com o mesmo token ou por uma sessão nova do mesmo celular |
 
 `InputRejected.reason`:
 
 | Código | Nome | Significado |
 |---|---|---|
 | 1 | `out_of_range` | Coordenada, `delta`, `button`, `axis`, `pressed` ou tamanho de `Text` fora do limite/domínio; movimento, botão, rolagem ou tecla que o Windows recusou injetar |
-| 2 | `unknown_key` | Código `key` fora da tabela fechada de [SPEC-005](SPEC-005-virtual-keyboard.md) |
+| 2 | `unknown_key` | Código `key` fora da tabela fechada de [SPEC-005](SPEC-005-virtual-keyboard.md), ou `position` fora da tabela de [SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#posições-das-teclas) |
 | 3 | `stale_config` | `config_id` diferente da configuração de vídeo atual |
 | 4 | `invalid_text` | `Text` contém caractere de controle (U+0000–U+001F ou U+007F), ou o Windows recusou injetar o texto |
 
@@ -323,22 +339,23 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
   inteiro com sinal), `flags ≠ 0`, tipo desconhecido, conteúdo com tamanho diferente do esperado para o tipo e UTF-8
   inválido. Os quadros cortados pelo fim da conexão, no cabeçalho ou no
   payload, têm categoria própria, porque são queda e não erro de protocolo.
+- As posições das teclas físicas têm um arquivo próprio, com o número que o Android informa e a `position` de cada uma.
 
 ## Cenários
 
 ### Cenário 1 — Sessão nova com PIN
 
 - **Dado** um host sem sessão ativa e com PIN válido `482913`
-- **Quando** o cliente conecta, troca `Hello` v2 e envia `PairRequest("482913")`
+- **Quando** o cliente conecta, troca `Hello` v3 e envia `PairRequest("482913", "Celular pessoal")`
 - **Então** o host responde `SessionAccepted` com token de 32 bytes, `heartbeat_ms = 1000`, `timeout_ms = 3000`,
   `reconnect_window_ms = 30000`, seguido de `MonitorList`, de `StreamConfig` e de um `VideoFrame` com `keyframe = 1`
 
 ### Cenário 2 — Versão incompatível
 
-- **Dado** um cliente que envia `Hello` com `version = 3`
+- **Dado** um cliente que envia `Hello` com `version = 2`
 - **Quando** o host recebe o `Hello`
 - **Então** o host envia `Close(version_incompatible)` e fecha a conexão, sem avaliar PIN nem alterar o contador de
-  falhas do IP. O mesmo acontece com um cliente v1 diante de um host v2.
+  falhas do IP. O mesmo acontece com um cliente v3 diante de um host v2.
 
 ### Cenário 3 — Quadro acima do máximo
 
@@ -395,16 +412,16 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 | AC-1 | Para cada tipo de mensagem, Go e Kotlin codificam o valor de referência exatamente nos bytes de referência e decodificam os bytes de referência no valor de referência. | ADR-0001, ADR-0003 | Teste de contrato com dados de referência compartilhados (host e `:protocol`) |
 | AC-2 | Quadro com `tamanho` > 4 194 304, `flags ≠ 0`, tipo desconhecido, conteúdo com tamanho diferente do esperado para o tipo ou UTF-8 inválido resulta em `Close(protocol_error)` e fechamento, sem aplicar nenhum efeito do quadro. | ADR-0001, ADR-0003 | Teste de integração com `net.Pipe` e fluxo em memória |
 | AC-3 | `Hello` com versão diferente resulta em `Close(version_incompatible)` antes de qualquer avaliação de PIN, e o contador de falhas do IP não muda. | FR-001, ADR-0001 | Teste de integração com relógio simulado |
-| AC-4 | Mensagem diferente de `PairRequest`, `ResumeRequest`, `Ping`, `Pong` ou `Close` antes de `SessionAccepted` resulta em `Close(protocol_error)`. | RULE-001, ADR-0001, ADR-0004 | Teste de integração |
+| AC-4 | Mensagem diferente de `PairRequest`, `AuthorizedRequest`, `ResumeRequest`, `Ping`, `Pong` ou `Close` antes de `SessionAccepted` resulta em `Close(protocol_error)`. | RULE-001, ADR-0001, ADR-0004 | Teste de integração |
 | AC-5 | Sem `SessionAccepted` ou `AuthRejected` em 10 s desde a aceitação TCP, o host fecha a conexão. | ADR-0001 | Teste de integração com prazo reduzido e conferência do valor padrão |
 | AC-6 | Com um `VideoFrame` pendente na fila de vídeo, `CursorPosition`, `InputAck`, `Pong` e `Close` são escritos antes dele, e nenhuma mensagem de controle é descartada. | FR-005, NFR-001, ADR-0001 | Teste de unidade do escritor com fila simulada |
 | AC-7 | Cada evento recebido é aplicado ou rejeitado na ordem de `seq`, por um único executor; cada rejeição gera `InputRejected` com o motivo da tabela; a soltura de um botão ou tecla que a sessão não pressionou não chama o `Injector`; `InputAck.last_seq` cobre todos os eventos processados. | FR-003, FR-004, NFR-001, ADR-0003 | Teste de integração com `Injector` simulado |
 | AC-8 | `InputAck` cobrindo um evento é enviado em até 10 ms após o processamento desse evento. | NFR-001, ADR-0001, ADR-0003 | Teste com relógio simulado |
 | AC-9 | Evento com `seq` fora da sequência resulta em `Close(protocol_error)`. | NFR-001, ADR-0001, ADR-0003 | Teste de integração |
-| AC-10 | Cada lado envia `Ping` quando não enviou nada por 1000 ms e responde `Pong` imediatamente; sem receber nada por 3000 ms, considera a conexão caída. | ADR-0001 | Host: teste com relógio simulado. Cliente: revisão do código, até existir teste ([roadmap](../product/roadmap.md#diferenças-entre-o-código-e-as-especificações)) |
+| AC-10 | O host envia `Ping` quando não enviou nada por 1000 ms, e o cliente, uma vez por segundo durante a sessão. Cada lado responde `Pong` imediatamente e, sem receber nada por 3000 ms, considera a conexão caída. | ADR-0001 | Host: teste com relógio simulado. Cliente: revisão do código, até existir teste ([roadmap](../product/roadmap.md#diferenças-entre-o-código-e-as-especificações)) |
 | AC-11 | Na queda detectada pelo host, o `Injector` simulado registra a soltura de todas as teclas e botões pressionados, e nenhum evento posterior da conexão caída é aplicado. | ADR-0003 | Teste de integração com `Injector` simulado |
 | AC-12 | `ResumeRequest` com token válido dentro de 30 s da queda é aceito com o mesmo token, seguido de `StreamConfig` e `VideoFrame` com `keyframe = 1`; depois de 30 s é recusado com `token_invalid`. | ADR-0001, ADR-0004 | Teste com relógio simulado |
-| AC-13 | Depois de um `Close` recebido do cliente, ou enviado pelo host por encerramento, revogação, finalização ou erro de protocolo, o token é recusado com `token_invalid`. O `Close(replaced)` enviado pelo host não invalida o token. | FR-005, RULE-001, ADR-0001, ADR-0004 | Teste de integração |
+| AC-13 | Depois de um `Close` recebido do cliente, ou enviado pelo host por encerramento, revogação, finalização ou erro de protocolo, o token é recusado com `token_invalid`. O `Close(replaced)` enviado pelo host não invalida o token, a não ser quando a conexão dá lugar a uma sessão nova do mesmo celular. | FR-005, RULE-001, ADR-0001, ADR-0004 | Teste de integração |
 | AC-14 | Conexão cuja origem não esteja nas faixas privadas ou locais listadas é fechada antes do handshake TLS. | FR-001, ADR-0004 | Teste de unidade do filtro de origem com endereços de referência |
 | AC-15 | Nenhum teste deste contrato abre socket de rede real nem usa o `Injector` real. | RULE-002, ADR-0005 | Verificação automática de dependências de teste em `scripts/verify.sh` ([ADR-0005](../architecture/adr/ADR-0005-host-boundaries-and-packages.md)) e revisão |
 | AC-16 | `MonitorList` e `MonitorSelect` codificam e decodificam os valores de referência exatamente nos bytes de referência; uma `MonitorList` com `monitor_count = 0`, contagem diferente das entradas ou payload menor que a parte fixa é erro de protocolo. | ADR-0008, SPEC-003 | Teste de contrato com dados de referência compartilhados (host e `:protocol`) |
@@ -466,3 +483,5 @@ Não se aplica: o protocolo não tem parte visível. Os textos exibidos para cad
 - 2026-12-23 — Entrada, AC-7 — clique após movimento recusado é recusado; soltura sem pressão não tem efeito
 - 2026-12-23 — Quadro, Códigos, Heartbeat e queda, Reconexão, Casos-limite — casos que faltavam descrever
 - 2026-12-23 — Quadro, Handshake de versão, AC-13, AC-19 — codec desconhecido é ignorado; `replaced` mantém o token
+- 2026-12-24 — Transporte, Catálogo, Versão, Entrada, Códigos, AC-4, AC-13 — versão 3: tecla física, entrada sem PIN
+- 2026-12-24 — Heartbeat e queda, AC-10 — o cliente envia `Ping` a cada segundo para medir a conexão

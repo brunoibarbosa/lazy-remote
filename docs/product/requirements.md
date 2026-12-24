@@ -209,8 +209,6 @@ um computador comum, sem depender de gestos nem do teclado virtual.
 
 - A latência e a perda de eventos seguem o NFR-001.
 - Ficam de fora canetas, controles de jogo e teclas de mídia.
-- Os objetivos O2 e O3 falam hoje só de toque e de teclado virtual. Eles mudam junto com o código, como prevê o
-  [ADR-0012](../architecture/adr/ADR-0012-physical-keyboard-and-mouse.md).
 
 ### FR-007 — Modo imersivo
 
@@ -317,8 +315,7 @@ e quem prefere conferir cada acesso continua com um PIN por sessão.
 #### Observações
 
 - O mantenedor decidiu em 2026-12-24 que a escolha é do computador acessado.
-- A forma de reconhecer o celular está no [ADR-0014](../architecture/adr/ADR-0014-authorized-phones.md). O código atual
-  pede um PIN em toda sessão.
+- A forma de reconhecer o celular está no [ADR-0014](../architecture/adr/ADR-0014-authorized-phones.md).
 
 ## Requisitos não funcionais
 

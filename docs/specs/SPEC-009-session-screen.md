@@ -1,7 +1,7 @@
 ---
 id: SPEC-009
 title: Tela da sessão nos modos retrato e paisagem
-status: Draft
+status: Approved
 created: 2026-12-23
 updated: 2026-12-24
 related: [FR-002, FR-003, FR-004, FR-005, FR-008, NFR-001, RULE-002, ADR-0006, ADR-0011, SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-008]
@@ -143,7 +143,7 @@ da borda as mostra por cerca de 2 segundos, sobre o aplicativo.
 - No modo retrato, a reserva de bordas contra o Voltar do Android
   ([SPEC-004](SPEC-004-touch-cursor-control.md#modo-ativo-e-alternância)) cobre primeiro a altura do trackpad e da faixa
   `"Rolar"`; o que sobrar do limite do Android cobre o vídeo. No modo paisagem, as laterais afastam o vídeo da borda, e
-  a reserva só existe com o teclado aberto, na altura do vídeo.
+  a reserva só existe com o teclado aberto, na altura do vídeo. Alguns celulares não respeitam a reserva (SPEC-004).
 
 ### Faixa `"Rolar"`
 
@@ -183,9 +183,9 @@ da borda as mostra por cerca de 2 segundos, sobre o aplicativo.
 - Cada toque envia o atalho uma vez, com a mensagem `Key` da [SPEC-005](SPEC-005-virtual-keyboard.md): as teclas são
   apertadas na ordem da tabela e soltas na ordem inversa. Segurar não repete.
 - O painel continua aberto depois do toque, para enviar vários atalhos seguidos.
-- No modo retrato, ele ocupa o lugar do trackpad e dos botões de clique. No modo paisagem, abre sobre a parte de baixo
-  do vídeo, ao lado do botão; o resto do vídeo e as laterais continuam valendo, a parte coberta não recebe toque, e o
-  botão `"100%"`, que fica ali, some enquanto isso.
+- No modo retrato, ele ocupa o lugar do trackpad e dos botões de clique. No modo paisagem, e no retrato sem espaço para
+  o trackpad, abre sobre a parte de baixo do vídeo; o resto do vídeo e os outros controles continuam valendo, a parte
+  coberta não recebe toque, e o botão `"100%"`, que fica ali, some enquanto isso.
 - Quando os atalhos não cabem na altura do painel, por causa de letra grande ou janela pequena, eles rolam.
 - Fecha no `X`, no botão `"Atalhos"`, no Voltar do Android, ao abrir o teclado, a lista de telas ou um diálogo, ao mudar
   de modo de tela e em `Reconnecting`.
@@ -217,11 +217,13 @@ Um só botão mostra o modo em uso, `"Trackpad"` ou `"Toque direto"`, e cada toq
 | `"Sem conexão"` | Em `Reconnecting` |
 
 - O tempo de resposta é o que passa entre um `Ping` e o `Pong` dele ([SPEC-001](SPEC-001-session-protocol.md)). O
-  cliente envia um `Ping` por segundo durante a sessão e usa a mediana dos cinco últimos. Um `Ping` ainda sem resposta
-  conta com o tempo que já esperou.
+  cliente envia um `Ping` por segundo durante a sessão e usa a mediana dos cinco últimos; entre dois valores no meio,
+  vale o menor. Um `Ping` ainda sem resposta só conta depois de 150 ms, com o tempo que já esperou.
 - O texto aparece na barra do modo retrato a partir da primeira resposta. Nos modos paisagem e imersivo, ele não
   aparece: quando a conexão fica lenta, surge o aviso `"Conexão lenta. A imagem pode atrasar."`, no máximo uma vez por
   minuto.
+- Nos dois primeiros `Ping` de uma conexão, um tempo acima de 150 ms não conta: a demora pode ser do celular, que ainda
+  está abrindo a sessão.
 
 ### Avisos
 
@@ -245,17 +247,27 @@ Um só botão mostra o modo em uso, `"Trackpad"` ou `"Toque direto"`, e cada toq
 - **Um por vez:** os demais esperam na ordem em que surgiram, e um que deixou de valer enquanto esperava não aparece. O
   que responde a uma ação do usuário (`Ctrl`+`Alt`+`Del` e vídeo pausado) aparece na hora. O interrompido volta depois
   dele, com a duração normal. O aviso de como sair do modo imersivo nunca é interrompido.
+- **Com um aviso de estado no vídeo**, um aviso passageiro só aparece se houver altura para os dois. Sem ela, como no
+  modo paisagem com o teclado aberto, ele espera, menos o de `Ctrl`+`Alt`+`Del`; e o toque no vídeo pausado não gera
+  aviso, porque `"Vídeo pausado"` já está na tela.
 - **Toque e foco:** um aviso não recebe foco, e o toque sobre um aviso sem botão vai para o que está embaixo dele.
-- Em `Reconnecting` ou com um diálogo aberto, os avisos passageiros esperam; o que estava na tela conta como
-  interrompido.
+- Em `Reconnecting`, com um diálogo aberto ou com o aplicativo fora da tela ou sem foco, como na gaveta de notificações,
+  os avisos passageiros esperam; o que estava na tela conta como interrompido.
 
 **Confirmações rápidas**, no topo do vídeo: o modo de controle por 1,5 segundo e o nível de zoom por 1 segundo
-([SPEC-004](SPEC-004-touch-cursor-control.md#interface)). A mais nova toma o lugar da anterior.
+([SPEC-004](SPEC-004-touch-cursor-control.md#interface)). A mais nova toma o lugar da anterior. Elas não aparecem quando
+cobririam um aviso de estado, como no vídeo baixo do modo retrato.
 
 **Avisos de estado**, sobre o último quadro escurecido, enquanto a situação durar. Só um aparece; se mais de uma
 situação vale, a ordem é: reconexão, vídeo pausado, falha de captura, tela protegida, troca de tela e espera do primeiro
-quadro. O de vídeo pausado vem antes das falhas porque só ele tem `"Retomar vídeo"`. `"Recuperando vídeo…"` não escurece
-o quadro: fica na base, e os avisos passageiros esperam por ele.
+quadro. O de vídeo pausado vem antes das falhas porque só ele tem `"Retomar vídeo"`. Com o painel de atalhos sobre o
+vídeo, o aviso de estado fica no meio da parte livre; se ela tem menos de 96 dp de altura, ele espera o painel fechar.
+Sem altura para o aviso inteiro, como no modo paisagem com o teclado aberto, a letra grande diminui até o tamanho
+normal; se não bastar, saem o ícone e, depois, a explicação, que o leitor de tela continua dizendo. O que aconteceu e o
+botão ficam sempre.
+
+`"Recuperando vídeo…"` não escurece o quadro: fica na base, sem nenhum aviso de estado nem o de como sair do modo
+imersivo na tela. Enquanto ele aparece, os avisos passageiros esperam.
 
 **Falha de captura.** Não há imagem para apontar: até um quadro novo chegar, mesmo que o vídeo seja pausado nesse tempo,
 o Toque direto e o mouse ligado ao celular não geram eventos, exceto a soltura de um botão. O modo Trackpad, a faixa
@@ -273,13 +285,14 @@ O Voltar fecha a primeira coisa desta lista que estiver aberta:
 Só uma coisa dos itens 1 e 2 fica aberta por vez: abrir uma fecha a outra.
 
 Sem nada disso aberto, ele abre a confirmação de encerramento ([SPEC-006](SPEC-006-session-termination.md)). No modo
-paisagem, com as barras do Android escondidas, o gesto pode pedir dois deslizes: o primeiro mostra as barras, e o
-segundo volta.
+paisagem, com as barras do Android escondidas, o gesto pode pedir dois deslizes, conforme o celular: o primeiro mostra
+as barras, e o segundo volta.
 
 ### Fora de `Active`
 
 - Em `Reconnecting`, todos os controles ficam esmaecidos e sem ação, menos `"Encerrar"`. A lista, o painel e o teclado
-  fecham. Ao voltar a `Active`, o modo de tela e o modo de controle são os de antes, e a pausa segue a
+  fecham; a pergunta de encerramento, se estava aberta, continua e responde. Ao voltar a `Active`, o modo de tela e o
+  modo de controle são os de antes, e a pausa segue a
   [SPEC-003](SPEC-003-screen-streaming.md#pausar-e-retomar-a-visualização).
 - Em `Ended`, a tela da sessão dá lugar à de [SPEC-006](SPEC-006-session-termination.md), com as barras do Android e a
   orientação que o celular der.
@@ -350,24 +363,25 @@ segundo volta.
 | AC-5 | No modo paisagem, o vídeo é o maior retângulo entre as laterais; nenhum botão nem o vídeo ficam embaixo do recorte; as laterais trocam de lado com o celular; com pouca altura, saem os rótulos, depois a faixa `"Rolar"` encolhe e sai, e os botões continuam com 48 dp ou mais. | FR-008, FR-002 | Teste de unidade da geometria em `:client-core`, com recortes no meio, no canto e sem recorte; validação no aparelho (`VAL`) |
 | AC-6 | Com o aplicativo na tela inteira, as barras do Android ficam visíveis no modo retrato, sem cobrir nenhum controle, e escondidas no modo paisagem, e voltam ao sair da sessão. Com o teclado aberto no modo paisagem, a barra de navegação pode voltar, e nem a barra de teclas especiais nem o vídeo ficam embaixo dela. | FR-008 | Validação no aparelho (`VAL`) |
 | AC-7 | Os mesmos gestos na área de trackpad e no vídeo em modo Trackpad geram os mesmos eventos, com qualquer modo de controle. A pinça no trackpad amplia em volta do cursor ou, sem ele, do centro da parte visível. | FR-008, FR-003 | Teste de unidade em `:client-core` |
-| AC-8 | Um dedo que sai do lugar onde começou continua no mesmo gesto, e um toque novo no vídeo durante um gesto no trackpad, ou o contrário, não gera evento. Um gesto interrompido pelo painel, pelo teclado, pela lista ou por um diálogo termina sem clicar. | FR-008, FR-003 | Teste de unidade em `:client-core` |
+| AC-8 | Um dedo que sai do lugar onde começou continua no mesmo gesto, e um toque novo no vídeo durante um gesto no trackpad, ou o contrário, não gera evento. Um gesto interrompido pelo painel, pelo teclado, pela lista ou por um diálogo termina sem clicar, e um dedo interrompido na faixa `"Rolar"` não rola mais nada até sair. | FR-008, FR-003 | Teste de unidade em `:client-core` |
 | AC-9 | Os botões de clique enviam o aperto ao tocar e a soltura ao soltar, ao perder o toque, quando o controle sai da tela com o dedo nele e quando a lista ou um diálogo abre; esse dedo não gera mais nada até sair. Com um botão de clique apertado, um deslize de um dedo arrasta, e os outros gestos no trackpad e no vídeo não enviam nada. Com o botão também apertado em outro lugar, a soltura só sai quando todos soltaram. | FR-008, FR-003 | Teste de unidade em `:client-core` |
 | AC-10 | A faixa `"Rolar"` envia 120 unidades a cada 15 dp, sem perder a fração, em qualquer zoom e modo de controle; um toque envia um passo na direção da metade tocada. | FR-008, FR-003 | Teste de unidade em `:client-core` |
 | AC-11 | Cada atalho envia exatamente a sequência de `Key` da tabela, uma vez por toque. | FR-008, FR-004 | Teste de unidade em `:client-core` |
 | AC-12 | O painel fecha em cada uma das situações listadas e continua aberto depois de um atalho. | FR-008 | Teste de unidade do estado em `:client-core` |
 | AC-13 | No modo paisagem, abrir e fechar o teclado não muda o zoom. Com JPEG e o teclado aberto, a imagem mantém o tamanho, o cursor movido por toque fica visível, dois dedos em 100% continuam rolando a página no modo Trackpad, e `"100%"` só aparece se o usuário ampliar; ao fechar em 100%, a imagem volta inteira. Com H.264, ou só com a barra de teclas especiais aberta, a imagem se ajusta à área que sobrou. | FR-008, FR-004 | Teste de unidade da geometria em `:client-core` e validação no aparelho (`VAL`) |
 | AC-14 | Com um monitor, o botão de telas dá lugar a `"Pausar vídeo"`; com o vídeo pausado, esse botão fica sem ação e `"Retomar vídeo"` retoma, também quando a pausa começou em uma falha de captura ou em uma tela protegida. Tocar fora da lista só a fecha. | FR-008, FR-002 | Teste de unidade do estado em `:client-core` e validação no aparelho (`VAL`) |
-| AC-15 | O texto da conexão muda nos limites descritos, com um `Ping` por segundo e a mediana dos cinco últimos, e conta o `Ping` sem resposta. O aviso de conexão lenta sai no máximo uma vez por minuto e não aparece no modo retrato. | FR-008, NFR-001 | Teste de unidade em `:client-core` com relógio simulado |
-| AC-16 | Os avisos passageiros seguem a duração, a ordem, a interrupção e a repetição descritas, e esperam em `Reconnecting` e com um diálogo aberto. | FR-008 | Teste de unidade em `:client-core` com relógio simulado |
+| AC-15 | O texto da conexão muda nos limites descritos, com um `Ping` por segundo e a mediana dos cinco últimos, e conta o `Ping` sem resposta há mais de 150 ms; a demora dos dois primeiros não conta. O aviso de conexão lenta sai no máximo uma vez por minuto e não aparece no modo retrato. | FR-008, NFR-001 | Teste de unidade em `:client-core` com relógio simulado |
+| AC-16 | Os avisos passageiros seguem a duração, a ordem, a interrupção e a repetição descritas, e esperam em `Reconnecting`, com um diálogo aberto, com o aplicativo fora da tela ou sem foco e enquanto `"Recuperando vídeo…"` aparece. Sem altura para o aviso passageiro e o de estado, o passageiro espera, menos o de `Ctrl`+`Alt`+`Del`. | FR-008 | Teste de unidade em `:client-core` com relógio simulado |
 | AC-17 | O Voltar do Android fecha, nesta ordem, diálogo, lista, painel ou teclado, e modo imersivo, e só então abre a confirmação. Abrir um diálogo, a lista, o painel ou o teclado fecha o que estava aberto. | FR-008, FR-005 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
-| AC-18 | Em `Reconnecting`, só `"Encerrar"` responde ao toque. | FR-008, FR-005 | Teste de unidade do estado em `:client-core` e validação no aparelho (`VAL`) |
+| AC-18 | Em `Reconnecting`, só `"Encerrar"` e a pergunta de encerramento, se estiver aberta, respondem. | FR-008, FR-005 | Teste de unidade do estado em `:client-core` e validação no aparelho (`VAL`) |
 | AC-19 | Todo controle tem nome para o leitor de tela e área de toque de 48 dp ou mais. Com o leitor ligado, os botões de clique fazem um clique, e a faixa `"Rolar"` oferece rolar para cima e para baixo. | FR-008 | Validação no aparelho (`VAL`) |
 | AC-20 | Nenhum teste automatizado desta especificação usa rede real ou `SendInput` real. | RULE-002 | Verificação automática em `scripts/verify.sh` e revisão |
 | AC-21 | A imagem ampliada ocupa a área inteira do vídeo no eixo em que é maior que ela e fica centralizada no outro; o desenho, a seta e o toque usam o mesmo pixel. | FR-008, FR-003 | Teste de unidade da geometria em `:client-core` |
 | AC-22 | Com mais de uma situação ao mesmo tempo, aparece só o aviso de estado que vem primeiro na ordem descrita. | FR-008, FR-002 | Teste de unidade em `:client-core` |
 | AC-23 | Na falha de captura, o Toque direto não gera eventos, exceto a soltura de um botão; o modo Trackpad, a faixa, os botões de clique, os atalhos e o teclado continuam gerando os deles. | FR-008, FR-003 | Teste de unidade em `:client-core` |
 | AC-24 | O toque sobre um aviso sem botão chega ao que está embaixo dele. | FR-008, FR-003 | Validação no aparelho (`VAL`) |
-| AC-25 | No modo retrato, e no modo paisagem com o teclado aberto, um deslize que começa na borda, na altura reservada, move o cursor e não aciona o Voltar do Android. | FR-008, FR-003 | Altura reservada: teste de unidade da geometria em `:client-core`. Efeito: validação no aparelho (`VAL`) |
+| AC-25 | No modo retrato, e no modo paisagem com o teclado aberto, um deslize que começa na borda, na altura reservada, move o cursor e não aciona o Voltar do Android, nos celulares que respeitam a reserva. | FR-008, FR-003 | Altura reservada: teste de unidade da geometria em `:client-core`. Efeito: validação no aparelho (`VAL`) |
+| AC-26 | No vídeo sem altura para o aviso de estado inteiro, o que aconteceu e o botão continuam legíveis, e o leitor de tela diz o aviso inteiro. | FR-008 | Validação no aparelho (`VAL`) |
 
 ## Casos-limite
 
@@ -375,12 +389,15 @@ segundo volta.
 - **Primeira vez que o Android esconde as barras para o aplicativo:** ele mostra um aviso próprio de tela cheia, com o
   botão `"Entendi"`, sobre o modo paisagem.
 - **Barra do modo retrato sem espaço para os três itens**, com letra grande ou janela estreita: a qualidade da conexão
-  troca o texto por um ícone; o leitor de tela continua com o texto.
+  troca o texto por um ícone; o leitor de tela continua com o texto. Se ainda faltar espaço, o nome da tela diminui até
+  caber inteiro.
 - **Lista de telas mais alta que a tela:** a lista rola.
 - **Tela do computador muda de proporção**, ao trocar de `"Tela 1"` para `"Todas as telas"`, no modo retrato: a área do
   vídeo muda junto com o primeiro quadro novo, e o trackpad fica com o resto.
-- **Dedo no trackpad quando o teclado, o painel, a lista ou um diálogo abre, ou quando o painel fecha:** o gesto termina
-  sem clicar.
+- **Dedo no trackpad ou na faixa `"Rolar"` quando o teclado, o painel, a lista ou um diálogo abre, ou quando o painel
+  fecha:** o gesto termina sem clicar nem rolar, e esse dedo não faz mais nada até sair.
+- **Tamanho da tela mudado nas configurações do Android durante a sessão:** os controles aparecem no tamanho novo, o que
+  estava apertado é solto, e a sessão continua.
 - **`"Clique esquerdo"` apertado quando a conexão cai ou o aplicativo vai para segundo plano:** o botão é solto, como em
   qualquer arrastar.
 - **Tela protegida do Windows:** os controles continuam ativos, e o Windows ignora o que recebe
@@ -410,13 +427,13 @@ segundo volta.
 
 - A sessão usa sempre o tema escuro, qualquer que seja o tema do aplicativo.
 - **Botões das laterais e ferramentas:** ícone em cima e rótulo embaixo, em até duas linhas. O botão com algo aberto
-  fica com fundo e cor de destaque. `"Encerrar"` usa a cor de alerta, com o rótulo. Com letra muito grande, o rótulo
-  para de crescer quando a palavra mais longa dele ocupa a largura do botão.
+  fica com fundo e cor de destaque. `"Encerrar"` usa a cor de alerta, com o rótulo. Com letra muito grande, os rótulos
+  param de crescer juntos, quando a palavra mais longa de um deles ocupa a largura do botão.
 - **Botões de clique:** dois botões do mesmo tamanho, com 52 dp de altura, da borda esquerda à direita.
 - **Faixa `"Rolar"`:** 48 dp de largura, com uma seta em cada ponta e o nome no meio.
 - **Lista de telas:** abre sob o botão, no modo retrato, e ao lado dele, no modo paisagem.
 - **Painel de atalhos:** título, `X` e os dois grupos, com o nome do atalho e as teclas em cada botão. No modo paisagem,
-  os grupos ficam lado a lado.
+  os grupos ficam lado a lado, ou um embaixo do outro com letra grande.
 - **Aviso passageiro:** ícone e texto em uma faixa arredondada, no modo paisagem, e em um cartão da largura do trackpad,
   no modo retrato.
 
@@ -445,16 +462,14 @@ segundo volta.
   esquerdo"`, `"Clique direito"` e `"100%"`.
 - Leitor de tela: `"Tela 1. Toque para escolher a tela"`, `"Encerrar sessão"`, `"Mostrar teclado"`, `"Ocultar teclado"`,
   `"Modo de controle: Trackpad. Toque para mudar para Toque direto"`, `"Redefinir zoom para 100%"`, `"Fechar atalhos"`,
-  `"Rolar para cima"` e `"Rolar para baixo"`. O nome de um atalho inclui as teclas: `"Copiar, Ctrl mais C"`.
+  `"Rolar para cima"` e `"Rolar para baixo"`; ao abrir a lista de telas, `"Telas do computador"`. O nome de um atalho
+  inclui as teclas: `"Copiar, Ctrl mais C"`.
 - Textos de aviso: os das tabelas de [Avisos](#avisos) e de [Estados visíveis](#estados-visíveis).
-
-## Perguntas em aberto
-
-| Pergunta | Quem responde | Proposta |
-|---|---|---|
-| Os limites de 150 ms e 100 ms separam uma conexão lenta de uma boa? | Medição por Wi-Fi no aparelho | Manter, se o aviso só aparecer quando a imagem atrasa de forma visível |
-| O botão de modo gira a tela com a rotação automática desligada no aparelho do mantenedor, e o sentido acompanha os dois lados? | Conferência no aparelho | Se o sentido não acompanhar, usar um lado só |
 
 ## Histórico
 
 - 2026-12-23 — Todas — controles organizados para o celular em pé e deitado
+- 2026-12-24 — Trackpad, Voltar do Android, AC-25 — celulares que não respeitam a reserva das bordas
+- 2026-12-24 — Painel de atalhos, Avisos, Estrutura e layout — janela baixa e letra grande
+- 2026-12-24 — Avisos, Fora de `Active`, AC-8, AC-16, AC-18, Casos-limite, Textos — avisos à vista; dedo interrompido
+- 2026-12-24 — Qualidade da conexão, Avisos, AC-15, AC-26, Casos-limite — começo da sessão; barra e vídeo pequenos

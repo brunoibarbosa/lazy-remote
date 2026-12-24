@@ -1,9 +1,9 @@
 ---
 id: SPEC-010
 title: Configurações do aplicativo
-status: Draft
+status: Approved
 created: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-24
 related: [FR-003, FR-007, FR-009, RULE-002, ADR-0006, ADR-0013, SPEC-002, SPEC-004, SPEC-007, SPEC-008, SPEC-009]
 superseded_by:
 ---
@@ -34,8 +34,9 @@ são guardadas e as informações que ela mostra (licenças de terceiros e vers�
 
 ### Abrir e sair
 
-- A engrenagem no topo da tela `"Conectar"` abre as configurações. Durante a sessão, elas não são acessíveis.
-- A seta do topo e o Voltar do Android voltam a `"Conectar"`. Em `"Licenças de terceiros"`, voltam às configurações.
+- A engrenagem no topo da [tela inicial](SPEC-002-connection-pairing-and-session.md#cliente-android) abre as
+  configurações. Durante a sessão, elas não são acessíveis.
+- A seta do topo e o Voltar do Android voltam à tela inicial. Em `"Licenças de terceiros"`, voltam às configurações.
 - Cada mudança vale na hora e é guardada em seguida, sem esperar o aplicativo fechar. Não há botão de salvar.
 
 ### Opções
@@ -77,7 +78,8 @@ são guardadas e as informações que ela mostra (licenças de terceiros e vers�
   dela, o texto de cada licença. Um componente com termos próprios, que não são de código aberto, mostra o nome e o
   endereço dos termos.
 - O conteúdo é gerado pelo mesmo comando do [aviso de terceiros](../../THIRD_PARTY_NOTICES.md), a parte do aplicativo, e
-  vai dentro do aplicativo: a tela funciona sem rede.
+  vai dentro do aplicativo: a tela funciona sem rede. O texto oficial de cada licença de código aberto fica no
+  repositório e entra também no aviso.
 
 ### Versão
 
@@ -181,13 +183,7 @@ Mostra a versão do aplicativo instalado.
 - `"Sobre"`, `"Licenças de terceiros"` e `"Versão"`.
 - Leitor de tela: `"Abrir configurações"` na engrenagem e `"Voltar"` na seta.
 
-## Perguntas em aberto
-
-| Pergunta | Quem responde | Proposta |
-|---|---|---|
-| As cinco velocidades, de 0,5 a 2, atendem no uso? | Conferência no aparelho | Manter os cinco nomes e ajustar só os multiplicadores |
-| De onde vêm os textos completos das licenças do aplicativo? O aviso gerado traz só os endereços | Mantenedor, junto com a decisão sobre as licenças do Google | Guardar no repositório o texto oficial de cada licença de código aberto e incluí-lo no aviso |
-
 ## Histórico
 
 - 2026-12-23 — Todas — configurações do aplicativo em uma tela
+- 2026-12-24 — Abrir e sair, Licenças de terceiros — tela inicial nova; texto oficial de cada licença no aviso

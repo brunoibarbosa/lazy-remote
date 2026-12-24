@@ -25,7 +25,10 @@ virtual. Ele aceita Android 10 (API 29) ou mais novo e tem `targetSdk` 35.
 1. Leitura da documentação oficial do Android e do Windows, e do código do Android publicado pelo Google (AOSP), nas
    versões 10 a 17.
 2. Leitura do código de aplicativos abertos de acesso remoto, só como estudo.
-3. Experimentos no aparelho: **ainda não feitos**. A lista está em [Experimentos](#experimentos).
+3. Experimentos no celular do mantenedor, em 2026-12-24: Redmi Note 11 (`2201117TL`), Android 13 com HyperOS,
+   navegação por gestos e teclado Gboard. Um aplicativo de teste, que só registra e não envia nada, ficou na tela. O
+   teclado, o mouse e o touchpad foram **simulados** com as ferramentas `hid` e `uinput` do próprio Android; nenhum
+   aparelho físico foi usado. A lista está em [Experimentos](#experimentos).
 
 Não foram lidos o código dos fabricantes (Samsung, Xiaomi, Motorola), o Android 12L nem o modo desktop dos aparelhos.
 
@@ -35,6 +38,8 @@ Cada resultado traz a origem:
 - **Código:** lido no código do Android, sem executar. É o **observado** da
   [política de segurança](../../governance/safety.md#definições).
 - **Deduzido:** conclusão a partir dos dois.
+- **Aparelho:** visto nos experimentos. É o **confirmado** da política de segurança, só para esse celular e essa
+  versão do Android.
 
 ## Resultados
 
@@ -48,7 +53,9 @@ Cada resultado traz a origem:
 | Da atualização de dezembro de 2024 do Android 15 em diante, um aparelho novo que junta teclado e mouse só conta como teclado depois da primeira letra | Código: [classificador] |
 | Um controle de jogo conta como teclado sem letras. Um leitor de código de barras é igual a um teclado completo | Documentado para o controle; deduzido para o leitor |
 | Cada aparelho tem um identificador que continua o mesmo quando ele desliga e volta. Dois aparelhos do mesmo modelo podem ter o mesmo | Documentado: [`getDescriptor`] |
-| Não se sabe se um aparelho Bluetooth que dorme para poupar bateria conta como desligado | Experimento E4 |
+| Ligar e desligar um teclado ou um mouse é avisado na hora. Só o teclado muda a configuração, e a tela não é recriada quando o aplicativo declara que trata a mudança | Aparelho: E3 |
+| Ao desligar um teclado com teclas apertadas, as solturas chegam cerca de 200 ms antes do aviso de desligado, **sem** a marca de canceladas | Aparelho: E3 |
+| Não se sabe se um aparelho Bluetooth que dorme para poupar bateria conta como desligado | Experimento E4, que pede um aparelho físico |
 
 Até o Android 16, ligar ou desligar um teclado com letras recria a tela do aplicativo, a não ser que ele declare que
 trata a mudança (`keyboard`, `keyboardHidden` e `navigation`). No Android 17 isso deixa de acontecer. Um mouse comum não
@@ -61,15 +68,23 @@ muda nada. Documentado: [mudanças de configuração].
 | Posição, botões, roda vertical e horizontal e botões laterais chegam ao aplicativo sem nenhum modo especial | Documentado e código: [eventos do mouse] |
 | A roda chega como número de passos, com o mesmo sinal do Windows, em que um passo vale 120. Em versões recentes (atualização do Android 15 em diante) pode vir em frações | Documentado: [`AXIS_VSCROLL`], [`MOUSEINPUT`]. As frações, no código |
 | O botão lateral "voltar" chega duas vezes: como botão e como a tecla Voltar do Android. A tecla traz o mouse como origem | Código: [botões laterais] |
-| Em alguns aparelhos o botão **direito** também chega como a tecla Voltar | Tratado no código de outros aplicativos: [Moonlight], [bVNC]. Experimento E2 |
+| Os dois botões laterais chegaram **só** como teclas, Voltar e Avançar, com o mouse como origem e sem número de posição | Aparelho: E2 |
+| Em alguns aparelhos o botão **direito** também chega como a tecla Voltar | Tratado no código de outros aplicativos: [Moonlight], [bVNC]. No aparelho testado, os botões direito e do meio chegam como botões: E2 |
 | O ponteiro do Android pode ser escondido sobre o aplicativo | Documentado: [`TYPE_NULL`] |
 | Rolar com dois dedos em um touchpad chega como toque e arraste, não como roda. Do Android 14 em diante a rolagem e a pinça vêm identificadas; do 10 ao 13, não | Documentado: [`CLASSIFICATION_TWO_FINGER_SWIPE`], [`CLASSIFICATION_PINCH`]; antes do 14, código |
+| No Android 13, tocar, rolar com dois dedos e tocar e deslizar chegam iguais: um dedo na tela, sem botão apertado. A pinça chega como dois dedos | Aparelho: E11 |
 
 **As barras do Android voltam quando o ponteiro para na borda.** Com as barras escondidas, meio segundo com o ponteiro
 parado na primeira ou na última linha da tela tem o efeito de um deslize da borda: as barras aparecem por cima do
 aplicativo por cerca de 2 segundos. Do Android 14 em diante, com navegação por gestos, vale também nas laterais.
 Arrastar a partir da borda tem o mesmo efeito. Nenhum trecho lido permite que o aplicativo desligue isso. Código:
-[ponteiro na borda], [tempo das barras]. Experimento E1.
+[ponteiro na borda], [tempo das barras].
+
+**No aparelho testado isso não acontece** (E1): as barras não voltaram com o ponteiro parado em nenhuma das quatro
+bordas, nem ao arrastar a partir da borda de cima. Em troca, o HyperOS guarda uma faixa de cerca de 20 dp em cada
+lateral, nos 60% do meio da altura. Com o ponteiro ali, o aplicativo não recebe os movimentos. O clique chega na posição
+certa, mas como um toque com o botão marcado, sem os eventos próprios de botão (`ACTION_BUTTON_PRESS` e
+`ACTION_BUTTON_RELEASE`). A posição em que o ponteiro entrou na faixa vem no aviso de que ele saiu da janela.
 
 **Prender o ponteiro ao aplicativo** (captura, usada por jogos) evita as barras, porque o Android passa a entregar só o
 deslocamento do mouse. O custo:
@@ -94,6 +109,13 @@ Teclas que o aplicativo recebe, do Android 10 ao 17 (código: [teclas no Android
 | `Win` sozinha, `Win` com outra tecla, `Alt`+`Tab` | Android |
 | Início, Recentes, Ligar, brilho | Android |
 
+No aparelho (E5), a tabela se confirmou, com uma diferença: o HyperOS também guarda a tecla **Menu**, que abre os
+aplicativos recentes. Dois detalhes importam para não deixar tecla presa:
+
+- Em `Alt`+`Tab`, o `Alt` chega e se repete normalmente. Quando o `Tab` é apertado, o Android manda a soltura do `Alt`
+  com a marca de cancelada, cerca de 70 ms antes de a janela perder o foco.
+- A tecla que completa a combinação chega só como soltura, sem aperto: o `Tab` de `Alt`+`Tab` e o `D` de `Win`+`D`.
+
 - Uma permissão nova do Android 16 (segunda atualização) entrega `Win` e `Alt`+`Tab` ao aplicativo, mas cada toque no
   `Esc` passa a mostrar um aviso do Android, e segurar o `Esc` fecha o aplicativo. Documentado: [`CAPTURE_KEYBOARD`]. O
   efeito no `Esc` está no código.
@@ -104,6 +126,10 @@ Teclas que o aplicativo recebe, do Android 10 ao 17 (código: [teclas no Android
 - Com um teclado com letras ligado, o teclado virtual não abre, nem a pedido do aplicativo, e mesmo assim recebe a tecla
   física antes do aplicativo. Um campo de texto com foco fica com copiar, colar, setas e `Tab`. Código:
   [teclado virtual e físico].
+- No aparelho (E6), com um campo de texto em foco, o Gboard ficou com o aperto das letras e dos números, e só a soltura
+  chegou ao aplicativo. Tudo chega, na ordem, quando o aplicativo trata a tecla **antes** do teclado virtual
+  (`dispatchKeyEventPreIme`). O teclado virtual não abre com um teclado físico ligado (E10).
+- A primeira repetição de uma tecla segurada vem depois de cerca de 400 ms; as outras, a cada 50 ms (aparelho, E7).
 
 ### Repetir a tecla no Windows
 
@@ -119,7 +145,8 @@ O Android informa três coisas sobre cada tecla:
   configurações do Android (deduzido do código).
 - A documentação diz que os números de `getScanCode()` "variam de aparelho para aparelho", e também que eles são os
   códigos do Linux ([código da tecla], [códigos do Linux]). Para um teclado USB ou Bluetooth, o número vem da norma USB
-  (deduzido). Experimento E7.
+  (deduzido). No aparelho (E7), com o Android em um teclado americano, todas as teclas próprias do ABNT2 vieram com o
+  número certo: `Ç` 39, `~` 40, `´` 26, `'` 41, `[` 27, `]` 43, `/` 89, `\` 86 e `.` do teclado numérico 121.
 - No Windows, `SendInput` com `KEYEVENTF_SCANCODE` repete a tecla pela posição, e o Windows aplica o idioma configurado
   nele. Documentado: [`KEYBDINPUT`].
 - Num Lock e Pause aparecem na tabela da Microsoft com um código em comum (`0x45`). Para essas duas, o código virtual da
@@ -137,11 +164,14 @@ O Android informa três coisas sobre cada tecla:
 | Fato | Origem |
 |---|---|
 | Escondidas as barras, um deslize da borda as mostra por cerca de 2 segundos, sobre o aplicativo | Documentado: [tela inteira]; o tempo, no código |
-| Na navegação por gestos, o Voltar pede **dois** deslizes: o primeiro mostra as barras, o segundo volta | Código: [gesto com as barras escondidas]. Experimento E8 |
+| Na navegação por gestos, o Voltar pede **dois** deslizes: o primeiro mostra as barras, o segundo volta | Código: [gesto com as barras escondidas] |
+| No HyperOS basta **um** deslize, dos dois lados, com o celular em pé ou deitado | Aparelho: E8 |
+| No HyperOS, o gesto de Voltar funciona mesmo na faixa da borda que o aplicativo reservou para si (`systemGestureExclusion`), com as barras à mostra ou escondidas | Aparelho: E13 |
 | Existe um modo em que o Voltar funciona com um deslize (Android 12 em diante), mas nele as barras voltam para ficar quando o ponteiro para na borda | Código |
 | Na primeira vez que um aplicativo esconde as barras, o Android mostra o próprio aviso, com o botão "Entendi" | Código: [aviso do Android] |
-| Esse aviso deve tomar o foco: as teclas parariam até o toque em "Entendi" | Deduzido. Experimento E9 |
-| Do Android 12 em diante, a barra de navegação volta enquanto o teclado do celular está aberto, mesmo que o aplicativo a tenha escondido. Do 13 em diante, o fabricante pode desligar isso | Código: [barra com o teclado aberto]. Experimento E12 |
+| Esse aviso deve tomar o foco: as teclas parariam até o toque em "Entendi" | Deduzido. O HyperOS não mostra esse aviso, e as teclas chegam na hora: E9 |
+| Do Android 12 em diante, a barra de navegação volta enquanto o teclado do celular está aberto, mesmo que o aplicativo a tenha escondido. Do 13 em diante, o fabricante pode desligar isso | Código: [barra com o teclado aberto] |
+| No aparelho deitado, com navegação por gestos, a barra de navegação volta embaixo do teclado, com 16 dp de altura, e some quando ele fecha. A de status continua escondida | Aparelho: E12 |
 | Do Android 10 ao 14, o recorte da câmera pode deixar uma faixa preta; do 15 em diante, a imagem pode ficar por baixo dele | Documentado: [recorte da câmera] |
 
 ### Aplicativos parecidos
@@ -158,38 +188,45 @@ O Android informa três coisas sobre cada tecla:
 1. A tecla deve ser enviada pela **posição**. É a única forma que preserva ABNT2, acentos, atalhos com pontuação, AltGr
    e tecla segurada sem depender do idioma escolhido no Android. O idioma do Windows precisa ser o do teclado.
 2. O mouse pode ser usado sem captura: a posição, os botões e a roda bastam. O preço são as barras do Android quando o
-   ponteiro para na borda. O experimento E1 diz se isso é aceitável no uso.
+   ponteiro para na borda, que no aparelho testado não aparecem.
 3. A lista de aparelhos do Android serve para **oferecer** o modo sem controles, mas erra nos dois sentidos. Ela não
    deve decidir se uma tecla vale.
 4. `Win` e `Alt`+`Tab` não chegam ao aplicativo. `Ctrl`+`Esc` e `Ctrl`+`Alt`+`Tab` fazem o mesmo papel no Windows.
-5. O Voltar que sai do modo sem controles é o do celular. O que vem do mouse precisa ser separado pela origem.
+5. O Voltar que sai do modo sem controles é o do celular. O que vem do mouse precisa ser separado pela origem, e os
+   botões laterais precisam ser aceitos das duas formas: como botão e como tecla.
+6. O aplicativo tem de tratar a tecla antes do teclado virtual, ignorar uma soltura sem aperto e cuidar da soltura que o
+   Android marca como cancelada.
+7. Reservar a borda da tela não impede o Voltar em todos os celulares. Um deslize que começa na borda pode ser perdido.
 
 ## Experimentos
 
-Um aplicativo de teste que esconde as barras e registra teclas, movimentos, aparelhos e trocas de foco cobre a lista.
-Ele não envia nada ao computador.
+Feitos em 2026-12-24, no aparelho e do modo descritos no [método](#método). Os detalhes estão nos
+[resultados](#resultados).
 
-Antes de fechar as especificações, porque o resultado muda o comportamento:
-
-| Nº | O que fazer | O que decide |
+| Nº | O que foi feito | Resultado |
 |---|---|---|
-| E1 | Com as barras escondidas, parar o ponteiro 1 s em cada uma das quatro bordas, clicar ali e arrastar a partir delas | Se o mouse sem captura é aceitável |
-| E2 | Registrar a origem do Voltar: gesto, barra, botão lateral, botão direito e tecla do teclado | Como separar o Voltar do celular do que vem do mouse |
-| E4 | Listar os aparelhos com só o mouse ligado e com o teclado; deixar um deles parado até dormir | Se um aparelho que dorme conta como desligado |
-| E7 | Apertar as teclas próprias do ABNT2 com o Android em inglês e em português | Se a posição da tecla é confiável, sem mudar com o idioma |
-| E8 | Contar os deslizes até o Voltar funcionar com as barras escondidas | O texto do aviso de saída |
-| E9 | Entrar na tela inteira pela primeira vez e digitar sem tocar em "Entendi" | Se as teclas param de chegar |
+| E1 | Com as barras escondidas, ponteiro parado nas quatro bordas, clique ali e arrastar a partir de cima | As barras não voltam. O HyperOS guarda uma faixa de 20 dp nas laterais |
+| E2 | Cada botão do mouse e a tecla Voltar de um teclado | Botões laterais chegam só como teclas, com o mouse como origem. Botão direito não vira Voltar |
+| E3 | Ligar e desligar um teclado e um mouse, também com teclas apertadas | A tela não é recriada. As solturas chegam sem a marca de canceladas |
+| E5 | As combinações da tabela de teclas, `Win`+`D` e `Alt`+`Tab` com o `Alt` já segurado | A tabela vale. O HyperOS também guarda a tecla Menu. O `Alt` chega antes e é solto como cancelado |
+| E6 | Teclado físico com o Gboard aberto e um campo de texto em foco | O Gboard fica com o aperto de letras e números, a menos que a tecla seja tratada antes dele |
+| E7 | Teclas próprias do ABNT2, com o Android em um teclado americano, e uma tecla segurada | Todas as posições certas |
+| E8 | Voltar por gesto com as barras escondidas, dos dois lados, em pé e deitado | Basta um deslize |
+| E9 | Primeira vez em que o aplicativo esconde as barras, digitando em seguida | O HyperOS não mostra aviso, e as teclas chegam |
+| E10 | Pedir o teclado virtual com o teclado físico ligado | O teclado virtual não abre |
+| E11 | Touchpad externo: mover, tocar, rolar com dois dedos, pinça, tocar e deslizar | Nenhum gesto chega com um botão apertado. Tocar e deslizar é igual a rolar |
+| E12 | Celular deitado, barras escondidas, abrir e fechar o teclado do celular | Volta só a barra de navegação, embaixo do teclado |
+| E13 | Gesto de Voltar a partir da borda reservada ao aplicativo e a partir da borda livre | O Voltar funciona nos dois casos |
 
-Durante a implementação:
+Ainda não feitos, porque pedem outro aparelho ou outra configuração. Nenhum deles muda o comportamento especificado, que
+já prevê os dois resultados:
 
-| Nº | O que fazer | O que confere |
-|---|---|---|
-| E3 | Ligar e desligar o teclado durante a sessão | Que a tela não é recriada |
-| E5 | Apertar as combinações da tabela de teclas e `Win`+`D` | Se o fabricante reserva outras, e se o `Alt` chega antes de o Android tomar o `Alt`+`Tab` |
-| E6 | Digitar no teclado físico com teclados virtuais diferentes instalados | Que o teclado virtual não troca nem engole a tecla |
-| E10 | Pedir o teclado virtual com o teclado físico ligado | O que o botão `"Mostrar teclado"` consegue abrir |
-| E11 | Em um touchpad externo: tocar, rolar com dois dedos, fazer a pinça e tocar e deslizar | Que só o último chega com o botão apertado |
-| E12 | Com o celular deitado e as barras escondidas, abrir o teclado do celular, com a navegação por gestos e por botões | Se a barra de navegação volta, de que lado fica e se cobre a barra de teclas especiais |
+| Nº | O que falta |
+|---|---|
+| E4 | Um mouse ou teclado sem fio de verdade, parado até dormir: se conta como desligado |
+| E6 | Outros teclados virtuais |
+| E7 | O Android com o teclado em português |
+| E12 | A navegação por botões |
 
 ## Evidências
 

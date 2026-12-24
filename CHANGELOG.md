@@ -8,6 +8,18 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 
 ### Adicionado
 
+- App: um teclado e um mouse ligados ao celular controlam o computador, com o idioma de teclado do Windows (SPEC-007).
+- App: modo imersivo, que mostra só a tela do computador, para usar com o teclado e o mouse. Ele começa pelo botão, pelo
+  aviso, por `Ctrl`+`Alt`+`Shift`+`Enter` ou sozinho, conforme as configurações (SPEC-008).
+- App: tela nova da sessão, nos modos retrato e paisagem, com área de trackpad, rolagem, botões de clique, painel de
+  atalhos, lista de telas e aviso de conexão lenta (SPEC-009).
+- App: telas novas para escolher o computador, digitar o endereço, ler o QR Code e informar o PIN. Sem acesso à câmera,
+  o leitor explica como permitir (SPEC-002).
+- App: configurações de velocidade do cursor, tema e modo imersivo automático, e lista das licenças de terceiros
+  (SPEC-010).
+- Host e app: com a opção `-pin once` do host, o PIN só é pedido na primeira vez de cada celular. O terminal mostra os
+  celulares autorizados e permite remover cada um (SPEC-011).
+- App: aviso quando o computador não consegue capturar a tela (SPEC-003).
 - Host: captura de tela pela GPU (DXGI), com GDI como alternativa automática quando ela não está disponível (SPEC-003).
 - Host: vídeo em H.264 opcional, com `ffmpeg` no PATH e a opção `-codec h264` (SPEC-003).
 - O app avisa quando o Windows mostra uma tela protegida, como a que pede a senha (SPEC-003).
@@ -22,11 +34,15 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
   rolagem segue os dedos nos dois sentidos (SPEC-004).
 - App: a imagem é suavizada ao mudar de tamanho, para o texto pequeno não perder traços (SPEC-003).
 - App: o campo de digitação pede ao teclado do celular que não faça sugestões (SPEC-005).
+- Protocolo na versão 3: o host e o app precisam ser atualizados juntos (SPEC-001).
 
 ### Corrigido
 
 - Tela preta no app quando a captura falhava: o host deixa de enviar o quadro e o vídeo volta quando a captura se
   recupera (SPEC-003).
+- App: a imagem não fica mais preta ao voltar da tela inicial do celular (SPEC-003).
+- Host: a imagem não aparece mais preta por um instante ao começar a sessão e ao trocar de tela, nem antiga quando a
+  captura volta depois de uma interrupção (SPEC-003).
 - Conexão que cai no meio de uma mensagem não encerra mais a sessão: o app reconecta sem pedir outro PIN (SPEC-001).
 - Host: ao trocar de monitor, a imagem do monitor anterior não aparece mais como se fosse a do escolhido, e a última
   mudança da tela sempre chega ao celular (SPEC-003).
@@ -45,7 +61,8 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 - App: o aviso "Recuperando vídeo…" some quando a imagem volta (SPEC-003).
 - App, modo Toque Direto: um duplo toque sem pressa também vira duplo clique (SPEC-004).
 - App: uma sessão nova sempre começa no modo Trackpad (SPEC-004).
-- App: a espera por PIN errado em um computador não vale mais para outro, lido por QR Code (SPEC-002).
+- App: a espera por PIN errado em um computador não vale mais para outro, lido por QR Code, e a contagem dela continua
+  certa depois de o celular dormir (SPEC-002).
 - App: `Ctrl`, `Alt`, `Shift` e `Win` são soltos quando o Android recolhe o teclado, e a barra mostra só os que estão
   pressionados no computador (SPEC-005).
 - App: a palavra ainda sublinhada no teclado do celular não se perde nem sai fora de ordem ao usar as teclas especiais,
@@ -56,7 +73,12 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
   não vira mais outro atalho (SPEC-005).
 - App: as teclas especiais, inclusive os modificadores, se apresentam ao leitor de tela como botões (SPEC-005).
 - App: mover o cursor pelo teclado do celular não troca nem perde mais letras (SPEC-005).
+- App: segurar o Backspace do teclado do celular com o campo vazio continua apagando até ele ser solto (SPEC-005).
+- Host: uma tecla ou um botão que o Windows não deixa soltar durante uma tela protegida é solto quando ela sai
+  (SPEC-007).
 - App: no Android 15 ou mais novo, as telas deixam de ficar por baixo da barra de status e da barra de navegação.
+- Host: o terminal cabe na janela em que está aberto. Quando falta altura, saem as linhas em branco e, se preciso, o QR
+  Code (SPEC-002).
 
 ### Segurança
 

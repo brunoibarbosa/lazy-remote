@@ -4,7 +4,7 @@ title: Teclado virtual e teclas especiais
 status: Approved
 created: 2026-12-09
 updated: 2026-12-24
-related: [FR-004, NFR-001, RULE-002, ADR-0001, ADR-0003, ADR-0005, ADR-0006, SPEC-001, SPEC-003]
+related: [FR-004, NFR-001, RULE-002, ADR-0001, ADR-0003, ADR-0005, ADR-0006, ADR-0012, SPEC-001, SPEC-003, SPEC-007, SPEC-009]
 superseded_by:
 ---
 
@@ -35,7 +35,9 @@ a tabela fechada de códigos de tecla do protocolo (`Key`), a captura sem perda 
 
 - Enquadramento binário e confirmações (`InputAck`/`InputRejected`), definidos em
   [SPEC-001](SPEC-001-session-protocol.md).
-- Macros graváveis, teclas multimídia e teclado ou mouse físicos ligados ao celular.
+- Macros graváveis e teclas multimídia.
+- Teclado e mouse ligados ao celular ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md)).
+- Outros controles da tela da sessão, inclusive o painel de atalhos ([SPEC-009](SPEC-009-session-screen.md)).
 - Layout de teclado personalizado desenhado do zero no Android (o texto comum usa o teclado virtual do sistema).
 
 ## Comportamento
@@ -101,7 +103,8 @@ sentinela, para que a tecla Backspace do IME continue gerando eventos mesmo sem 
      `Key(Backspace, 1)` + `Key(Backspace, 0)` e restaura o sentinela local.
    - Ação de confirmação/Enter do IME (`KEYCODE_ENTER` / ação `IME_ACTION_NONE`): envia `Key(Enter, 1)` +
      `Key(Enter, 0)`.
-2. **Com modificador `Ctrl`, `Alt` ou `Win` ativo:**
+2. **Com modificador `Ctrl`, `Alt` ou `Win` ativo** na barra, ou com `Ctrl` ou `Alt` apertado em um teclado ligado ao
+   celular ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#uso-junto-com-o-toque-e-a-barra-de-teclas)):
    - Só vale a tecla que o usuário tocou. Para isso o campo recomeça vazio quando o modificador é ativado e depois de
      cada tecla: sem o texto anterior, o teclado virtual não tem o que corrigir, completar ou apagar no lugar dela.
    - Ao receber letra ASCII (`a`–`z`, `A`–`Z`), dígito (`0`–`9`), espaço (`' '`) ou `Enter` do teclado virtual, o
@@ -123,8 +126,8 @@ sentinela, para que a tecla Backspace do IME continue gerando eventos mesmo sem 
 **Ordem entre a digitação e as ações:**
 
 - Antes de uma tecla especial, de um clique, aperto ou soltura do arrastar com o mouse, de um toque em um modificador e
-  de ocultar o teclado (pela barra, pelo Android ou quando o app vai para segundo plano), o texto em composição é
-  enviado, e só depois sai a ação. Esse envio não consome o modificador *one-shot* destinado à ação.
+  de [ocultar o teclado](#ocultar-o-teclado), o texto em composição é enviado, e só depois sai a ação. Esse envio não
+  consome o modificador *one-shot* destinado à ação.
 - Depois de uma tecla especial (inclusive `Enter` e `Tab` do teclado virtual), de um toque em `Ctrl`, `Alt` ou `Win`,
   de um atalho (inclusive `Ctrl+Backspace`), de um texto digitado com um desses modificadores ativo ou de um clique,
   aperto ou soltura do arrastar, o campo volta ao sentinela: o que estava nele deixa de corresponder ao que está antes
@@ -132,6 +135,17 @@ sentinela, para que a tecla Backspace do IME continue gerando eventos mesmo sem 
   mexido, e `Shift` também não mexe nele, porque sozinho não forma atalho com o que o teclado virtual digita.
 - Zerar o campo reinicia o teclado virtual, o que encerra a composição. Uma mudança que o teclado tenha feito no
   campo anterior e chegue depois da ação é descartada.
+- Uma tecla ou um clique de um teclado ou mouse ligado ao celular conta como uma ação da barra ou do toque.
+
+### Ocultar o teclado
+
+O teclado virtual e a barra de teclas especiais abrem e fecham juntos. Eles fecham:
+
+- pelo botão `"Ocultar teclado"`, pelo Voltar do Android ou pela tecla de recolher do próprio teclado;
+- ao abrir o painel de atalhos, a lista de telas ou um diálogo e ao mudar de modo de tela
+  ([SPEC-009](SPEC-009-session-screen.md));
+- quando o app vai para segundo plano;
+- em `Reconnecting`, sem enviar nada.
 
 ### Modificadores na barra de teclas especiais
 
@@ -140,16 +154,24 @@ Cada modificador tem três estados, controlados pelo toque:
 | Ação no modificador (`Ctrl`, `Alt`, `Shift`, `Win`) | Estado resultante | Evento enviado |
 |---|---|---|
 | 1 toque (estando inativo) | **Ativo para o próximo comando** (*one-shot*) | `Key(mod, 1)` |
-| Próxima tecla (`Key`), atalho ou clique de mouse | Volta para **Inativo** ao fim do comando | `Key(mod, 0)` logo após a soltura da tecla/clique |
+| Próxima tecla (`Key`), atalho ou clique de mouse, inclusive de um aparelho ligado ao celular ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#uso-junto-com-o-toque-e-a-barra-de-teclas)) | Volta para **Inativo** ao fim do comando | `Key(mod, 0)` logo após a soltura da tecla/clique |
 | 2 toques em até 350 ms (exceto `Win`) ou toque longo (≥ 350 ms) | **Travado** (*locked*) | `Key(mod, 1)` (se ainda não estava pressionado); permanece pressionado por vários comandos (ex.: `Alt+Tab+Tab`, `Ctrl+clique`) |
 | 1 toque (estando ativo ou travado) | Volta para **Inativo** | `Key(mod, 0)` |
-| Ocultar o teclado virtual com modificador ativo ou travado, pela barra ou pelo próprio Android (Voltar ou a tecla de recolher) | Todos os modificadores voltam para **Inativo** | `Key(mod, 0)` para cada modificador pressionado |
+| [Ocultar o teclado](#ocultar-o-teclado) com modificador ativo ou travado | Todos os modificadores voltam para **Inativo** | `Key(mod, 0)` para cada modificador pressionado |
 
 - **`Win` sem outra tecla:** tocar uma vez ativa `Win` (`Key(Win, 1)`); tocar de novo, mesmo em seguida, envia
   `Key(Win, 0)`, e é essa soltura que abre o Menu Iniciar do Windows (documentado). Por isso `Win` não trava com dois
   toques, só com o toque longo.
+- **`Alt` ou `Win` que nada usou:** quando ele é solto sem o usuário pedir, ao ocultar o teclado ou antes de um texto
+  que não vira atalho, o cliente mantém o `Ctrl` apertado durante a soltura, para nenhum menu abrir no Windows, como na
+  [SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#nada-fica-apertado). O segundo toque em `Win` continua abrindo o
+  Menu Iniciar.
 - **Combinação `Ctrl+Alt+Del`:** se `Ctrl` e `Alt` estiverem ativos e o usuário tocar em `Del`, o cliente avisa que o
   Windows não aceita `Ctrl+Alt+Del` remotamente, não envia o `Del` e solta os modificadores one-shot. A sessão continua.
+  Vale também para a mistura da barra com um teclado ligado ao celular
+  ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#teclado)).
+- **Tecla da barra segurada:** cada toque envia um aperto e uma soltura; segurar não repete. Para repetir, o usuário
+  toca de novo ou segura a tecla no teclado virtual, quando ela existe lá.
 
 ### Injeção no host Windows
 
@@ -160,8 +182,8 @@ Cada modificador tem três estados, controlados pelo toque:
   `Injector.Key(vk, extended, pressed)` e atualiza o conjunto de teclas pressionadas da sessão. A soltura de uma tecla
   que a sessão não mantém pressionada só é confirmada, sem chamar o `Injector`.
 - **Soltura de teclas presas:** em queda, `Close`, revogação no host ou `ReleaseAll`, o host chama `Injector.Key` com
-  `pressed = 0` para todas as teclas marcadas como pressionadas pela sessão. A tecla que o Windows se recusar a soltar
-  continua marcada, e a próxima soltura tenta de novo.
+  `pressed = 0` para todas as teclas marcadas como pressionadas pela sessão. A ordem da soltura e o que acontece com uma
+  tecla que o Windows se recusa a soltar estão na [SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#no-host).
 - **Confiabilidade e ordem:** nenhum evento `Key` ou `Text` é agrupado ou descartado em sessão `Active`; cada evento é
   processado em ordem de `seq` pelo executor único e confirmado por `InputAck(last_seq, applied_us)` em até 10 ms
   ([SPEC-001](SPEC-001-session-protocol.md)).
@@ -221,21 +243,23 @@ Cada modificador tem três estados, controlados pelo toque:
 | AC-4 | `Text` com 0 bytes ou > 1024 bytes gera `InputRejected(out_of_range)`; `Text` contendo `U+0000`–`U+001F` ou `U+007F` gera `InputRejected(invalid_text)`, sem chamar o `Injector`. | ADR-0003 | Teste de unidade em `internal/protocol` e de integração em `internal/server` com `Injector` simulado |
 | AC-5 | Modificador em modo one-shot envia `Key(mod, 1)`, mantém ativo até a próxima tecla/atalho/clique e envia `Key(mod, 0)` automaticamente depois; em modo travado permanece pressionado por múltiplos comandos até ser tocado novamente. | FR-004, ADR-0003 | Teste de unidade em `:client-core` |
 | AC-6 | Com `Ctrl`, `Alt` ou `Win` ativo, letra (`a`–`z`/`A`–`Z`), dígito (`0`–`9`) ou espaço vindo do IME gera `Key` em vez de `Text`, inclusive o caractere ainda em composição, uma única vez, e apagar gera um único `Backspace`, qualquer que seja o texto digitado antes e onde quer que esteja o cursor do campo. O espaço que o IME põe sozinho antes da letra não gera evento, e vários caracteres de uma vez saem como `Text`, com o one-shot já solto. | FR-004, ADR-0003 | Teste de unidade em `:client-core` |
-| AC-7 | Ocultar o teclado com modificadores ativos, pela barra ou pelo Android, envia `Key(mod, 0)` para cada um; queda, `Close`, revogação ou `ReleaseAll` faz o host soltar todas as teclas pressionadas no `Injector` simulado, e a soltura que o Windows recusa é tentada de novo na próxima. | FR-004, ADR-0003 | Teste de integração com `Injector` simulado; o teclado recolhido pelo Android, no aparelho (`VAL`) |
+| AC-7 | Ocultar o teclado com modificadores ativos, por qualquer um dos caminhos descritos, envia `Key(mod, 0)` para cada um, com o `Ctrl` apertado enquanto solta um `Alt` ou um `Win` que nada usou; queda, `Close`, revogação ou `ReleaseAll` faz o host soltar todas as teclas pressionadas no `Injector` simulado. A soltura que o Windows recusa está na [SPEC-007](SPEC-007-physical-keyboard-and-mouse.md) AC-20. | FR-004, ADR-0003 | Teste de unidade em `:client-core` e de integração em `internal/server` com `Injector` simulado; o teclado recolhido pelo Android, no aparelho (`VAL`) |
 | AC-8 | Em sessão simulada estável com ≥ 150 eventos de teclado (≥ 30 s a ≥ 5 eventos/s), 100% dos eventos são confirmados por `InputAck` sem agrupamento nem descarte. | FR-004, NFR-001 | Teste de integração com relógio e `Injector` simulados |
 | AC-9 | Nenhum teste automatizado desta especificação chama `SendInput` real ou digita na sessão do usuário. | RULE-002, ADR-0005 | Verificação automática em `scripts/verify.sh` e revisão |
 | AC-10 | Em sessão real na rede de NFR-001 (≥ 30 s, ≥ 5 eventos/s): 0% de perda de eventos de teclado, latência de entrada ≤ 50 ms (percentil 95), entrega correta de texto via `KEYEVENTF_UNICODE`, teclas especiais, setas, `F1`–`F12` e atalhos com modificadores usando o IME do aparelho do mantenedor. | FR-004, NFR-001, ADR-0003, ADR-0006 | Validação manual registrada (`VAL`), liberada pelo gate de operação irreversível |
 | AC-11 | `Win` tocado duas vezes, mesmo em até 350 ms, envia `Key(Win, 1)` e `Key(Win, 0)` e volta a inativo; o toque longo trava `Win`. Com `Ctrl` e `Alt` ativos, `Del` não é enviado e o aviso é exibido. | FR-004, ADR-0003 | Teste de unidade em `:client-core` |
 | AC-12 | Com palavra em composição, tecla especial, clique, aperto ou soltura do mouse, toque em um modificador e ocultar o teclado enviam a palavra antes da ação. Depois de tecla especial, `Enter` ou `Tab` do IME, toque em `Ctrl`, `Alt` ou `Win`, atalho, clique ou aperto, o campo volta ao sentinela (um campo sem texto não muda, e `Shift` não mexe nele), e uma mudança feita no campo anterior é descartada. | FR-004, ADR-0006 | Teste de unidade em `:client-core`; o reinício do teclado virtual, no aparelho (`VAL`) |
 | AC-13 | Texto já enviado que volta a ser marcado como composição não gera evento; apagar dentro dela envia os `Backspace` na hora e substituir espera a confirmação. Confirmado o texto, o computador fica igual ao campo, qualquer que seja a sequência de mudanças, e nunca recebe meio par substituto. | FR-004, ADR-0006 | Teste de unidade em `:client-core` |
+| AC-14 | Segurar Backspace no teclado virtual com o campo vazio continua apagando no computador até a tecla ser solta. | FR-004, ADR-0006 | Validação no aparelho (`VAL`) |
 
 ## Casos-limite
 
 - **Colar texto longo pelo teclado virtual (ex.: 2500 bytes):** o cliente divide em 3 eventos `Text` (≤ 1024 bytes cada,
   cortando em fronteira de caractere UTF-8) e envia na ordem exata.
-- **Backspace com campo vazio no Android:** o caractere sentinela garante que o toque em Backspace no IME continue
-  gerando `Key(Backspace, 1)` + `Key(Backspace, 0)` repetidamente (e o botão `Backspace` na barra especial oferece
-  caminho direto independente do IME). Apagar uma palavra que ainda estava em composição não envia nada.
+- **Backspace com campo vazio no Android:** o caractere sentinela garante que cada toque em Backspace no IME gere
+  `Key(Backspace, 1)` + `Key(Backspace, 0)`, e segurar a tecla continua apagando, porque o campo não recomeça a cada
+  caractere. O botão `Backspace` da barra especial é um caminho que não depende do IME. Apagar uma palavra que ainda
+  estava em composição não envia nada.
 - **Cursor do campo movido pelo teclado virtual** (deslizar o dedo na barra de espaço ou usar as setas dele): o cursor
   não passa para antes do sentinela, que nunca é enviado. O que for digitado ou apagado no meio do texto deixa o
   computador igual ao campo.
@@ -259,6 +283,8 @@ Cada modificador tem três estados, controlados pelo toque:
   reconectar, o teclado só volta quando o usuário o abre.
 - **Android recolhe o teclado sozinho** (Voltar ou a tecla de recolher do próprio teclado): vale como `"Ocultar
   teclado"`; a barra especial sai da tela e nenhum modificador continua pressionado no computador.
+- **Teclado virtual que não abre**, por haver um teclado ligado ao celular: a barra especial aparece sozinha
+  ([SPEC-009](SPEC-009-session-screen.md#casos-limite)).
 
 ## Erros
 
@@ -272,26 +298,27 @@ Cada modificador tem três estados, controlados pelo toque:
 
 ## Interface
 
-> **Design aprovado pelo mantenedor em 2026-12-09** ([ui-standards](../governance/ui-standards.md#aprovação)).
-
-- **Acionamento:** botão `"Mostrar teclado"` na barra de ferramentas da tela de sessão
-  ([SPEC-003](SPEC-003-screen-streaming.md)); quando o teclado está visível, muda para `"Ocultar teclado"`.
-- **Layout com teclado aberto:**
-  - Topo: área de vídeo redimensionada acima do teclado, preservando proporção.
-  - Meio (colada acima do teclado do sistema): **barra de teclas especiais** com rolagem horizontal e altura mínima de
-    48 dp.
-  - Base: teclado virtual nativo do Android (IME).
+- **Aprovação:** aprovado pelo mantenedor em 2026-12-24, com a tela da sessão ([SPEC-009](SPEC-009-session-screen.md)).
+- **Referência externa:** documento do OpenPencil do mantenedor, página "App Android".
+- **Acionamento:** botão `"Teclado"` da [tela da sessão](SPEC-009-session-screen.md#onde-fica-cada-controle), com o nome
+  `"Mostrar teclado"` no leitor de tela.
+- **Layout com teclado aberto:** a **barra de teclas especiais** fica colada acima do teclado virtual do sistema, na
+  largura toda, com 56 dp de altura. As teclas rolam para o lado, e o botão `"Ocultar teclado"` fica parado na ponta
+  direita. O que acontece com o vídeo e com os outros controles está na SPEC-009, no
+  [modo retrato](SPEC-009-session-screen.md#modo-retrato) e no
+  [modo paisagem](SPEC-009-session-screen.md#modo-paisagem).
 - **Grupos da barra de teclas especiais:**
   - **Grupo principal:** `Esc`, `Tab`, `Ctrl`, `Alt`, `Shift`, `Win`, `Del`, `Backspace`, `Enter`, `←`, `↑`, `↓`, `→`,
     `Espaço`, `F1–F12` (alterna para o grupo de função).
   - **Grupo `F1–F12`:** `Voltar`, `F1`, `F2`, `F3`, `F4`, `F5`, `F6`, `F7`, `F8`, `F9`, `F10`, `F11`, `F12`.
+  - Cada grupo abre na primeira tecla.
 - **Estados visuais das teclas da barra:**
   - Tecla comum: normal e pressionada.
   - Modificador (`Ctrl`, `Alt`, `Shift`, `Win`):
     - **Inativo:** estilo padrão.
     - **Ativo (próxima tecla):** destaque preenchido + marcador de ponto (`•`); leitor de tela: `"Ctrl ativado para a
       próxima tecla"`.
-    - **Travado:** destaque preenchido + borda dupla e ícone de cadeado pequeno; leitor de tela: `"Ctrl travado. Toque
+    - **Travado:** destaque preenchido + anel em volta e ícone de cadeado pequeno; leitor de tela: `"Ctrl travado. Toque
       para soltar"`.
 - **Fora de `Active`**, a barra não aparece.
 - **Acessibilidade:** áreas de toque ≥ 48 dp; as teclas, inclusive os modificadores, se apresentam ao leitor de tela
@@ -306,3 +333,5 @@ Cada modificador tem três estados, controlados pelo toque:
 - 2026-12-23 — Injeção no host, Interface, AC-1, AC-2, AC-4, AC-7 — soltura sem aperto; barra fora da tela na queda
 - 2026-12-23 — Captura de texto, AC-6, Casos-limite — só a tecla tocada vira atalho; cursor do campo movido pelo teclado
 - 2026-12-24 — Captura de texto, AC-6, AC-12 — o campo recomeça quando `Ctrl`, `Alt` ou `Win` é ativado
+- 2026-12-24 — Captura de texto, Modificadores, Injeção, AC-7, AC-14, Interface — tela nova; teclado ligado ao celular
+- 2026-12-24 — Modificadores, AC-7 — `Alt` ou `Win` sem uso é solto com o `Ctrl` apertado, para nenhum menu abrir

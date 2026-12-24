@@ -23,7 +23,7 @@
 | Execução local | `cd host-windows && go run ./cmd/lazyremote-host` (Android: instalar o APK em um aparelho) |
 | Formatação | `test -z "$(gofmt -l host-windows)"` (o app não tem formatador configurado) |
 | Lint | `cd host-windows && go vet ./...` e `cd android-app && ./gradlew :app:lintDebug` |
-| Testes | `cd host-windows && go test ./...` e `cd android-app && ./gradlew :protocol:test :client-core:test` |
+| Testes | `cd host-windows && go test ./...` e `cd android-app && ./gradlew :protocol:test :client-core:test :app:testDebugUnitTest` |
 | Teste focado | `cd host-windows && go test ./internal/protocol` ou `cd android-app && ./gradlew :client-core:test --tests "*"` |
 | Aviso de terceiros | `sh scripts/generate-notices.sh` (no Windows, pelo Git Bash; gera `THIRD_PARTY_NOTICES.md`) |
 | Verificação completa | `sh scripts/verify.sh` (só o host; o app é verificado pelos comandos acima e pelo job `android` do CI) |
@@ -53,7 +53,7 @@ Estratégia de merge da release: `merge` (`merge` ou `squash`, conforme [process
 - **O que o produto faz:** Aplicativo Android e agente Windows para controle remoto de desktop na rede local usando mouse via touch e teclado virtual.
 - **Operações irreversíveis:** Durante uma sessão remota ativa, o input recebido executa ações reais no Windows do usuário (cliques, atalhos, fechamento de janelas ou exclusão de arquivos).
 - **Sistemas externos:** APIs nativas do Windows (captura de tela e SendInput), FFmpeg opcional no host para stream H.264, rede local (LAN/Wi-Fi) e dispositivo Android físico ou emulador.
-- **Dados do usuário:** Stream visual da tela do PC, eventos de mouse/teclado em trânsito na LAN e PIN local de pareamento. O produto não coleta nem envia dados. **A verificar:** o leitor de QR Code do app (ML Kit, do Google) traz um componente de envio de registros ao Google, e não se sabe se ele envia algo neste uso; a decisão acompanha a pendência das [licenças do Google](#comandos).
+- **Dados do usuário:** Stream visual da tela do PC, eventos de mouse/teclado em trânsito na LAN e PIN local de pareamento. O app guarda o endereço e a impressão digital de cada computador e uma chave para cada um; o host, com a opção `-pin once`, guarda o nome, a impressão digital da chave e as datas de cada celular autorizado. O produto não coleta nem envia dados. **A verificar:** o leitor de QR Code do app (ML Kit, do Google) traz um componente de envio de registros ao Google, e não se sabe se ele envia algo neste uso; a decisão acompanha a pendência das [licenças do Google](#comandos).
 - **Ambientes que nunca podem ser tocados por teste:** Testes automatizados que injetam mouse/teclado real no Windows (SendInput) nunca devem rodar sem isolamento diretamente na sessão ativa de trabalho do usuário.
 
 ## Interface

@@ -1,7 +1,7 @@
 ---
 id: SPEC-008
 title: Modo imersivo
-status: Draft
+status: Approved
 created: 2026-12-23
 updated: 2026-12-24
 related: [FR-005, FR-007, RULE-002, ADR-0006, ADR-0007, ADR-0012, ADR-0013, RES-005, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-009, SPEC-010]
@@ -102,8 +102,8 @@ não muda de tamanho, e o aplicativo não consegue impedir
 - Ao sair, volta a valer a orientação de antes: a que o usuário tinha escolhido por um botão da sessão ou, sem escolha,
   a que o Android dá conforme a posição do celular.
 - Ao sair, o cliente também solta tudo o que está apertado no computador.
-- Na navegação por gestos, o Voltar pode pedir dois deslizes a partir da borda: o primeiro mostra as barras do Android,
-  e o segundo volta.
+- Na navegação por gestos, o número de deslizes depende do celular: em alguns, um basta; em outros, o primeiro mostra as
+  barras do Android, e o segundo volta.
 - `Esc` não sai do modo: vai para o computador, que o usa em muitos programas.
 - O botão lateral "voltar" do mouse não é o Voltar do Android e não sai do modo.
 - Quem entrou no modo sem teclado nem mouse, só para assistir, sai pelo Voltar.
@@ -120,9 +120,11 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 - Quando um teclado ou um mouse é ligado ao celular durante a sessão, com os controles à mostra, o cliente mostra por 10
   segundos um aviso com o que foi ligado e a ação `"Modo imersivo"`.
 - Aparelhos ligados com menos de 2 segundos de diferença aparecem em um só aviso.
-- Cada aparelho é avisado uma vez por sessão. Um que desliga e volta não gera outro aviso.
+- Cada aparelho é avisado uma vez por sessão. Um que desliga antes de o aviso terminar sai dele e é avisado de novo
+  quando volta; depois disso, não. O que está ligado durante o modo imersivo conta como avisado.
 - Os aparelhos que já estavam ligados são avisados quando a sessão entra em `Active` pela primeira vez.
-- O que é ligado em `Reconnecting` ou com um diálogo aberto é avisado quando a sessão volta a `Active`, sem diálogo.
+- O que é ligado em `Reconnecting`, com um diálogo aberto ou com o aplicativo fora da tela ou sem foco é avisado quando
+  isso termina.
 - O aviso não recebe foco: o que é digitado enquanto ele está na tela vai para o computador.
 - Contam como aparelho um teclado externo com letras e um mouse ou touchpad externo. Botões de volume, fones, controles
   de jogo e canetas não contam.
@@ -206,7 +208,7 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 | AC-5 | No modo, o primeiro Voltar do Android sai do modo sem abrir a confirmação; o seguinte abre a confirmação. O Voltar que vem do mouse não sai do modo. | FR-007, FR-005 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
 | AC-6 | Ao desligar o último teclado ou mouse, o modo termina; com outro ainda ligado, continua. Ligar um aparelho de novo devolve o modo, com a opção automática ligada ou não, só quando ele terminou por esse motivo, e a volta espera nas situações do AC-9. | FR-007 | Teste de unidade em `:client-core` |
 | AC-7 | Quem entrou sem teclado nem mouse continua no modo até usar uma das saídas. | FR-007 | Teste de unidade em `:client-core` |
-| AC-8 | O aviso de teclado e mouse aparece uma vez por aparelho em cada sessão, junta os ligados em menos de 2 s, some em 10 s e não aparece durante o modo nem com a opção automática ligada. O que é ligado em `Reconnecting` ou com um diálogo aberto é avisado depois. O aviso não recebe o foco do teclado. | FR-007 | Teste de unidade em `:client-core` com relógio simulado; foco no aparelho (`VAL`) |
+| AC-8 | O aviso de teclado e mouse aparece uma vez por aparelho em cada sessão, junta os ligados em menos de 2 s, some em 10 s e não aparece durante o modo nem com a opção automática ligada. O que é ligado em `Reconnecting`, com um diálogo aberto ou com o aplicativo fora da tela ou sem foco é avisado depois, e um aparelho desligado antes do fim do aviso é avisado de novo quando volta. O aviso não recebe o foco do teclado. | FR-007 | Teste de unidade em `:client-core` com relógio simulado; foco no aparelho (`VAL`) |
 | AC-9 | Com a opção automática ligada, o modo começa ao chegar a `Active` com aparelho ligado e ao ligar um aparelho; depois de uma saída do usuário, só recomeça com um aparelho ainda não ligado nesta sessão ou em outra sessão. Em `Reconnecting`, ou com o teclado, a barra de teclas especiais, a lista, o painel ou um diálogo aberto, espera, e não acontece se o último aparelho for desligado nesse tempo. Com a opção desligada, só começa sozinho no retorno do AC-6. | FR-007 | Teste de unidade em `:client-core` |
 | AC-10 | A opção automática vem desligada e continua como o usuário deixou depois de fechar o aplicativo. | FR-007, ADR-0013 | Validação no aparelho (`VAL`) |
 | AC-11 | O modo continua na reconexão, na volta do segundo plano e quando a tela do aplicativo é recriada; termina em `Ended` e em `Idle`, com as barras do Android de volta. | FR-007, FR-005 | Teste de unidade em `:client-core` e validação no aparelho (`VAL`) |
@@ -215,7 +217,7 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 | AC-14 | Nenhum teste automatizado desta especificação usa rede real ou `SendInput` real. | RULE-002 | Verificação automática em `scripts/verify.sh` e revisão |
 | AC-15 | Com a opção automática desligada, toda sessão começa com os controles à mostra, mesmo que a anterior tenha terminado no modo imersivo. | FR-007 | Teste de unidade em `:client-core` |
 | AC-16 | Entrar no modo passa a tela para paisagem; sair devolve a orientação escolhida por um botão da sessão ou, sem escolha, a que o Android dá conforme a posição do celular. | FR-007 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
-| AC-17 | O aviso de como sair fica 4 segundos na base, também com um aviso da sessão na tela, e só cita o atalho com um teclado físico ligado. | FR-007 | Teste de unidade em `:client-core` com relógio simulado e validação no aparelho (`VAL`) |
+| AC-17 | O aviso de como sair fica 4 segundos na base, contados com a janela do aplicativo em foco, também com um aviso da sessão na tela, e só cita o atalho com um teclado físico ligado. | FR-007 | Teste de unidade em `:client-core` com relógio simulado e validação no aparelho (`VAL`) |
 | AC-18 | Contam como aparelho um teclado externo com letras e um mouse ou touchpad externo; botões de volume, fones, controles de jogo e canetas não contam. | FR-007 | Teste de unidade da classificação em `:client-core`; o que o Android informa, no aparelho (`VAL`) |
 
 ## Casos-limite
@@ -225,8 +227,9 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 - **Entrar com o vídeo pausado:** o botão `"Retomar vídeo"` continua no centro.
 - **Aviso de como sair na tela junto com um aviso da sessão:** o de como sair continua na base até completar os 4
   segundos. Um aviso com botão aparece no centro ao mesmo tempo; outro que use a base aparece depois.
-- **Primeira vez que o Android esconde as barras para o aplicativo:** ele mostra um aviso próprio de tela cheia, com o
-  botão `"Entendi"`. O teclado pode só voltar a valer depois do toque nesse botão.
+- **Primeira vez que o Android esconde as barras para o aplicativo:** em alguns celulares ele mostra um aviso próprio de
+  tela cheia, com o botão `"Entendi"`. O teclado pode só voltar a valer depois do toque nesse botão, e o aviso de como
+  sair espera por ele: os 4 segundos contam com a janela do aplicativo em foco.
 - **Voltar com as barras do Android à mostra:** sai do modo, como em qualquer outro momento.
 - **Celular com outra janela ao lado (tela dividida):** o modo usa a área da janela do aplicativo; as barras do Android
   podem continuar visíveis, porque quem decide é o sistema.
@@ -276,14 +279,8 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
   celular"`.
 - `"Teclado conectado"`, `"Mouse conectado"`, `"Teclado e mouse conectados"`.
 
-## Perguntas em aberto
-
-| Pergunta | Quem responde | Proposta |
-|---|---|---|
-| Quantos deslizes o Voltar pede com as barras escondidas? | Experimento E8 | Se forem dois, o aviso de saída diz `"deslize duas vezes da lateral"` |
-| Um mouse ou teclado que dorme conta como desligado? | Experimento E4 | Se contar, manter a volta automática do modo; se não, retirar essa regra |
-| O aviso do Android na primeira vez tira o foco do teclado? | Experimento E9 | Se tirar, o aviso de como sair espera o toque em `"Entendi"` |
-
 ## Histórico
 
 - 2026-12-23 — Todas — modo sem controles para quem liga teclado e mouse ao celular
+- 2026-12-24 — Sair, Casos-limite — Voltar com um ou dois deslizes; aviso de como sair espera o do Android
+- 2026-12-24 — Aviso de teclado e mouse, AC-8 — o aviso espera o usuário poder ver

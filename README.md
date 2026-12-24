@@ -24,10 +24,10 @@ go test ./...
 # App Android (JDK 17 + Android SDK 35)
 cd android-app
 ./gradlew :app:assembleDebug     # APK em app/build/outputs/apk/debug/
-./gradlew :protocol:test :client-core:test
+./gradlew :protocol:test :client-core:test :app:testDebugUnitTest
 ```
 
-As opções do host (`-port` e `-codec`) estão em [`host-windows/README.md`](host-windows/README.md#opções-do-executável).
+As opções do host (`-port`, `-codec` e `-pin`) estão em [`host-windows/README.md`](host-windows/README.md#opções-do-executável).
 
 ## Verificações
 

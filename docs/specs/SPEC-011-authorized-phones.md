@@ -1,7 +1,7 @@
 ---
 id: SPEC-011
 title: Celulares autorizados e escolha do PIN no computador
-status: Draft
+status: Approved
 created: 2026-12-24
 updated: 2026-12-24
 related: [FR-001, FR-005, FR-010, RULE-001, RULE-002, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0014, RES-006, SPEC-001, SPEC-002, SPEC-006]
@@ -287,6 +287,8 @@ Lazy Remote — sessão ativa com Celular pessoal (192.168.0.23)
   Ctrl+C  sair (encerra a sessão)
 ```
 
+Em `AwaitingReconnect`, a linha do `X` também aparece, se o celular está autorizado.
+
 ### Aplicativo
 
 | Tela | Com um computador que já autorizou o celular |
@@ -300,12 +302,7 @@ Lazy Remote — sessão ativa com Celular pessoal (192.168.0.23)
 
 Nos outros casos, os textos de hoje continuam.
 
-## Perguntas em aberto
-
-| Pergunta | Quem responde | Proposta |
-|---|---|---|
-| A chave guardada pelo Android funciona no TLS 1.3 do aparelho, e quanto tempo ela soma a cada conexão? | Experimentos da [RES-006](../knowledge/research/RES-006-android-keystore-client-key.md#experimento-no-aparelho) | Se não funcionar, a prova passa para mensagens do protocolo, em um novo ADR |
-
 ## Histórico
 
 - 2026-12-24 — Todas — o computador escolhe se o PIN é pedido em toda sessão ou só na primeira vez
+- 2026-12-24 — Terminal do host — a tecla `X` aparece também durante a espera pela reconexão

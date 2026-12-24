@@ -9,7 +9,7 @@ Controlar rapidamente um computador Windows à distância dentro de casa (para u
 
 ## Visão
 
-O **Lazy Remote** permite visualizar e controlar um computador Windows pelo celular Android na rede local com baixa latência, oferecendo interação natural por toque (trackpad virtual e toque direto) e teclado virtual completo.
+O **Lazy Remote** permite visualizar e controlar um computador Windows pelo celular Android na rede local com baixa latência, oferecendo interação natural por toque (trackpad virtual e toque direto) e teclado virtual completo. Com um teclado e um mouse ligados ao celular, ele serve de tela, sem os botões do aplicativo à vista.
 
 ## Objetivos
 
@@ -19,8 +19,8 @@ requisitos. -->
 | ID | Objetivo |
 |---|---|
 | O1 | Visualizar a tela do computador Windows em tempo real no aplicativo Android na rede local (LAN) |
-| O2 | Controlar o cursor e os cliques do mouse via gestos de toque (modo trackpad e modo toque direto) |
-| O3 | Enviar texto pelo teclado virtual do Android e acionar teclas/atalhos de PC (`Ctrl`, `Alt`, `Win`, `Esc`, `Tab`, setas) |
+| O2 | Controlar o cursor e os cliques do mouse via gestos de toque (modo trackpad e modo toque direto) ou com um mouse ligado ao celular |
+| O3 | Enviar texto pelo teclado virtual do Android e acionar teclas/atalhos de PC (`Ctrl`, `Alt`, `Win`, `Esc`, `Tab`, setas), ou usar um teclado ligado ao celular |
 | O4 | Conectar de forma simples e segura na rede local usando pareamento por PIN sem servidor externo |
 
 ## Usuários
@@ -30,7 +30,7 @@ requisitos. -->
 ## Escopo
 
 - Agente/servidor no Windows (Go) para captura de tela, autenticação local e injeção de eventos de mouse e teclado.
-- Aplicativo Android (Kotlin + Jetpack Compose) para conexão na LAN, exibição do stream da tela, gestos de mouse e teclado virtual com barra de teclas especiais.
+- Aplicativo Android (Kotlin + Jetpack Compose) para conexão na LAN, exibição do stream da tela, gestos de mouse, teclado virtual com barra de teclas especiais e uso de um teclado e um mouse ligados ao celular.
 
 ## Fora do escopo
 

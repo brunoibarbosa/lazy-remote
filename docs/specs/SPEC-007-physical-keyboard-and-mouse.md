@@ -1,7 +1,7 @@
 ---
 id: SPEC-007
 title: Teclado e mouse ligados ao celular
-status: Draft
+status: Approved
 created: 2026-12-23
 updated: 2026-12-24
 related: [FR-003, FR-004, FR-006, FR-007, NFR-001, RULE-002, ADR-0003, ADR-0005, ADR-0006, ADR-0012, RES-005, SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-008, SPEC-009]
@@ -40,13 +40,13 @@ ou um botão de ficar preso. A tela sem controles está na [SPEC-008](SPEC-008-i
 ### Natureza do contrato e mecanismos externos
 
 A mensagem `KeyPosition` e a tabela de posições são do projeto
-([ADR-0012](../architecture/adr/ADR-0012-physical-keyboard-and-mouse.md)). Os mecanismos abaixo são **documentados** e
-só passam a confirmados com a verificação indicada:
+([ADR-0012](../architecture/adr/ADR-0012-physical-keyboard-and-mouse.md)). Estes são os mecanismos externos de que ela
+depende:
 
 | Mecanismo | Situação | Onde é confirmado |
 |---|---|---|
-| Posição da tecla informada pelo Android (`getScanCode()`) | Documentado ([RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md)) | Experimentos E5 e E7 |
-| Movimento, botões e roda do mouse sem captura | Documentado (RES-005) | Experimentos E1 e E2 |
+| Posição da tecla informada pelo Android (`getScanCode()`) | Confirmado no aparelho do mantenedor ([RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md#experimentos)) | Experimentos E5 e E7 |
+| Movimento, botões e roda do mouse sem captura | Confirmado no aparelho do mantenedor (RES-005) | Experimentos E1 e E2 |
 | `SendInput` com `KEYEVENTF_SCANCODE` e `KEYEVENTF_EXTENDEDKEY` | Documentado ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-keybdinput)) | Validação manual (`VAL`), pelo gate de operação irreversível ([safety](../governance/safety.md)) |
 | `SendInput` com `MOUSEEVENTF_XDOWN` e `MOUSEEVENTF_XUP` | Documentado ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput)) | Validação manual (`VAL`), pelo gate |
 | Num Lock com a marca de tecla estendida | Documentado ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-keybd_event)) | Validação manual (`VAL`), pelo gate |
@@ -59,9 +59,11 @@ só passam a confirmados com a verificação indicada:
 - **As teclas vão sempre para o computador.** Os botões da sessão não recebem o foco do teclado; eles são usados por
   toque, pelo mouse ou pelo leitor de tela. É a exceção à navegação por teclado dos
   [padrões de interface](../governance/ui-standards.md#acessibilidade): na sessão, o teclado é o do computador.
-- Com um diálogo ou a lista de telas abertos, as teclas e o mouse agem só neles. O painel de atalhos não conta: com ele
-  aberto, as teclas continuam indo para o computador.
-- Em `Reconnecting`, as teclas são descartadas: nada é enviado, e nenhuma tecla aciona um botão do aplicativo.
+- Com um diálogo ou a lista de telas abertos, as teclas e o mouse agem só neles: as setas e o `Tab` andam entre as
+  opções, o `Enter` escolhe e o `Esc` fecha. O painel de atalhos não conta: com ele aberto, as teclas continuam indo
+  para o computador.
+- Em `Reconnecting`, as teclas são descartadas: nada é enviado, e nenhuma tecla aciona um botão da tela. Só a pergunta
+  de encerramento, se estiver aberta, continua respondendo a elas.
 - Nas outras telas, o teclado e o mouse funcionam como em qualquer aplicativo do Android.
 - Vale a entrada de qualquer aparelho externo, mesmo um que o Android não reconheça como teclado ou mouse. O que o
   Android reconhece só serve para oferecer o modo imersivo ([SPEC-008](SPEC-008-immersive-mode.md)).
@@ -95,8 +97,8 @@ só passam a confirmados com a verificação indicada:
   para esse lado, 300 dp por segundo, até acabar ou o ponteiro sair dali. A seta fica no ponteiro, e o computador recebe
   a posição nova, também no meio de um arrastar. Um gesto de toque interrompe esse movimento até o mouse se mover de
   novo.
-- **Voltar que vem do mouse:** o botão lateral também gera a tecla Voltar no Android. Essa tecla é ignorada, porque o
-  botão já foi enviado ao computador.
+- **Botões laterais:** o Android pode entregá-los como botões, como as teclas Voltar e Avançar ou das duas formas. O
+  computador recebe um aperto e uma soltura só, e o Voltar que vem do mouse não tem efeito no aplicativo.
 
 **Seta.** Sobre o vídeo aparece só a seta do computador. O ponteiro do Android fica visível onde o mouse é do aplicativo
 e, em `Reconnecting`, na tela toda, para o usuário acertar os botões.
@@ -106,10 +108,10 @@ vale a última posição informada pelo computador (`CursorPosition`), que pode 
 cursor. Se o computador informa que o cursor está oculto, a seta some.
 
 **Touchpad externo.** Mover o ponteiro com um dedo e clicar funcionam como no mouse, e um toque é um clique esquerdo. Do
-Android 14 em diante, o sistema identifica os gestos: deslizar dois dedos rola, um toque seguido de deslize arrasta, e a
-pinça não tem efeito. Do 10 ao 13 ele não identifica, e todo deslize sem botão apertado vira rolagem, para que rolar
-nunca arraste uma janela ou um arquivo por engano. A rolagem usa a distância e o sentido da
-[SPEC-004](SPEC-004-touch-cursor-control.md).
+Android 14 em diante, o sistema identifica os gestos: deslizar dois dedos rola e nunca clica, por menor que seja o
+deslize; um toque seguido de deslize arrasta; e a pinça não tem efeito. Do 10 ao 13 ele não identifica, e todo deslize
+sem botão apertado vira rolagem, para que rolar nunca arraste uma janela ou um arquivo por engano. A rolagem usa a
+distância e o sentido da [SPEC-004](SPEC-004-touch-cursor-control.md).
 
 ### Teclado
 
@@ -138,9 +140,10 @@ nunca arraste uma janela ou um arquivo por engano. A rolagem usa a distância e 
 | `Win` com outra tecla | `Win` na barra de teclas especiais, seguido da tecla no teclado físico | O atalho |
 | `Ctrl`+Espaço, do Android 10 ao 12 | `Ctrl` na barra de teclas especiais, seguido do Espaço no teclado físico | O atalho |
 | PrintScreen, do Android 10 ao 12 | A Ferramenta de Captura, pelo Menu Iniciar | Captura a tela |
+| Menu, em celulares Xiaomi | `Shift`+`F10` | Abre o menu de contexto |
 
-O modo imersivo não tem a barra de teclas especiais: para usar o que depende dela, é preciso sair do modo. Em alguns
-aparelhos, o fabricante guarda outras combinações.
+O modo imersivo não tem a barra de teclas especiais: para usar o que depende dela, é preciso sair do modo. Outros
+fabricantes podem guardar outras combinações.
 
 ### Atalho do modo imersivo
 
@@ -160,15 +163,16 @@ O cliente guarda, por aparelho, as teclas e os botões que estão apertados no c
 
 | Situação | O que o cliente faz |
 |---|---|
-| A janela do aplicativo perde o foco: gaveta de notificações, diálogo do sistema ou do aplicativo, outro aplicativo, segundo plano | Envia `ReleaseAll`, se houver algo apertado |
-| A lista de telas abre | Envia `ReleaseAll`, se houver algo apertado, porque as teclas e o mouse passam a ser dela |
+| A janela do aplicativo perde o foco: gaveta de notificações, diálogo do sistema, outro aplicativo, segundo plano | Envia `ReleaseAll`, se houver algo apertado |
+| A lista de telas ou a pergunta de encerramento abre | Envia `ReleaseAll`, se houver algo apertado, porque as teclas e o mouse passam a ser dela |
 | O modo de tela da sessão muda: retrato, paisagem ou imersivo ([SPEC-008](SPEC-008-immersive-mode.md)) | Envia `ReleaseAll`, se houver algo apertado, porque a imagem muda de lugar embaixo do ponteiro |
+| O Android toma para si uma combinação já começada, como `Alt`+`Tab`, e cancela a tecla apertada | Solta essa tecla. `Alt` e `Win` são soltos com o `Ctrl` apertado, para nenhum menu abrir no Windows |
 | Um aparelho é desligado | Solta o que só aquele aparelho mantinha apertado |
 | Queda da conexão ou fim da sessão | Esquece o que estava apertado; o host solta por conta própria |
 
 - Uma tecla ou um botão que já estava apertado quando a entrada passa a valer é **ignorado** até ser solto e apertado de
-  novo, e a soltura dele não é enviada. É o caso do que continua apertado depois das situações da tabela e do que foi
-  apertado em `Reconnecting` ou com um diálogo ou a lista de telas aberta.
+  novo, e a soltura dele não é enviada. É o caso do que continua apertado depois das situações da tabela, do que foi
+  apertado em `Reconnecting` ou com um diálogo ou a lista de telas aberta e da tecla cujo aperto o Android guardou.
 - `ReleaseAll` também devolve ao estado inativo os modificadores da barra de teclas especiais.
 - O que o Windows recusa soltar fica por conta do [host](#no-host).
 
@@ -294,16 +298,16 @@ prefixo da tecla. São as 107 teclas de um teclado ABNT2 completo. Nenhuma outra
 | AC-3 | Apertar e soltar uma tecla geram um evento cada. Uma repetição só é enviada depois da confirmação do aperto anterior da mesma tecla, as outras são descartadas, e modificadores não se repetem. | FR-006, NFR-001 | Teste de unidade em `:client-core` com confirmações simuladas |
 | AC-4 | O Android não age com nenhuma tecla da tabela que ele entrega ao aplicativo, nem ao apertar nem ao soltar, inclusive `Esc`; volume e mídia continuam com ele. Nenhuma tecla foca ou aciona um botão da sessão. | FR-006 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
 | AC-5 | A posição do mouse vira o pixel do quadro com erro de até 5 px em 1920×1080 a 100% e com zoom; fora da imagem, vira o pixel mais próximo da parte visível. Sem quadro da `StreamConfig` atual ou com falha de captura, o mouse não gera eventos, e a soltura de um botão sai assim mesmo. | FR-003, FR-006 | Teste de unidade em `:client-core` |
-| AC-6 | Cada um dos cinco botões é apertado e solto em separado, também com outro já apertado, e o movimento pendente sai antes. A tecla Voltar que vem do mouse não tem efeito no aplicativo. | FR-006, ADR-0012 | Teste de unidade em `:client-core` e de integração em `internal/server`; origem da tecla no aparelho (`VAL`) |
+| AC-6 | Cada um dos cinco botões é apertado e solto em separado, também com outro já apertado, e o movimento pendente sai antes. Os laterais chegam ao computador uma vez só, quer o Android os entregue como botões, como teclas ou das duas formas, e o Voltar que vem do mouse não tem efeito no aplicativo. | FR-006, ADR-0012 | Teste de unidade em `:client-core` e de integração em `internal/server`; origem da tecla no aparelho (`VAL`) |
 | AC-7 | Um passo da roda envia 120 com o sinal do Windows, nos dois eixos; frações se somam sem perda. | FR-006 | Teste de unidade em `:client-core` |
-| AC-8 | Em um touchpad, um toque clica. Do Android 10 ao 13, um deslize sem botão apertado rola e nunca aperta o botão esquerdo; do 14 em diante, a rolagem identificada pelo Android rola, o deslize com o botão apertado arrasta, e a pinça não gera evento. | FR-006 | Teste de unidade em `:client-core` |
+| AC-8 | Em um touchpad, um toque clica. Do Android 10 ao 13, um deslize sem botão apertado rola e nunca aperta o botão esquerdo; do 14 em diante, a rolagem identificada pelo Android rola e nunca clica, o deslize com o botão apertado arrasta, e a pinça não gera evento. | FR-006 | Teste de unidade em `:client-core` |
 | AC-9 | A seta segue o mouse na hora, volta à posição do computador 250 ms depois do último movimento e some quando o computador informa cursor oculto. Com a imagem maior que a área do vídeo, ela não anda quando a `CursorPosition` causada pelo mouse cai na margem de acompanhamento; anda com o ponteiro a menos de 16 dp de um lado em que há mais imagem, e o computador recebe a posição nova; e volta a acompanhar o cursor quando um gesto de toque o move. | FR-006 | Teste de unidade em `:client-core` com relógio simulado |
 | AC-10 | Perda de foco, abertura de um diálogo ou da lista de telas e troca de modo de tela enviam `ReleaseAll` quando há algo apertado; desligar um aparelho solta só o que era só dele. O que continua apertado, e o que foi apertado em `Reconnecting` ou com um diálogo ou a lista aberta, é ignorado até ser solto e apertado de novo. | FR-006, ADR-0012 | Teste de unidade em `:client-core`; aviso do Android no aparelho (`VAL`) |
 | AC-11 | Depois de uma queda e da reconexão, nenhuma tecla ou botão está apertado no computador, e uma tecla ainda segurada não é apertada de novo sozinha. O host solta na ordem definida, com o `Ctrl` apertado enquanto solta `Alt` ou `Win`. | FR-006, ADR-0003 | Teste de unidade em `:client-core` e de integração em `internal/server` com `Injector` simulado |
 | AC-12 | `Ctrl`+`Alt`+`Shift`+`Enter` muda o modo uma vez, não envia o `Enter`, envia `ReleaseAll` e ignora as quatro teclas até serem soltas. A mesma combinação sem o `Shift`, ou com o AltGr no lugar do `Alt`, é enviada normalmente. | FR-006, FR-007 | Teste de unidade em `:client-core` |
 | AC-13 | Com `Ctrl` e `Alt` apertados no teclado físico, ativos na barra ou um em cada lugar, o `Del` dos dois lugares não é enviado e o aviso aparece. Com `Ctrl` ou `Alt` físico apertado, uma letra do teclado virtual é enviada como `Key`, e não como texto. | FR-006 | Teste de unidade em `:client-core` |
 | AC-14 | Um modificador da barra vale para a próxima tecla ou o próximo clique físico e, se não estiver travado, é solto depois da soltura. Um modificador físico não conta como a próxima tecla: `Win` da barra com `Shift`+`S` físicos chega como `Win`+`Shift`+`S`. A mesma tecla ou o mesmo botão apertado em dois lugares (barra, teclados, mouse, touchpad ou arrastar por toque) só é solto no Windows quando todos soltam. | FR-006 | Teste de unidade em `:client-core` e de integração em `internal/server` com `Injector` simulado |
-| AC-15 | Enquanto um botão do mouse está apertado, um toque novo no vídeo ou no trackpad não gera evento. Com um diálogo ou a lista de telas aberta, ou fora de `Active`, nem o teclado nem o mouse geram evento; com o painel de atalhos aberto, as teclas continuam indo para o computador. | FR-006 | Teste de unidade em `:client-core` |
+| AC-15 | Enquanto um botão do mouse está apertado, um toque novo no vídeo ou no trackpad não gera evento. Com um diálogo ou a lista de telas aberta, ou fora de `Active`, nem o teclado nem o mouse geram evento; com o painel de atalhos aberto, as teclas continuam indo para o computador. A pergunta de encerramento responde ao teclado também em `Reconnecting`. | FR-006 | Teste de unidade em `:client-core` |
 | AC-16 | Ligar ou desligar um teclado durante a sessão não recria a tela, não derruba a sessão e não muda o zoom. | FR-006 | Validação no aparelho (`VAL`) |
 | AC-17 | Em sessão real, com um teclado ABNT2 e um mouse: acentos, símbolos, AltGr, atalhos, tecla segurada, botões laterais e roda funcionam; 0% de perda e latência de entrada de até 50 ms (percentil 95). | FR-006, NFR-001 | Validação manual registrada (`VAL`), liberada pelo gate de operação irreversível |
 | AC-18 | Nenhum teste automatizado desta especificação usa `SendInput` real ou rede real. | RULE-002, ADR-0005 | Verificação automática em `scripts/verify.sh` e revisão |
@@ -311,6 +315,7 @@ prefixo da tecla. São as 107 teclas de um teclado ABNT2 completo. Nenhuma outra
 | AC-20 | A soltura recusada durante uma tela protegida é feita em até 1 s depois que ela sai, também com o vídeo pausado, depois de uma queda e depois do fim da sessão; até lá, o host só lê o estado da tela. Fora dela, tenta no máximo três vezes. Um aperto novo da mesma tecla ou do mesmo botão cancela a soltura guardada. | FR-006, ADR-0012 | Teste de integração em `internal/server` com `Injector`, leitura da tela e relógio simulados |
 | AC-21 | Uma palavra em composição no teclado virtual chega antes da tecla física ou do clique do mouse. Com um teclado físico ligado, `"Mostrar teclado"` abre a barra de teclas especiais mesmo sem o teclado virtual. | FR-004, FR-006 | Ordem: teste de unidade em `:client-core`. Barra: validação no aparelho (`VAL`) |
 | AC-22 | As teclas apertadas não aparecem no log nem em arquivo, no aplicativo e no host, inclusive quando são recusadas. | FR-006 | Host: teste que captura o log. Cliente: revisão do código |
+| AC-23 | Quando o Android cancela um `Alt` ou um `Win` apertado, o computador recebe a soltura com o `Ctrl` apertado. A soltura de uma tecla cujo aperto não chegou ao aplicativo não é enviada. | FR-006 | Teste de unidade em `:client-core` |
 
 ## Casos-limite
 
@@ -319,6 +324,10 @@ prefixo da tecla. São as 107 teclas de um teclado ABNT2 completo. Nenhuma outra
 - **Sobras pretas dos lados da imagem:** a seta espera na borda da imagem enquanto o ponteiro estiver na sobra.
 - **Ponteiro parado na borda da tela com as barras do Android escondidas:** o Android pode mostrar as barras por cerca
   de 2 segundos. É um limite do sistema ([SPEC-008](SPEC-008-immersive-mode.md#barras-do-android-durante-o-modo)).
+- **Laterais da tela em celulares Xiaomi:** o sistema guarda uma faixa de cerca de 20 dp de cada lado, no meio da
+  altura. Com o ponteiro ali, a seta para na entrada da faixa, e o clique vale no ponto certo
+  ([RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md)). No modo imersivo, a imagem ampliada
+  também não anda com o ponteiro na faixa; acima e abaixo dela, sim.
 - **Todas as telas em um só quadro:** cada pixel do quadro vale mais de um pixel do computador, e o cursor anda em
   passos maiores.
 - **Uma tela por vez:** o mouse físico não leva o cursor para outra tela; para isso, o usuário troca de tela.
@@ -343,16 +352,9 @@ prefixo da tecla. São as 107 teclas de um teclado ABNT2 completo. Nenhuma outra
 Sem mudança visual. A seta é a da [SPEC-003](SPEC-003-screen-streaming.md). As teclas que o Android guarda para si e as
 alternativas ficam no README do aplicativo.
 
-## Perguntas em aberto
-
-| Pergunta | Quem responde | Proposta |
-|---|---|---|
-| As barras do Android que aparecem quando o ponteiro para na borda atrapalham o uso? | Experimento E1 | Aceitas na primeira entrega. Se atrapalharem, prender o ponteiro no modo imersivo (novo ADR) |
-| No aparelho do mantenedor, o botão direito chega como a tecla Voltar? | Experimento E2 | Se chegar, o Voltar que vem do mouse sem botão lateral conta como botão direito |
-| O Android informa a posição certa das teclas próprias do ABNT2? | Experimento E7 | Se não, usar o código da tecla como segunda opção |
-| Uma tecla solta com uma janela elevada em foco continua apertada no Windows? | Validação manual, pelo gate | Se continuar, o host lê o estado da tecla depois de soltar e solta de novo quando outra janela recebe o foco |
-| Soltar `Ctrl`, `Alt` e `Shift` do atalho, sem o `Enter`, troca o idioma do teclado em um Windows com mais de um? | Validação manual, pelo gate | Se trocar, o host envia uma tecla sem função antes das solturas |
-
 ## Histórico
 
 - 2026-12-23 — Todas — teclado e mouse ligados ao celular passam a controlar o computador
+- 2026-12-24 — Mouse, Teclado, Nada fica apertado, AC-6, AC-23 — botões laterais e teclas que o Android toma para si
+- 2026-12-24 — Quando vale, Nada fica apertado, Casos-limite — teclas na lista de telas e na pergunta de encerramento
+- 2026-12-24 — Quando vale, Mouse, AC-8, AC-15 — pergunta de encerramento na queda; rolagem curta não clica

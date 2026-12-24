@@ -25,8 +25,8 @@ permite. O host usa `crypto/tls`, e o aplicativo, `SSLSocket`, com TLS 1.3 nos d
 1. Leitura da documentação oficial do Android, do Go e da RFC 8446.
 2. Teste em Go, **fora do repositório**, com as opções de TLS do host, uma conexão local e um cliente também em Go no
    lugar do celular.
-3. Experimento no aparelho com um aplicativo de teste próprio, que fala só com o computador, pelo cabo USB: **ainda não
-   feito**.
+3. Experimento no celular do mantenedor, em 2026-12-24: Redmi Note 11 (`2201117TL`), Android 13 com HyperOS. Um
+   aplicativo de teste próprio conectou, pelo cabo USB, a um servidor de teste em Go com as opções de TLS do host.
 
 ## Resultados
 
@@ -57,21 +57,27 @@ permite. O host usa `crypto/tls`, e o aplicativo, `SSLSocket`, com TLS 1.3 nos d
 | Segunda conexão, com a retomada ligada | A sessão é retomada, sem prova nova |
 | Segunda conexão, com a retomada desligada | A prova é feita de novo |
 
+### Android com o servidor em Go (confirmado em 2026-12-24, só nesse celular)
+
+Chave de curva elíptica P-256, com `DIGEST_NONE` e SHA-256, sem pedir senha nem digital para o uso.
+
+| # | O que foi feito | Resultado |
+|---|---|---|
+| E1 | Criar a chave no Android Keystore e apresentá-la com `SSLSocket` | Funciona em TLS 1.3. A chave fica no TEE e não sai dele, e o servidor recebe a mesma chave pública |
+| E2 | Repetir depois de fechar o aplicativo à força | A chave é a mesma. Reiniciar o celular: **ainda não feito** |
+| E3 | Medir sete conexões com a chave e sete sem ela, duas vezes | Mediana sem a chave: 22,8 e 28,9 ms. Com a chave: 63,3 e 49,1 ms. São 20 a 40 ms a mais |
+| E3 | Medir a criação da chave e uma assinatura de teste | Criar: 270 ms, uma vez. Assinar: mediana de 25 e 40 ms, com um caso de 202 ms |
+| E4 | Apagar a chave e, com a referência antiga, assinar e conectar | A assinatura falha com `KeyPermanentlyInvalidatedException`, e a conexão, com `SSLHandshakeException`. Conectar sem a chave logo depois funciona |
+
+O certificado que o Android cria tem o nome `CN=Fake` e validade de 1970 a 2048.
+
 ## Conclusões
 
-1. Pelo lado do computador, o caminho funciona: a chave é opcional, chega ao host e uma cópia do certificado não entra.
+1. O caminho funciona dos dois lados: a chave é opcional, chega ao host, e uma cópia do certificado não entra.
 2. A retomada de sessões precisa ficar desligada, para a chave ser provada em cada conexão.
-3. Pelo lado do Android, o uso é previsto na documentação, mas **não está confirmado**. O código só começa depois do
-   experimento.
-
-## Experimento no aparelho
-
-| # | O que fazer | O que confirma |
-|---|---|---|
-| E1 | Criar a chave no Android Keystore e apresentá-la com `SSLSocket` em TLS 1.3 | Que o Android usa essa chave no TLS e que o computador recebe a mesma chave pública |
-| E2 | Repetir depois de fechar o aplicativo à força e de reiniciar o celular | Que a chave continua a mesma |
-| E3 | Medir sete conexões com a chave e sete sem ela, a criação da chave e uma assinatura de teste | O tempo a mais em cada conexão e na primeira |
-| E4 | Apagar a chave e, com a referência antiga, assinar um texto de teste e conectar | Que a chave inutilizada derruba a conexão durante o TLS e que a assinatura de teste mostra isso antes |
+3. O custo, de 20 a 40 ms por conexão, não é percebido por quem conecta.
+4. Uma chave inutilizada derruba a conexão com um erro que não diz o motivo. Uma assinatura de teste, feita antes,
+   mostra o problema e permite conectar com o PIN.
 
 ## Evidências
 
