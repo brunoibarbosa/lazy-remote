@@ -41,6 +41,8 @@ android {
         warningsAsErrors = true
         // New library versions appear on their own, without any change here, so they are not warnings.
         informational += "GradleDependency"
+        // The same goes for new Android versions: lint compares the target with the newest one on the machine.
+        informational += "OldTargetApi"
         // The launcher icon waits for an approved design.
         informational += "MissingApplicationIcon"
     }

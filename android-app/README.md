@@ -31,8 +31,9 @@ O job `android` do CI roda esses mesmos comandos e o lint (`:app:lintDebug`). `s
 ([estratégia de testes](../docs/quality/test-strategy.md)).
 
 Qualquer aviso do lint faz o lint falhar. As exceções, só informativas, são a falta do ícone
-(`MissingApplicationIcon`) e as versões novas das dependências (`GradleDependency`). O lint incremental não percebe uma
-mudança feita só no `AndroidManifest.xml`; nesse caso, rode
+(`MissingApplicationIcon`), as versões novas das dependências (`GradleDependency`) e um Android mais novo que o alvo do
+app (`OldTargetApi`), que o lint aponta quando esse Android está instalado na máquina, como no CI. O lint incremental
+não percebe uma mudança feita só no `AndroidManifest.xml`; nesse caso, rode
 `./gradlew :app:lintAnalyzeDebug --rerun :app:lintReportDebug --rerun`.
 
 ## Teclado e mouse ligados ao celular
