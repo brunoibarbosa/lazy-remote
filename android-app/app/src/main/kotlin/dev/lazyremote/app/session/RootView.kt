@@ -82,9 +82,11 @@ class RootView(
         hardware.onKeyFirst(event) || super.dispatchKeyEventPreIme(event)
 
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? {
-        val hides = event.isFromSource(InputDevice.SOURCE_MOUSE) &&
-            hidesPointer(event.getX(pointerIndex), event.getY(pointerIndex))
-        return if (hides) {
+        // After `refreshPointer`, Android 10 to 14 comes back with an event of its own that doesn't say which kind of
+        // device it is from, and only when the last one used was a mouse.
+        val isMouse = event.isFromSource(InputDevice.SOURCE_MOUSE) ||
+            event.source == InputDevice.SOURCE_CLASS_POINTER || event.source == InputDevice.SOURCE_UNKNOWN
+        return if (isMouse && hidesPointer(event.getX(pointerIndex), event.getY(pointerIndex))) {
             PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL)
         } else {
             super.onResolvePointerIcon(event, pointerIndex)

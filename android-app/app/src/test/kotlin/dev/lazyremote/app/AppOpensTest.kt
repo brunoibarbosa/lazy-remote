@@ -1,5 +1,8 @@
 package dev.lazyremote.app
 
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.PointerIcon
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -17,6 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import dev.lazyremote.app.session.HardwareInput
+import dev.lazyremote.app.session.RootView
 import dev.lazyremote.app.ui.KeepsScreenOn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,6 +85,26 @@ class AppOpensTest {
         app.waitForIdle()
         assertFalse(staysOn)
     }
+
+    /**
+     * SPEC-007 AC-19: when the app asks again which pointer to show, because the screen changed under a mouse that
+     * stands still, Android 10 to 14 comes back with an event that doesn't say it is from a mouse. Its own pointer
+     * showed up over the video until the mouse moved.
+     */
+    @Test
+    fun `Android's pointer stays hidden when the screen changes under a mouse that stands still`() {
+        val root = RootView(app.activity, HardwareInput { null }, hidesPointer = { x, _ -> x < 500 }, onWindow = {})
+        val hidden = PointerIcon.getSystemIcon(app.activity, PointerIcon.TYPE_NULL)
+        // What a mouse sends, what Android 10 to 12 makes to ask again, and what the versions up to 14 make.
+        for (from in listOf(InputDevice.SOURCE_MOUSE, InputDevice.SOURCE_UNKNOWN, InputDevice.SOURCE_CLASS_POINTER)) {
+            assertEquals(hidden, root.onResolvePointerIcon(hover(x = 100f, from), 0))
+            assertNotEquals(hidden, root.onResolvePointerIcon(hover(x = 600f, from), 0))
+        }
+        assertNotEquals(hidden, root.onResolvePointerIcon(hover(x = 100f, InputDevice.SOURCE_STYLUS), 0))
+    }
+
+    private fun hover(x: Float, from: Int) =
+        MotionEvent.obtain(0, 0, MotionEvent.ACTION_HOVER_MOVE, x, 100f, 0).apply { source = from }
 
     private val decor: View get() = app.activity.window.decorView
 

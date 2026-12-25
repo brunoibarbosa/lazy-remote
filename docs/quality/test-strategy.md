@@ -23,7 +23,7 @@ o domínio ou o ambiente real do usuário** ([safety](../governance/safety.md)).
 | Host: unidade, contrato e integração | `cd host-windows && go test ./...` | Windows com Go 1.24 ou mais novo | 10 s | Job `verify`, por `scripts/verify.sh` |
 | App: unidade e vetores do protocolo | `cd android-app && ./gradlew :protocol:test :client-core:test` | JDK 17 e Android SDK 35, sem aparelho | 1 min | Job `android` |
 | App: compilação e lint | `cd android-app && ./gradlew :app:assembleDebug :app:lintDebug` | JDK 17 e Android SDK 35, sem aparelho | 1 min | Job `android`, que leva cerca de 5 min sem cache |
-| App: abrir a tela inicial, margens e tela ligada | `cd android-app && ./gradlew :app:testDebugUnitTest` | JDK 17 e Android SDK 35, sem aparelho; a primeira vez baixa cerca de 200 MB | 1 min | Job `android` |
+| App: abrir a tela inicial, margens, tela ligada e ponteiro do mouse | `cd android-app && ./gradlew :app:testDebugUnitTest` | JDK 17 e Android SDK 35, sem aparelho; a primeira vez baixa cerca de 200 MB | 1 min | Job `android` |
 | App: outras telas e adaptadores do Android | Sem teste automatizado; conferência em `VAL` | Aparelho Android, pelo gate | Não medido | Não roda |
 | Medição de captura e codificação | `cd host-windows && go run -tags manual ./cmd/bench-capture` ou `go run -tags manual ./cmd/bench-dxgi` | Windows real, com captura de tela, pelo gate | 5 rodadas de 60 s por condição (`bench-capture`) ou 10 s (`bench-dxgi`) | Não roda |
 | Validação em ambiente real | Roteiro do `VAL` | Host Windows e aparelho na mesma rede, pelo gate | Não medido | Não roda |

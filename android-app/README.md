@@ -79,8 +79,8 @@ O comportamento está nas [especificações](../docs/specs/). Aqui fica o que aj
   [VAL-002](../docs/quality/validations/VAL-002-dxgi-capture-validation.md)). As medições de fps e latência foram feitas
   por USB; falta repetir em Wi-Fi.
 - A precisão de 5 px e o texto pelo teclado do celular ainda exigem validação manual (`VAL`).
-- Em `:app`, o teste automático só abre o aplicativo e confere as margens e a tela ligada. As telas, o
-  `SessionViewModel` e os adaptadores do Android não têm teste.
+- Em `:app`, o teste automático só abre o aplicativo e confere as margens, a tela ligada e o ponteiro do mouse. As
+  telas, o `SessionViewModel` e os adaptadores do Android não têm teste.
 - O QR Code depende da câmera e do ML Kit; sem câmera, o usuário digita o endereço.
 - O host envia JPEG por padrão. O H.264 só é usado quando o host inicia com `-codec h264` e tem `ffmpeg`
   ([RES-003](../docs/knowledge/research/RES-003-video-codec-choice.md)).
