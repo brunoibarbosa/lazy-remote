@@ -1,7 +1,7 @@
 ---
 id: SPEC-008
 title: Modo imersivo
-status: In Review
+status: Implemented
 created: 2026-12-23
 updated: 2026-12-24
 related: [FR-005, FR-007, RULE-002, ADR-0006, ADR-0007, ADR-0012, ADR-0013, RES-005, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-009, SPEC-010]

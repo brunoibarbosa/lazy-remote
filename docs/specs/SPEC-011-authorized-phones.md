@@ -1,7 +1,7 @@
 ---
 id: SPEC-011
 title: Celulares autorizados e escolha do PIN no computador
-status: Approved
+status: Implemented
 created: 2026-12-24
 updated: 2026-12-24
 related: [FR-001, FR-005, FR-010, RULE-001, RULE-002, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0014, RES-006, SPEC-001, SPEC-002, SPEC-006]

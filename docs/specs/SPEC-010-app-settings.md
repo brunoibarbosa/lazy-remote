@@ -1,7 +1,7 @@
 ---
 id: SPEC-010
 title: Configurações do aplicativo
-status: Approved
+status: Implemented
 created: 2026-12-23
 updated: 2026-12-24
 related: [FR-003, FR-007, FR-009, RULE-002, ADR-0006, ADR-0013, SPEC-002, SPEC-004, SPEC-007, SPEC-008, SPEC-009]
