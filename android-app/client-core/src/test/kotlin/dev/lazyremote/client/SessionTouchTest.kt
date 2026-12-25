@@ -385,7 +385,7 @@ class SessionTouchTest {
         assertEquals(emptyList(), bench.take())
     }
 
-    /** SPEC-010 AC-7. */
+    /** SPEC-010 AC-3. */
     @Test
     fun `the speed the user chose changes how far the cursor goes`() {
         for (speed in CursorSpeed.entries) {

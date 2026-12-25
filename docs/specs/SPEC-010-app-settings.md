@@ -128,7 +128,7 @@ Mostra a versão do aplicativo instalado.
 | AC-2 | Sem valor guardado, ou com um valor desconhecido, valem os padrões da tabela. | FR-009, ADR-0013 | Teste de unidade em `:client-core` |
 | AC-3 | Cada posição da velocidade multiplica pelo valor da tabela o deslocamento de mover e de arrastar no trackpad; a soma enviada difere do esperado em menos de 1 px por eixo, e nenhum evento passa de 2048. | FR-009, FR-003 | Teste de unidade em `:client-core` |
 | AC-4 | A velocidade não muda os eventos do Toque direto, da rolagem, da pinça nem do mouse ligado ao celular. | FR-009, FR-003 | Teste de unidade em `:client-core` |
-| AC-5 | O tema escolhido vale em todas as telas fora da sessão; `"Igual ao do celular"` acompanha a mudança com o aplicativo aberto; a sessão e o leitor de QR Code são sempre escuros. Do Android 12 em diante, a tela de abertura usa o tema escolhido, também quando ele é diferente do tema do celular. | FR-009 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
+| AC-5 | O tema escolhido vale em todas as telas fora da sessão; `"Igual ao do celular"` acompanha a mudança com o aplicativo aberto; a sessão e o leitor de QR Code são sempre escuros. Do Android 12 em diante, a tela de abertura usa o tema escolhido, também quando ele é diferente do tema do celular, salvo o caso-limite do celular que escurece aplicativos claros. | FR-009 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
 | AC-6 | Os componentes, versões e licenças da tela são os mesmos da parte do aplicativo no aviso de terceiros, e toda licença listada tem o texto ou, com termos próprios, o endereço. | FR-009 | Comparação automática no comando que gera o aviso |
 | AC-7 | A tela de licenças abre sem rede. | FR-009 | Validação no aparelho (`VAL`) |
 | AC-8 | A versão mostrada é a do aplicativo instalado. | FR-009 | Validação no aparelho (`VAL`) |
@@ -141,6 +141,8 @@ Mostra a versão do aplicativo instalado.
 - **Celular deitado ou letra grande:** a tela rola, e nenhuma opção fica cortada.
 - **Virar o celular com a janela de tema aberta:** ela continua aberta.
 - **Tema do celular mudado com `"Claro"` ou `"Escuro"` escolhido:** nada muda no aplicativo.
+- **Celular que escurece aplicativos claros por conta própria**, como o HyperOS em modo escuro: com o tema `"Claro"`,
+  a tela de abertura aparece escura. As telas do aplicativo seguem a escolha.
 - **Aplicativo fechado logo depois de uma mudança:** ela já começou a ser guardada e vale na próxima abertura, salvo a
   falha descrita em [Erros](#erros).
 
@@ -187,3 +189,4 @@ Mostra a versão do aplicativo instalado.
 
 - 2026-12-23 — Todas — configurações do aplicativo em uma tela
 - 2026-12-24 — Abrir e sair, Licenças de terceiros — tela inicial nova; texto oficial de cada licença no aviso
+- 2026-12-24 — AC-5, Casos-limite — tela de abertura em celular que escurece aplicativos claros

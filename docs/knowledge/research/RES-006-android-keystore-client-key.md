@@ -1,7 +1,7 @@
 ---
 id: RES-006
 title: Chave do Android Keystore como certificado do cliente no TLS 1.3
-status: In Progress
+status: Done
 created: 2026-12-24
 updated: 2026-12-24
 related: [FR-010, ADR-0004, ADR-0014, SPEC-011]
@@ -64,7 +64,7 @@ Chave de curva elíptica P-256, com `DIGEST_NONE` e SHA-256, sem pedir senha nem
 | # | O que foi feito | Resultado |
 |---|---|---|
 | E1 | Criar a chave no Android Keystore e apresentá-la com `SSLSocket` | Funciona em TLS 1.3. A chave fica no TEE e não sai dele, e o servidor recebe a mesma chave pública |
-| E2 | Repetir depois de fechar o aplicativo à força | A chave é a mesma. Reiniciar o celular: **ainda não feito** |
+| E2 | Repetir depois de fechar o aplicativo à força e de reiniciar o celular | A chave é a mesma nos dois casos |
 | E3 | Medir sete conexões com a chave e sete sem ela, duas vezes | Mediana sem a chave: 22,8 e 28,9 ms. Com a chave: 63,3 e 49,1 ms. São 20 a 40 ms a mais |
 | E3 | Medir a criação da chave e uma assinatura de teste | Criar: 270 ms, uma vez. Assinar: mediana de 25 e 40 ms, com um caso de 202 ms |
 | E4 | Apagar a chave e, com a referência antiga, assinar e conectar | A assinatura falha com `KeyPermanentlyInvalidatedException`, e a conexão, com `SSLHandshakeException`. Conectar sem a chave logo depois funciona |
