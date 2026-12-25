@@ -1,5 +1,6 @@
 package dev.lazyremote.app
 
+import android.util.SparseArray
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.PointerIcon
@@ -31,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.InputDeviceBuilder
 import org.robolectric.util.ReflectionHelpers
 
 /**
@@ -93,18 +95,60 @@ class AppOpensTest {
      */
     @Test
     fun `Android's pointer stays hidden when the screen changes under a mouse that stands still`() {
-        val root = RootView(app.activity, HardwareInput { null }, hidesPointer = { x, _ -> x < 500 }, onWindow = {})
-        val hidden = PointerIcon.getSystemIcon(app.activity, PointerIcon.TYPE_NULL)
-        // What a mouse sends, what Android 10 to 12 makes to ask again, and what the versions up to 14 make.
-        for (from in listOf(InputDevice.SOURCE_MOUSE, InputDevice.SOURCE_UNKNOWN, InputDevice.SOURCE_CLASS_POINTER)) {
+        val root = rootWithVideo()
+        connect(MOUSE)
+        for (from in listOf(InputDevice.SOURCE_MOUSE) + androids) {
             assertEquals(hidden, root.onResolvePointerIcon(hover(x = 100f, from), 0))
             assertNotEquals(hidden, root.onResolvePointerIcon(hover(x = 600f, from), 0))
         }
         assertNotEquals(hidden, root.onResolvePointerIcon(hover(x = 100f, InputDevice.SOURCE_STYLUS), 0))
     }
 
-    private fun hover(x: Float, from: Int) =
-        MotionEvent.obtain(0, 0, MotionEvent.ACTION_HOVER_MOVE, x, 100f, 0).apply { source = from }
+    /**
+     * SPEC-007 AC-19: Android asks in the same way when a mouse is connected, and then its pointer has to show. When it
+     * was hidden from the start, nothing that the mouse did got to the app while the phone was lying down.
+     */
+    @Test
+    fun `Android's pointer shows when a mouse is connected and hides when it moves over the video`() {
+        for (from in androids) {
+            val root = rootWithVideo()
+            connect(MOUSE)
+            assertNotEquals(hidden, root.onResolvePointerIcon(hover(x = 100f, from), 0))
+            assertEquals(hidden, root.onResolvePointerIcon(hover(x = 100f, InputDevice.SOURCE_MOUSE), 0))
+            assertEquals(hidden, root.onResolvePointerIcon(hover(x = 100f, from), 0))
+            // A mouse that went away comes back as another device.
+            connect(MOUSE + 1)
+            assertNotEquals(hidden, root.onResolvePointerIcon(hover(x = 100f, from), 0))
+        }
+    }
+
+    /** The computer has the mouse in the first 500 pixels, and the app in the rest. */
+    private fun rootWithVideo() =
+        RootView(app.activity, HardwareInput { null }, hidesPointer = { x, _ -> x < 500 }, onWindow = {})
+
+    private val hidden: PointerIcon get() = PointerIcon.getSystemIcon(app.activity, PointerIcon.TYPE_NULL)
+
+    /** Where the events that Android makes to ask for the pointer say they are from: 10 to 12, and then up to 14. */
+    private val androids = listOf(InputDevice.SOURCE_UNKNOWN, InputDevice.SOURCE_CLASS_POINTER)
+
+    private fun hover(x: Float, from: Int): MotionEvent {
+        val device = if (from in androids) 0 else MOUSE
+        return MotionEvent.obtain(0, 0, MotionEvent.ACTION_HOVER_MOVE, x, 100f, 1f, 1f, 0, 1f, 1f, device, 0)
+            .apply { source = from }
+    }
+
+    /** Makes this the only device that Android says is connected. */
+    private fun connect(device: Int) {
+        // Its list only exists after somebody asks for a device.
+        InputDevice.getDevice(device)
+        val inputs: Any = ReflectionHelpers.callStaticMethod(
+            Class.forName("android.hardware.input.InputManagerGlobal"),
+            "getInstance",
+        )
+        val devices: SparseArray<InputDevice> = ReflectionHelpers.getField(inputs, "mInputDevices")
+        devices.clear()
+        devices.put(device, InputDeviceBuilder.newBuilder().setId(device).setSources(InputDevice.SOURCE_MOUSE).build())
+    }
 
     private val decor: View get() = app.activity.window.decorView
 
@@ -121,5 +165,9 @@ class AppOpensTest {
             .build()
         app.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(content, insets) }
         app.waitForIdle()
+    }
+
+    private companion object {
+        const val MOUSE = 5
     }
 }

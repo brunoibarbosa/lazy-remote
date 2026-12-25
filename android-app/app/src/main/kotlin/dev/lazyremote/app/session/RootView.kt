@@ -81,17 +81,31 @@ class RootView(
     override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean =
         hardware.onKeyFirst(event) || super.dispatchKeyEventPreIme(event)
 
+    /** The mouse that moved last over the app. */
+    private var mouse: Int? = null
+
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? {
-        // After `refreshPointer`, Android 10 to 14 comes back with an event of its own that doesn't say which kind of
-        // device it is from, and only when the last one used was a mouse.
-        val isMouse = event.isFromSource(InputDevice.SOURCE_MOUSE) ||
-            event.source == InputDevice.SOURCE_CLASS_POINTER || event.source == InputDevice.SOURCE_UNKNOWN
-        return if (isMouse && hidesPointer(event.getX(pointerIndex), event.getY(pointerIndex))) {
+        val isMouse = event.isFromSource(InputDevice.SOURCE_MOUSE)
+        if (isMouse) mouse = event.deviceId
+        val counts = isMouse || (isMadeByAndroid(event) && mouse?.let(InputDevice::getDevice) != null)
+        return if (counts && hidesPointer(event.getX(pointerIndex), event.getY(pointerIndex))) {
             PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL)
         } else {
             super.onResolvePointerIcon(event, pointerIndex)
         }
     }
+
+    /**
+     * Android 10 to 14 also asks for the pointer with events of its own, which don't say what kind of device they are
+     * from: after [refreshPointer], if the last device used was a mouse, and, from Android 13 on, when a mouse is
+     * connected.
+     *
+     * When it is connected, the pointer has to show until the mouse moves. If it is hidden from the start, Android 13
+     * and the first versions of 14 lose everything that the mouse does while the phone is lying down, until a window
+     * opens or closes.
+     */
+    private fun isMadeByAndroid(event: MotionEvent): Boolean =
+        event.source == InputDevice.SOURCE_CLASS_POINTER || event.source == InputDevice.SOURCE_UNKNOWN
 
     // ---------------------------------------------------------------- focus
 

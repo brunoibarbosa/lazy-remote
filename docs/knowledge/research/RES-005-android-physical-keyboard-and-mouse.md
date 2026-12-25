@@ -72,6 +72,7 @@ muda nada. Documentado: [mudanças de configuração].
 | Em alguns aparelhos o botão **direito** também chega como a tecla Voltar | Tratado no código de outros aplicativos: [Moonlight], [bVNC]. No aparelho testado, os botões direito e do meio chegam como botões: E2 |
 | O ponteiro do Android pode ser escondido sobre o aplicativo | Documentado: [`TYPE_NULL`] |
 | Quando o aplicativo pede que o ponteiro seja escolhido de novo, com o mouse parado, o Android 10 a 14 pergunta com um evento que não diz ser de mouse. Quem só responde a eventos de mouse deixa o ponteiro à mostra até o próximo movimento. O Android 15 repete o último evento do mouse | Código (`ViewRootImpl` e `MotionEvent`). No aparelho, com o Android 13: E16 |
+| O Android 13 e o 14 também perguntam assim quando um mouse é ligado. Eles só ficam sabendo para que lado a tela está quando algo muda nela, como o ponteiro aparecer. Com o ponteiro escondido desde o começo e o celular deitado, nada do que o mouse faz chega ao aplicativo até uma janela abrir ou fechar | Código: [ponteiro no Android 13], corrigido em uma atualização do Android 14. No aparelho, com o Android 13: E17 |
 | Rolar com dois dedos em um touchpad chega como toque e arraste, não como roda. Do Android 14 em diante a rolagem e a pinça vêm identificadas; do 10 ao 13, não | Documentado: [`CLASSIFICATION_TWO_FINGER_SWIPE`], [`CLASSIFICATION_PINCH`]; antes do 14, código |
 | No Android 13, tocar, rolar com dois dedos e tocar e deslizar chegam iguais: um dedo na tela, sem botão apertado. A pinça chega como dois dedos | Aparelho: E11 |
 
@@ -226,6 +227,7 @@ Feitos em 2026-12-24, no aparelho e do modo descritos no [método](#método). Os
 | E14 | Abrir a barra de teclas da sessão com um teclado físico ligado (Gboard 18.8.4) | Sem teclas na tela, mas o Android informa um teclado de 48 dp: a faixa do Gboard |
 | E15 | Na sessão, abrir e fechar o teclado em pé, deitar a tela e abrir a pergunta de encerrar | As margens ainda eram as do teclado aberto, e a pergunta ficou sem espaço |
 | E16 | Na sessão, com o mouse parado sobre o vídeo, um aviso some ou outro aparece | O ponteiro do Android, que estava escondido, aparece nos dois casos e some no movimento seguinte |
+| E17 | No modo paisagem, ligar um mouse com o ponteiro escondido desde o começo, mover, abrir e fechar o teclado do celular e mover de novo | Nenhum movimento chega antes; depois do teclado, todos chegam. Igual nas duas vezes. Com o ponteiro à mostra até o primeiro movimento, só o começo dele sai na direção errada, até cerca de 30 px |
 
 Ainda não feitos, porque pedem outro aparelho ou outra configuração. Nenhum deles muda o comportamento especificado, que
 já prevê os dois resultados:
@@ -258,6 +260,7 @@ já prevê os dois resultados:
 [`TYPE_NULL`]: https://developer.android.com/reference/android/view/PointerIcon#TYPE_NULL
 [`CLASSIFICATION_TWO_FINGER_SWIPE`]: https://developer.android.com/reference/android/view/MotionEvent#CLASSIFICATION_TWO_FINGER_SWIPE
 [`CLASSIFICATION_PINCH`]: https://developer.android.com/reference/android/view/MotionEvent#CLASSIFICATION_PINCH
+[ponteiro no Android 13]: https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/libs/input/PointerController.cpp
 [ponteiro na borda]: https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/SystemGesturesPointerEventListener.java#255
 [tempo das barras]: https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r84/packages/SystemUI/src/com/android/systemui/statusbar/phone/AutoHideController.java#44
 [captura do ponteiro]: https://developer.android.com/develop/ui/views/touch-and-input/gestures/movement#pointer-capture

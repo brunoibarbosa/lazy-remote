@@ -1,7 +1,7 @@
 ---
 id: SPEC-007
 title: Teclado e mouse ligados ao celular
-status: Approved
+status: In Review
 created: 2026-12-23
 updated: 2026-12-24
 related: [FR-003, FR-004, FR-006, FR-007, NFR-001, RULE-002, ADR-0003, ADR-0005, ADR-0006, ADR-0012, RES-005, SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-008, SPEC-009]
@@ -101,7 +101,9 @@ depende:
   computador recebe um aperto e uma soltura só, e o Voltar que vem do mouse não tem efeito no aplicativo.
 
 **Seta.** Sobre o vídeo aparece só a seta do computador. O ponteiro do Android fica visível onde o mouse é do aplicativo
-e, em `Reconnecting`, na tela toda, para o usuário acertar os botões.
+e, em `Reconnecting`, na tela toda, para o usuário acertar os botões. Depois que um mouse é ligado, ele só some do vídeo
+no primeiro movimento: se já começasse escondido, o Android 13 perderia os movimentos com o celular deitado
+([RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md)).
 
 Enquanto o mouse se move, a seta é desenhada na posição dele, sem esperar o computador. Passados 250 ms sem movimento,
 vale a última posição informada pelo computador (`CursorPosition`), que pode ser outra se um programa ou alguém moveu o
@@ -311,7 +313,7 @@ prefixo da tecla. São as 107 teclas de um teclado ABNT2 completo. Nenhuma outra
 | AC-16 | Ligar ou desligar um teclado durante a sessão não recria a tela, não derruba a sessão e não muda o zoom. | FR-006 | Validação no aparelho (`VAL`) |
 | AC-17 | Em sessão real, com um teclado ABNT2 e um mouse: acentos, símbolos, AltGr, atalhos, tecla segurada, botões laterais e roda funcionam; 0% de perda e latência de entrada de até 50 ms (percentil 95). | FR-006, NFR-001 | Validação manual registrada (`VAL`), liberada pelo gate de operação irreversível |
 | AC-18 | Nenhum teste automatizado desta especificação usa `SendInput` real ou rede real. | RULE-002, ADR-0005 | Verificação automática em `scripts/verify.sh` e revisão |
-| AC-19 | Um clique do mouse em um botão do aplicativo que está sobre o vídeo aciona o botão e não chega ao computador; um arrastar que começou no vídeo continua ao passar por ele. O ponteiro do Android só aparece onde o mouse é do aplicativo e em `Reconnecting`. | FR-006 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
+| AC-19 | Um clique do mouse em um botão do aplicativo que está sobre o vídeo aciona o botão e não chega ao computador; um arrastar que começou no vídeo continua ao passar por ele. O ponteiro do Android só aparece onde o mouse é do aplicativo, em `Reconnecting` e, antes do primeiro movimento do mouse, sobre o vídeo. | FR-006 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
 | AC-20 | A soltura recusada durante uma tela protegida é feita em até 1 s depois que ela sai, também com o vídeo pausado, depois de uma queda e depois do fim da sessão; até lá, o host só lê o estado da tela. Fora dela, tenta no máximo três vezes. Um aperto novo da mesma tecla ou do mesmo botão cancela a soltura guardada. | FR-006, ADR-0012 | Teste de integração em `internal/server` com `Injector`, leitura da tela e relógio simulados |
 | AC-21 | Uma palavra em composição no teclado virtual chega antes da tecla física ou do clique do mouse. Com um teclado físico ligado, `"Mostrar teclado"` abre a barra de teclas especiais mesmo sem o teclado virtual. | FR-004, FR-006 | Ordem: teste de unidade em `:client-core`. Barra: validação no aparelho (`VAL`) |
 | AC-22 | As teclas apertadas não aparecem no log nem em arquivo, no aplicativo e no host, inclusive quando são recusadas. | FR-006 | Host: teste que captura o log. Cliente: revisão do código |
@@ -358,3 +360,4 @@ alternativas ficam no README do aplicativo.
 - 2026-12-24 — Mouse, Teclado, Nada fica apertado, AC-6, AC-23 — botões laterais e teclas que o Android toma para si
 - 2026-12-24 — Quando vale, Nada fica apertado, Casos-limite — teclas na lista de telas e na pergunta de encerramento
 - 2026-12-24 — Quando vale, Mouse, AC-8, AC-15 — pergunta de encerramento na queda; rolagem curta não clica
+- 2026-12-24 — Mouse, AC-19 — ponteiro do Android à mostra até o primeiro movimento de um mouse

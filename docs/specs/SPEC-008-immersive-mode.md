@@ -1,7 +1,7 @@
 ---
 id: SPEC-008
 title: Modo imersivo
-status: Approved
+status: In Review
 created: 2026-12-23
 updated: 2026-12-24
 related: [FR-005, FR-007, RULE-002, ADR-0006, ADR-0007, ADR-0012, ADR-0013, RES-005, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-009, SPEC-010]
@@ -69,7 +69,8 @@ A tela escolhida, o zoom, o modo de controle por toque e a conexão não mudam.
 - **Vídeo:** o maior tamanho que cabe na tela inteira, na proporção original, com preto nas sobras. A imagem fica
   centralizada e só se desloca ou diminui quando o recorte da câmera cobriria parte dela.
 - **Seta:** só a do computador. O ponteiro do Android aparece apenas sobre o botão de um aviso e em `Reconnecting`, para
-  o mouse poder clicar ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#mouse)).
+  o mouse poder clicar, e antes do primeiro movimento do mouse
+  ([SPEC-007](SPEC-007-physical-keyboard-and-mouse.md#mouse)).
 - **Avisos da sessão**, sobre o vídeo, porque sem eles uma imagem parada parece travamento. São os mesmos do modo
   paisagem, nos mesmos lugares e com a mesma duração ([SPEC-009](SPEC-009-session-screen.md#avisos)).
 - **Nada mais:** nenhum controle nem alça para reabrir os controles.
@@ -203,7 +204,7 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 |---|---|---|---|
 | AC-1 | O botão, a ação do aviso e `Ctrl`+`Alt`+`Shift`+`Enter` entram no modo em `Active`; em outro estado, não fazem nada. | FR-007 | Teste de unidade do estado do modo em `:client-core` |
 | AC-2 | Ao entrar e ao sair, o cliente envia `ReleaseAll` se houver algo apertado, inclusive na barra de teclas; ao entrar, o teclado virtual fecha. Tela escolhida, zoom e modo de controle não mudam. | FR-007 | Teste de unidade em `:client-core`; tela no aparelho (`VAL`) |
-| AC-3 | Durante o modo, a tela mostra só o vídeo, a seta do computador e os avisos da sessão, sem controles; o ponteiro do Android só aparece sobre o botão de um aviso e em `Reconnecting`. As barras do Android só aparecem nas situações descritas, sobre o vídeo, e somem sozinhas. | FR-007 | Validação no aparelho (`VAL`) |
+| AC-3 | Durante o modo, a tela mostra só o vídeo, a seta do computador e os avisos da sessão, sem controles; o ponteiro do Android só aparece sobre o botão de um aviso, em `Reconnecting` e antes do primeiro movimento do mouse. As barras do Android só aparecem nas situações descritas, sobre o vídeo, e somem sozinhas. | FR-007 | Validação no aparelho (`VAL`) |
 | AC-4 | O vídeo ocupa o maior retângulo possível da tela na proporção original e nunca fica sob o recorte da câmera. | FR-007 | Teste de unidade do cálculo em `:client-core` e validação no aparelho (`VAL`) |
 | AC-5 | No modo, o primeiro Voltar do Android sai do modo sem abrir a confirmação; o seguinte abre a confirmação. O Voltar que vem do mouse não sai do modo. | FR-007, FR-005 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
 | AC-6 | Ao desligar o último teclado ou mouse, o modo termina; com outro ainda ligado, continua. Ligar um aparelho de novo devolve o modo, com a opção automática ligada ou não, só quando ele terminou por esse motivo, e a volta espera nas situações do AC-9. | FR-007 | Teste de unidade em `:client-core` |
@@ -284,3 +285,4 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 - 2026-12-23 — Todas — modo sem controles para quem liga teclado e mouse ao celular
 - 2026-12-24 — Sair, Casos-limite — Voltar com um ou dois deslizes; aviso de como sair espera o do Android
 - 2026-12-24 — Aviso de teclado e mouse, AC-8 — o aviso espera o usuário poder ver
+- 2026-12-24 — O que fica na tela, AC-3 — ponteiro do Android à mostra até o primeiro movimento de um mouse
