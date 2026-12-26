@@ -10,9 +10,11 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"lazy-remote/host-windows/internal/clock"
 	"lazy-remote/host-windows/internal/input"
@@ -45,6 +47,10 @@ type Config struct {
 
 	// Clock is the monotonic clock used for timestamps.
 	Clock clock.Clock
+
+	// ComputerName is what Windows calls the computer, told to the phone in every SessionAccepted
+	// (docs/specs/SPEC-012-known-computers.md, "Nome do computador"). New cuts it to what fits there. It may be empty.
+	ComputerName string
 
 	// Codecs lists the video codecs the host can use right now.
 	Codecs []protocol.Codec
@@ -148,6 +154,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.TargetFPS <= 0 {
 		cfg.TargetFPS = 30
 	}
+	cfg.ComputerName = cutName(cfg.ComputerName)
 	s := &Server{cfg: cfg}
 	s.held.cfg = &s.cfg
 	return s, nil
@@ -247,6 +254,7 @@ func (s *Server) handleConn(ctx context.Context, raw net.Conn) {
 		TimeoutMS:         uint16(s.cfg.SessionTimeout / time.Millisecond),
 		ReconnectWindowMS: uint32(s.cfg.ReconnectWindow / time.Millisecond),
 		Authorized:        auth.Authorized,
+		ComputerName:      s.cfg.ComputerName,
 	})
 	s.runSession(conn, out, auth.Conn, control)
 }
@@ -320,6 +328,17 @@ func (s *Server) handshake(conn net.Conn, out *outbound, ip netip.Addr,
 		}
 		return auth, control, true
 	}
+}
+
+// cutName cuts the name of the computer to what SessionAccepted carries, without splitting a character: with a longer
+// one, or one that is not UTF-8, the message could not be encoded, and the phone would never get it.
+func cutName(name string) string {
+	name = strings.ToValidUTF8(name, "")
+	cut := min(len(name), protocol.MaxComputerNameBytes)
+	for cut < len(name) && !utf8.RuneStart(name[cut]) {
+		cut--
+	}
+	return name[:cut]
 }
 
 // isProtocolError tells a malformed frame apart from a lost link.

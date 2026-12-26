@@ -19,6 +19,10 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
   (SPEC-010).
 - Host e app: com a opção `-pin once` do host, o PIN só é pedido na primeira vez de cada celular. O terminal mostra os
   celulares autorizados e permite remover cada um (SPEC-011).
+- Host: o QR Code leva até três endereços do computador, e a tela acompanha a rede quando ela muda, sem trocar o PIN
+  (SPEC-002).
+- Host: responde aos celulares que procuram o computador na rede local, em UDP, e manda o nome dele a cada sessão
+  (SPEC-012).
 - App: aviso quando o computador não consegue capturar a tela (SPEC-003).
 - Host: captura de tela pela GPU (DXGI), com GDI como alternativa automática quando ela não está disponível (SPEC-003).
 - Host: vídeo em H.264 opcional, com `ffmpeg` no PATH e a opção `-codec h264` (SPEC-003).

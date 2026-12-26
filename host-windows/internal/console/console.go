@@ -7,8 +7,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,10 +30,17 @@ const refresh = time.Second
 // clearScreen needs virtual terminal processing on the Windows console.
 const clearScreen = "\x1b[H\x1b[2J"
 
-// Info is the fixed data shown beside the session state.
+// Info is the data shown beside the session state.
 type Info struct {
-	// Addresses are the "IP:port" pairs of the LAN, the main one first.
-	Addresses []string
+	// Addresses are those of the computer on the local network when the host starts, the preferred one first;
+	// SetAddresses follows their changes.
+	Addresses []netip.Addr
+
+	// Port is the TCP port of the host.
+	Port uint16
+
+	// SearchUnavailable tells that the UDP port of the search, of the same number, could not be opened.
+	SearchUnavailable bool
 
 	// Fingerprint is the certificate fingerprint in groups of four characters.
 	Fingerprint string
@@ -56,6 +65,8 @@ type Console struct {
 	// only set while there is no session.
 	listed []authorized.Phone
 	asking *authorized.Phone
+	// addresses are those of the computer now.
+	addresses []netip.Addr
 
 	// outMu serializes writes; it is never taken by the observer methods.
 	outMu sync.Mutex
@@ -65,7 +76,16 @@ type Console struct {
 
 // New creates a Console writing to out.
 func New(out io.Writer, info Info) *Console {
-	return &Console{out: out, info: info, dirty: make(chan struct{}, 1)}
+	return &Console{out: out, info: info, addresses: info.Addresses, dirty: make(chan struct{}, 1)}
+}
+
+// SetAddresses replaces the addresses of the computer and asks for a redraw (SPEC-002 AC-25). The screen is only
+// written again if it changed.
+func (c *Console) SetAddresses(addresses []netip.Addr) {
+	c.mu.Lock()
+	c.addresses = slices.Clone(addresses)
+	c.mu.Unlock()
+	c.poke()
 }
 
 // OnStateChange asks for a redraw. A session that starts clears the notice and closes the removal question.
@@ -199,7 +219,7 @@ func (c *Console) compose(s session.Snapshot, hasRoomForQR bool) string {
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 
 	c.mu.Lock()
-	notice, asking := c.notice, c.asking
+	notice, asking, addresses := c.notice, c.asking, c.addresses
 	c.mu.Unlock()
 	switch notice {
 	case session.NoticeEndedByHost:
@@ -214,16 +234,20 @@ func (c *Console) compose(s session.Snapshot, hasRoomForQR bool) string {
 	switch s.State {
 	case session.Waiting:
 		line("Lazy Remote — aguardando conexão\n")
-		if len(c.info.Addresses) == 0 {
+		if len(addresses) == 0 {
 			line("  Nenhuma rede local encontrada.")
 		} else {
-			line("  Endereço:  %s", c.info.Addresses[0])
-			for _, other := range c.info.Addresses[1:] {
-				line("             (também: %s)", other)
+			line("  Endereço:  %s", netip.AddrPortFrom(addresses[0], c.info.Port))
+			for _, other := range addresses[1:] {
+				line("             (também: %s)", netip.AddrPortFrom(other, c.info.Port))
 			}
 		}
 		line("")
-		switch qr := c.qrLines(); {
+		if c.info.SearchUnavailable {
+			line("  Aviso: a porta UDP %d está em uso por outro programa. Se o endereço mudar,\n"+
+				"  o celular não vai achar este computador sozinho.\n", c.info.Port)
+		}
+		switch qr := qrLines(qrContent(addresses, c.info.Port)); {
 		case qr == "":
 		case hasRoomForQR:
 			b.WriteString(qr)
@@ -356,13 +380,28 @@ func shownName(name string) string {
 	return name
 }
 
-// qrLines renders the QR Code of the main address, which holds only "IP:port"
-// (SPEC-002 AC-2). It is empty without a LAN address or when encoding fails.
-func (c *Console) qrLines() string {
-	if len(c.info.Addresses) == 0 {
+// maxQRAddresses is how many of the addresses go in the QR Code (SPEC-002 AC-22).
+const maxQRAddresses = 3
+
+// qrContent is what the QR Code holds, only the addresses (SPEC-002 AC-2): "IP:port" with one; with more, the IPs
+// separated by "/" and the port once at the end. It is empty without an address.
+func qrContent(addresses []netip.Addr, port uint16) string {
+	var ips []string
+	for _, address := range addresses[:min(len(addresses), maxQRAddresses)] {
+		ips = append(ips, address.String())
+	}
+	if ips == nil {
 		return ""
 	}
-	code, err := qrcode.New(c.info.Addresses[0], qrcode.Medium)
+	return strings.Join(ips, "/") + ":" + strconv.Itoa(int(port))
+}
+
+// qrLines renders the QR Code of content. It is empty without content or when encoding fails.
+func qrLines(content string) string {
+	if content == "" {
+		return ""
+	}
+	code, err := qrcode.New(content, qrcode.Medium)
 	if err != nil {
 		return ""
 	}

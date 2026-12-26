@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -104,7 +105,8 @@ func startTLSHost(t *testing.T, dir string, list *authorized.List) tlsHost {
 		options = append(options, session.PINOnce(list))
 	}
 	screen := &lockedBuffer{}
-	terminal := console.New(screen, console.Info{Addresses: []string{"192.168.0.10:47321"}, Fingerprint: "3F2A 91C0"})
+	terminal := console.New(screen, console.Info{Addresses: []netip.Addr{netip.MustParseAddr("192.168.0.10")}, Port: 47321,
+		Fingerprint: "3F2A 91C0"})
 	sessions, err := session.New(clk, pins, 30*time.Second, terminal, options...)
 	if err != nil {
 		t.Fatalf("session.New: %v", err)

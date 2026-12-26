@@ -19,8 +19,8 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
 | Componente | Responsabilidade | Depende de |
 |---|---|---|
 | `host-windows/` (Go, um processo, sem CGO) | Servidor TCP/TLS na LAN, pareamento por PIN, celulares autorizados, sessão e revogação, captura e codificação da tela, injeção de mouse e teclado | APIs do Windows por `syscall` (DXGI, GDI, `SendInput`); `ffmpeg`, só com a opção `-codec h264` |
-| ↳ núcleo (`internal/protocol`, `pairing`, `session`, `input`, `video`, `clock`) | Regras e cálculos; define as portas `Capturer`, `Encoder`, `Injector`, `Clock`; codifica JPEG em Go puro (`jpegn`) | Nada do Windows ([ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md)) |
-| ↳ adaptadores (`internal/server`, `security`, `authorized`, `options`, `console` e `adapters/*`) | Rede, certificado do host, lista de celulares autorizados em arquivo, opções de linha de comando, interface no terminal, monitores, captura DXGI/GDI, H.264 pelo processo `ffmpeg`, `SendInput` | Núcleo e sistema operacional |
+| ↳ núcleo (`internal/protocol`, `pairing`, `session`, `input`, `video`, `lan`, `clock`) | Regras e cálculos; define as portas `Capturer`, `Encoder`, `Injector`, `Clock`; codifica JPEG em Go puro (`jpegn`) | Nada do Windows ([ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md)) |
+| ↳ adaptadores (`internal/server`, `search`, `security`, `authorized`, `options`, `console` e `adapters/*`) | Rede, resposta à procura dos celulares, nome e interfaces de rede do computador, certificado do host, lista de celulares autorizados em arquivo, opções de linha de comando, interface no terminal, monitores, captura DXGI/GDI, H.264 pelo processo `ffmpeg`, `SendInput` | Núcleo e sistema operacional |
 | `android-app/` (Kotlin + Jetpack Compose) | Conexão e pareamento, decodificação e exibição do vídeo, gestos, teclado virtual, teclado e mouse ligados ao celular, modo imersivo, configurações e reconexão | Android SDK (`MediaCodec`, `SurfaceView`, câmera, Android Keystore) |
 | ↳ `:protocol` e `:client-core` (Kotlin/JVM) | Mensagens do protocolo; sessão, reconexão, disposição e avisos da tela da sessão, gestos, conversão de coordenadas, teclado e mouse ligados ao celular, configurações e computadores conhecidos | Nada do Android ([ADR-0006](adr/ADR-0006-android-client-architecture.md)) |
 | ↳ `:app` (Android) | Interface Compose e adaptadores Android (socket TLS, decodificador, câmera com CameraX e ZXing, teclas e mouse, chaves no Android Keystore, preferências) | `:protocol`, `:client-core`, Android SDK |
@@ -32,6 +32,9 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
   payload`; vídeo, entrada, controle e tempo multiplexados por tipo de mensagem. Somente origens de endereço privado
   ou local são aceitas. ([ADR-0001](adr/ADR-0001-transport-and-session-protocol.md),
   [ADR-0004](adr/ADR-0004-pairing-and-session-security.md))
+- **Procura:** o host responde em UDP, na porta de mesmo número, a quem pergunta por ele na rede local, com a porta e a
+  impressão digital do certificado. Ele nunca se anuncia, e a resposta não prova nada: a identidade é conferida no TLS.
+  ([ADR-0015](adr/ADR-0015-computer-identity-and-search.md))
 - **Pareamento:** PIN de 6 dígitos de uso único e validade de 10 min, bloqueio de 5 min por IP após 5 falhas, token
   de sessão em memória para reconexão, certificado do host fixado no cliente após o primeiro pareamento, uma sessão
   ativa por vez. ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md))
@@ -53,9 +56,10 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
 
 ## Fluxo de dados
 
-1. **Conexão e pareamento:** o host exibe `IP:porta` (texto e QR Code) e o PIN. O cliente abre TCP + TLS, troca
-   versão e capacidades, envia o PIN pelo canal cifrado e recebe o token de sessão. Um celular autorizado pede para
-   entrar sem PIN, e o host confere a chave que ele apresentou no TLS.
+1. **Conexão e pareamento:** o host exibe os endereços do computador (em texto e, até três, no QR Code) e o PIN, e
+   acompanha as mudanças da rede. O cliente abre TCP + TLS, troca versão e capacidades, envia o PIN pelo canal cifrado e
+   recebe o token de sessão. Um celular autorizado pede para entrar sem PIN, e o host confere a chave que ele apresentou
+   no TLS.
 2. **Vídeo:** o host captura uma região do desktop virtual em pixels físicos — o desktop virtual inteiro (modo
    composto) ou um monitor (modo individual) —, sem ampliação e até 1920×1080 por fluxo, descarta quadros antes de
    codificar quando o anterior ainda não foi enviado, codifica e envia com carimbo de captura. O cliente decodifica
@@ -90,6 +94,7 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
 | [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md) | Teclado e mouse ligados ao celular: tecla enviada pela posição, mouse sem captura, protocolo na versão 3 e modo imersivo (amplia a lista de eventos do ADR-0003) | Accepted |
 | [ADR-0013](adr/ADR-0013-app-preferences.md) | Escolhas do usuário no aplicativo guardadas em `SharedPreferences`, em arquivo próprio e fora das cópias de segurança | Accepted |
 | [ADR-0014](adr/ADR-0014-authorized-phones.md) | O computador escolhe entre PIN em toda sessão e só na primeira vez; o celular autorizado é reconhecido por uma chave do Android Keystore, apresentada no TLS (acrescenta uma segunda forma de começar uma sessão ao ADR-0004) | Accepted |
+| [ADR-0015](adr/ADR-0015-computer-identity-and-search.md) | O computador é reconhecido pela impressão digital do certificado, e não pelo endereço; o app o procura na rede local por UDP; o QR Code leva até três endereços; protocolo na versão 4 com o nome do computador (altera pontos dos ADRs 0001, 0004, 0006, 0007 e 0014) | Accepted |
 
 O mantenedor confirmou, ao aceitar o [ADR-0004](adr/ADR-0004-pairing-and-session-security.md), o risco de interposição
 ativa no primeiro pareamento (modelo TOFU) e a restrição de uma sessão ativa por vez. O texto do ADR ainda diz "a

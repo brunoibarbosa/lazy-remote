@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -97,7 +98,8 @@ func TestPINAndTokenStayOutOfHostOutput(t *testing.T) {
 		t.Fatalf("pairing.New: %v", err)
 	}
 	screen := &lockedBuffer{}
-	terminal := console.New(screen, console.Info{Addresses: []string{"192.168.0.10:47321"}, Fingerprint: "3F2A 91C0"})
+	terminal := console.New(screen, console.Info{Addresses: []netip.Addr{netip.MustParseAddr("192.168.0.10")}, Port: 47321,
+		Fingerprint: "3F2A 91C0"})
 	sessions, err := session.New(clk, pins, 30*time.Second, terminal)
 	if err != nil {
 		t.Fatalf("session.New: %v", err)

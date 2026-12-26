@@ -10,27 +10,28 @@ import (
 	"fmt"
 	"log"
 	"net"
-	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"syscall"
 	"time"
 
+	"lazy-remote/host-windows/internal/adapters/computername"
 	"lazy-remote/host-windows/internal/adapters/display"
 	"lazy-remote/host-windows/internal/adapters/dxgi"
 	"lazy-remote/host-windows/internal/adapters/ffmpegenc"
 	"lazy-remote/host-windows/internal/adapters/gdi"
+	"lazy-remote/host-windows/internal/adapters/network"
 	"lazy-remote/host-windows/internal/adapters/sendinput"
 	"lazy-remote/host-windows/internal/adapters/winconsole"
 	"lazy-remote/host-windows/internal/authorized"
 	"lazy-remote/host-windows/internal/clock"
 	"lazy-remote/host-windows/internal/console"
+	"lazy-remote/host-windows/internal/lan"
 	"lazy-remote/host-windows/internal/options"
 	"lazy-remote/host-windows/internal/pairing"
 	"lazy-remote/host-windows/internal/protocol"
+	"lazy-remote/host-windows/internal/search"
 	"lazy-remote/host-windows/internal/security"
 	"lazy-remote/host-windows/internal/server"
 	"lazy-remote/host-windows/internal/session"
@@ -125,9 +126,22 @@ func run() int {
 	}
 	defer listener.Close()
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Phones look for the computer on the UDP port of the same number, for as long as the host runs (SPEC-012).
+	searching := search.Start(ctx, func() (search.Socket, error) { return network.ListenUDP(opts.Port) },
+		realClock, opts.Port, security.Identity(cert))
+
+	interfaces, err := network.Interfaces()
+	if err != nil {
+		log.Printf("host: reading the network interfaces: %v", err)
+	}
 	terminal := console.New(os.Stdout, console.Info{
-		Addresses:   lanAddresses(opts.Port),
-		Fingerprint: security.Fingerprint(cert),
+		Addresses:         lan.Addresses(interfaces),
+		Port:              opts.Port,
+		SearchUnavailable: !searching,
+		Fingerprint:       security.Fingerprint(cert),
 		Video: func() string {
 			layout, err := displays.Layout()
 			if err != nil {
@@ -161,6 +175,11 @@ func run() int {
 		return 1
 	}
 
+	// Read once: a computer renamed while the host runs keeps the old name until the host starts again.
+	computerName, err := computername.Read()
+	if err != nil {
+		log.Printf("host: reading the computer name: %v", err)
+	}
 	srv, err := server.New(server.Config{
 		Listener:        listener,
 		TLSConfig:       server.TLSConfig(cert),
@@ -173,6 +192,7 @@ func run() int {
 		Capturer:        capturer,
 		Codecs:          codecs,
 		Encoder:         encoder,
+		ComputerName:    computerName,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Não foi possível iniciar o servidor: %v\n", err)
@@ -182,9 +202,6 @@ func run() int {
 	restore := winconsole.Setup()
 	defer restore()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	drawn := make(chan struct{})
 	go func() {
 		defer close(drawn)
@@ -192,6 +209,8 @@ func run() int {
 		terminal.Closing()
 	}()
 	go terminal.ReadCommands(os.Stdin, sessionManager)
+	// The addresses on the screen and in the QR Code follow the network (SPEC-002 AC-25).
+	go lan.Watch(ctx, realClock, network.Interfaces, terminal.SetAddresses)
 
 	// Serve closes the listener and ends the session as soon as ctx is cancelled.
 	if err := srv.Serve(ctx); err != nil {
@@ -222,47 +241,4 @@ func startH264(desktop video.Rect) (video.Encoder, error) {
 		return nil, fmt.Errorf("Não foi possível iniciar o codificador H.264: %w", err)
 	}
 	return encoder, nil
-}
-
-// lanAddresses lists "IP:port" for every active interface with a private IPv4
-// address, the one on the default route first (SPEC-002).
-func lanAddresses(port uint16) []string {
-	var addrs []netip.Addr
-	interfaces, err := net.Interfaces()
-	if err != nil {
-		return nil
-	}
-	for _, iface := range interfaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-		list, err := iface.Addrs()
-		if err != nil {
-			continue
-		}
-		for _, a := range list {
-			prefix, err := netip.ParsePrefix(a.String())
-			if err == nil && prefix.Addr().Is4() && prefix.Addr().IsPrivate() {
-				addrs = append(addrs, prefix.Addr())
-			}
-		}
-	}
-
-	// Connecting a UDP socket sends nothing; it only asks the routing table which
-	// local address the default route uses. The target is a documentation range.
-	if conn, err := net.Dial("udp4", "192.0.2.1:9"); err == nil {
-		if local, ok := conn.LocalAddr().(*net.UDPAddr); ok {
-			primary := local.AddrPort().Addr().Unmap()
-			if i := slices.Index(addrs, primary); i > 0 {
-				addrs = slices.Insert(slices.Delete(addrs, i, i+1), 0, primary)
-			}
-		}
-		_ = conn.Close()
-	}
-
-	out := make([]string, len(addrs))
-	for i, a := range addrs {
-		out[i] = net.JoinHostPort(a.String(), strconv.Itoa(int(port)))
-	}
-	return out
 }
