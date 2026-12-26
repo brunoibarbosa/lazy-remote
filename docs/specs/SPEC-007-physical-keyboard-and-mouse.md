@@ -3,8 +3,8 @@ id: SPEC-007
 title: Teclado e mouse ligados ao celular
 status: Approved
 created: 2026-12-23
-updated: 2026-12-24
-related: [FR-003, FR-004, FR-006, FR-007, NFR-001, RULE-002, ADR-0003, ADR-0005, ADR-0006, ADR-0012, RES-005, SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-008, SPEC-009]
+updated: 2026-12-26
+related: [FR-003, FR-004, FR-006, FR-007, NFR-001, RULE-002, ADR-0003, ADR-0005, ADR-0006, ADR-0012, RES-005, RES-007, SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-008, SPEC-009]
 superseded_by:
 ---
 
@@ -47,10 +47,10 @@ depende:
 |---|---|---|
 | Posição da tecla informada pelo Android (`getScanCode()`) | Confirmado no aparelho do mantenedor ([RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md#experimentos)) | Experimentos E5 e E7 |
 | Movimento, botões e roda do mouse sem captura | Confirmado no aparelho do mantenedor (RES-005) | Experimentos E1 e E2 |
-| `SendInput` com `KEYEVENTF_SCANCODE` e `KEYEVENTF_EXTENDEDKEY` | Documentado ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-keybdinput)) | Validação manual (`VAL`), pelo gate de operação irreversível ([safety](../governance/safety.md)) |
-| `SendInput` com `MOUSEEVENTF_XDOWN` e `MOUSEEVENTF_XUP` | Documentado ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput)) | Validação manual (`VAL`), pelo gate |
-| Num Lock com a marca de tecla estendida | Documentado ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-keybd_event)) | Validação manual (`VAL`), pelo gate |
-| `Ctrl` apertado enquanto `Alt` ou `Win` é solto, para nenhum menu abrir | Documentado ([AutoHotkey](https://www.autohotkey.com/docs/v2/lib/A_MenuMaskKey.htm)) | Validação manual (`VAL`), pelo gate |
+| `SendInput` com `KEYEVENTF_SCANCODE` e `KEYEVENTF_EXTENDEDKEY` | Confirmado em 103 das 104 posições. O `Shift` direito chega sem a marca de estendida, como a Microsoft descreve ([entrada do teclado](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-keyboard-input)) | [RES-007](../knowledge/research/RES-007-real-input-on-windows.md#resultados), experimentos E6 e E7 |
+| `SendInput` com `MOUSEEVENTF_XDOWN` e `MOUSEEVENTF_XUP` | Confirmado ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput)) | RES-007, experimentos E3 e E25 |
+| Num Lock com a marca de tecla estendida | Confirmado ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-keybd_event)) | RES-007, experimento E9 |
+| `Ctrl` apertado enquanto `Alt` ou `Win` é solto, para nenhum menu abrir | Confirmado ([AutoHotkey](https://www.autohotkey.com/docs/v2/lib/A_MenuMaskKey.htm)) | RES-007, experimento E15 |
 
 ### Quando vale
 
@@ -361,3 +361,4 @@ alternativas ficam no README do aplicativo.
 - 2026-12-24 — Quando vale, Nada fica apertado, Casos-limite — teclas na lista de telas e na pergunta de encerramento
 - 2026-12-24 — Quando vale, Mouse, AC-8, AC-15 — pergunta de encerramento na queda; rolagem curta não clica
 - 2026-12-24 — Mouse, AC-19 — ponteiro do Android à mostra até o primeiro movimento de um mouse
+- 2026-12-26 — Mecanismos — o que a conferência com entrada real confirmou no Windows

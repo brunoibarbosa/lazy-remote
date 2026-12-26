@@ -3,8 +3,8 @@ id: SPEC-004
 title: Controle de cursor e cliques via toque
 status: Approved
 created: 2026-12-09
-updated: 2026-12-24
-related: [FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0008, ADR-0011, ADR-0012, RES-005, SPEC-001, SPEC-002, SPEC-003, SPEC-005, SPEC-006, SPEC-007, SPEC-008, SPEC-009, SPEC-010]
+updated: 2026-12-26
+related: [FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0008, ADR-0011, ADR-0012, RES-005, RES-007, SPEC-001, SPEC-002, SPEC-003, SPEC-005, SPEC-006, SPEC-007, SPEC-008, SPEC-009, SPEC-010]
 superseded_by:
 ---
 
@@ -57,9 +57,9 @@ em memória (`:client-core` e `internal/input`). A entrega real se apoia nestes 
 
 | Mecanismo | Situação | Evidência ou onde é confirmado |
 |---|---|---|
-| `SendInput` (`MOUSEINPUT` com `MOUSEEVENTF_MOVE \| MOUSEEVENTF_ABSOLUTE \| MOUSEEVENTF_VIRTUALDESK`) sob DPI por monitor v2 | Em uso com dois monitores; a precisão e o uso com escalas diferentes por monitor não foram medidos | [VAL-001](../quality/validations/VAL-001-mvp-device-validation.md); a medição passa pelo gate de operação irreversível ([safety](../governance/safety.md)) |
-| `SendInput` para `MOUSEEVENTF_WHEEL` e `MOUSEEVENTF_HWHEEL` (unidades de `WHEEL_DELTA = 120`) | Documentado | Validação manual (`VAL`), pelo gate |
-| Limitação de UIPI (janelas elevadas não recebem entrada) e área de trabalho segura | Documentado ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)) | Validação manual (`VAL`) |
+| `SendInput` (`MOUSEINPUT` com `MOUSEEVENTF_MOVE \| MOUSEEVENTF_ABSOLUTE \| MOUSEEVENTF_VIRTUALDESK`) sob DPI por monitor v2 | Confirmado com dois monitores, também com origem negativa e com escalas diferentes; precisão de até 1 px em cada um | [RES-007](../knowledge/research/RES-007-real-input-on-windows.md#resultados), experimentos E2, E5 e E20 |
+| `SendInput` para `MOUSEEVENTF_WHEEL` e `MOUSEEVENTF_HWHEEL` (unidades de `WHEEL_DELTA = 120`) | Confirmado nos dois eixos | RES-007, experimento E4 |
+| Limitação de UIPI (janelas elevadas não recebem entrada) e área de trabalho segura | Confirmado: o Windows ignora até a soltura com uma janela elevada em foco; depois da área de trabalho segura, o host solta o que estava apertado | RES-007, experimentos E18 e E19 |
 | Zoom e deslocamento aplicados ao conteúdo desenhado na `Surface` (JPEG), com a superfície sempre limitada à área útil; H.264 em `1,0×` | Confirmado no aparelho com JPEG ([ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md), [SPEC-003](SPEC-003-screen-streaming.md)) | [VAL-001](../quality/validations/VAL-001-mvp-device-validation.md) |
 | Reserva da borda da tela contra o gesto de voltar do Android (`systemGestureExclusion`), até 200 dp de altura por borda, de baixo para cima; o limite não vale com a barra de navegação escondida | Limite documentado ([`View.setSystemGestureExclusionRects`](https://developer.android.com/reference/android/view/View)); por borda e de baixo para cima no código do Android 10, 13 e 15 ([DisplayContent](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-13.0.0_r1/services/core/java/com/android/server/wm/DisplayContent.java)). O HyperOS, da Xiaomi, não respeita a reserva | [RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md#experimentos), experimento E13; outros celulares, no aparelho (`VAL`) |
 
@@ -481,3 +481,4 @@ Retorno visual sobre a área do vídeo:
 - 2026-12-24 — Mecanismos, Modo ativo — celulares que não respeitam a reserva das bordas
 - 2026-12-24 — Modo ativo, Regras comuns, Pinça, Verificações, Erros, Interface — controles passam à SPEC-009
 - 2026-12-24 — Agrupamento de movimentos — o movimento pendente sai antes de qualquer outra mensagem
+- 2026-12-26 — Mecanismos — o que a conferência com entrada real confirmou no Windows

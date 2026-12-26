@@ -3,8 +3,8 @@ id: SPEC-005
 title: Teclado virtual e teclas especiais
 status: Approved
 created: 2026-12-09
-updated: 2026-12-24
-related: [FR-004, NFR-001, RULE-002, ADR-0001, ADR-0003, ADR-0005, ADR-0006, ADR-0012, SPEC-001, SPEC-003, SPEC-007, SPEC-009]
+updated: 2026-12-26
+related: [FR-004, NFR-001, RULE-002, ADR-0001, ADR-0003, ADR-0005, ADR-0006, ADR-0012, RES-007, SPEC-001, SPEC-003, SPEC-007, SPEC-009]
 superseded_by:
 ---
 
@@ -44,16 +44,18 @@ a tabela fechada de códigos de tecla do protocolo (`Key`), a captura sem perda 
 
 ### Natureza do contrato e mecanismos externos
 
-A tabela de códigos `key u16` e o protocolo `Key`/`Text` são próprios do projeto. Os mecanismos do Windows e do Android
-abaixo são **documentados** e só passam a confirmados com a verificação indicada. Os modificadores da barra já foram
-conferidos no aparelho ([VAL-001](../quality/validations/VAL-001-mvp-device-validation.md)):
+A tabela de códigos `key u16` e o protocolo `Key`/`Text` são próprios do projeto. Estes são os mecanismos do Windows e
+do Android de que eles dependem. Os modificadores da barra também foram conferidos no aparelho
+([VAL-001](../quality/validations/VAL-001-mvp-device-validation.md)):
 
 | Mecanismo | Situação | Onde é confirmado |
 |---|---|---|
-| `SendInput` com `KEYEVENTF_UNICODE` para UTF-16 (incluindo pares substitutos) | Documentado ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)) | Validação manual (`VAL`), pelo gate de operação irreversível ([safety](../governance/safety.md)) |
-| Códigos virtuais (`VK_*`) e `KEYEVENTF_EXTENDEDKEY` para setas, `Del` e `Win` | Documentado (ADR-0003) | Validação manual (`VAL`), pelo gate |
-| Atalhos reservados pelo Windows (combinações com `Win`) e restrição de `Ctrl+Alt+Del` / UIPI | Documentado (ADR-0003) | Validação manual (`VAL`) |
-| Captura de texto do IME usado no aparelho do mantenedor (composição, acentos, sugestões, apagar) | Documentado ([ADR-0006](../architecture/adr/ADR-0006-android-client-architecture.md)) | Pesquisa (`RES`) / validação (`VAL`) no aparelho do mantenedor |
+| `SendInput` com `KEYEVENTF_UNICODE` para UTF-16 (incluindo pares substitutos) | Confirmado, com acentos, `€` e emoji | [RES-007](../knowledge/research/RES-007-real-input-on-windows.md#resultados), experimentos E10, E22 e E26 |
+| Códigos virtuais (`VK_*`) e `KEYEVENTF_EXTENDEDKEY` para setas, `Del` e `Win` | Confirmado | RES-007, experimentos E11 e E16 |
+| Atalhos reservados pelo Windows (combinações com `Win`) | Confirmado com `Win`+`R`, `Ctrl`+`Esc` e `Ctrl`+`Alt`+`Tab` | RES-007, experimento E17 |
+| Restrição de UIPI, com uma janela elevada em foco | Confirmado | RES-007, experimento E19 |
+| Restrição de `Ctrl+Alt+Del` | Documentado ([ADR-0003](../architecture/adr/ADR-0003-input-event-protocol.md)) | Validação manual (`VAL`) |
+| Captura de texto do IME usado no aparelho do mantenedor (composição, acentos, sugestões, apagar) | Confirmado no aparelho do mantenedor | [VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md) e RES-007, experimentos E10 e E22 |
 
 ### Tabela fechada de teclas (`Key.key u16`)
 
@@ -335,3 +337,4 @@ Cada modificador tem três estados, controlados pelo toque:
 - 2026-12-24 — Captura de texto, AC-6, AC-12 — o campo recomeça quando `Ctrl`, `Alt` ou `Win` é ativado
 - 2026-12-24 — Captura de texto, Modificadores, Injeção, AC-7, AC-14, Interface — tela nova; teclado ligado ao celular
 - 2026-12-24 — Modificadores, AC-7 — `Alt` ou `Win` sem uso é solto com o `Ctrl` apertado, para nenhum menu abrir
+- 2026-12-26 — Mecanismos — o que a conferência com entrada real confirmou no Windows

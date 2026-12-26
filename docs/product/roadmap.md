@@ -4,9 +4,11 @@
 
 ## Agora
 
-O código e os testes dos quatro primeiros itens estão prontos, e o app foi conferido no aparelho
-([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)). Falta conferir a entrada real no Windows, a
-rede Wi-Fi e o vídeo em H.264. O que mudou está no [histórico de mudanças](../../CHANGELOG.md).
+O código e os testes dos quatro primeiros itens estão prontos. O app foi conferido no aparelho
+([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)) e a entrada real, no Windows
+([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)), que deixou quatro critérios atendidos em parte.
+Falta completá-los e conferir a rede Wi-Fi e o vídeo em H.264. O que mudou está no
+[histórico de mudanças](../../CHANGELOG.md).
 
 - **Correções do app e do host:** gestos, teclado do celular, pausa, Voltar do Android, lint e CI do app, volta à sessão
   depois de uma queda no meio de uma mensagem, imagem na troca de monitor, rolagem horizontal e revogação.

@@ -3,7 +3,7 @@ id: RES-005
 title: Teclado e mouse ligados ao celular no Android
 status: In Progress
 created: 2026-12-23
-updated: 2026-12-24
+updated: 2026-12-26
 related: [FR-006, FR-007, ADR-0003, ADR-0012, SPEC-007, SPEC-008, SPEC-009]
 ---
 
@@ -49,7 +49,7 @@ Cada resultado traz a origem:
 |---|---|
 | O Android avisa quando um aparelho é ligado, desligado ou alterado, e diz se ele é externo (USB ou Bluetooth). Nenhuma permissão é citada | Documentado: [lista de aparelhos], [`isExternal`] |
 | "Teclado com letras" é o aparelho que tem a tecla Q | Documentado: [classificação de teclados] |
-| Alguns mouses também se apresentam como teclado com letras. O Android 17 tem uma lista deles; do 10 ao 14 eles devem contar como teclado | Código: [lista de exceções]. A segunda parte é deduzida |
+| Alguns mouses também se apresentam como teclado com letras. O Android 17 tem uma lista deles; do 10 ao 14 eles devem contar como teclado | Código: [lista de exceções]. A segunda parte é deduzida; no aparelho, com o Android 13: E18 |
 | Da atualização de dezembro de 2024 do Android 15 em diante, um aparelho novo que junta teclado e mouse só conta como teclado depois da primeira letra | Código: [classificador] |
 | Um controle de jogo conta como teclado sem letras. Um leitor de código de barras é igual a um teclado completo | Documentado para o controle; deduzido para o leitor |
 | Cada aparelho tem um identificador que continua o mesmo quando ele desliga e volta. Dois aparelhos do mesmo modelo podem ter o mesmo | Documentado: [`getDescriptor`] |
@@ -60,6 +60,25 @@ Cada resultado traz a origem:
 Até o Android 16, ligar ou desligar um teclado com letras recria a tela do aplicativo, a não ser que ele declare que
 trata a mudança (`keyboard`, `keyboardHidden` e `navigation`). No Android 17 isso deixa de acontecer. Um mouse comum não
 muda nada. Documentado: [mudanças de configuração].
+
+#### Mouse que se apresenta como teclado
+
+O mouse Bluetooth do mantenedor é assim (E18):
+
+- **Aparelho:** ele chega ao Android em quatro partes, com o mesmo identificador e os nomes `<modelo> Keyboard`,
+  `<modelo> Consumer Control`, `<modelo> System Control` e `<modelo> Mouse`. O Android as junta em um aparelho só, com o
+  nome da primeira, e diz que ele é teclado com letras e mouse ao mesmo tempo.
+- **Aparelho:** o nome que o fabricante deu a ele, `<modelo>`, contém a palavra `Mouse`.
+- **Código:** a palavra no fim de cada nome é do Linux, que só a acrescenta quando um aparelho tem mais de uma parte
+  ([nome das partes]): `Keyboard`, `Keypad`, `Mouse`, `Pen`, `Touchscreen`, `Touchpad`, `System Control`,
+  `Consumer Control`, `Wireless Radio Control` ou `System Multi Axis`. O nome que o fabricante deu é o que vem antes
+  dela. No Linux 4.19, ela entra sempre; do 5.4 ao 6.12, nas versões lidas, só quando o nome do fabricante não termina
+  já com ela ([nome sem repetição]). No 4.14, não entra.
+- **Aparelho:** ao ligar o mouse durante a sessão, o aviso do aplicativo dizia `"Teclado conectado"`.
+- **Deduzido:** a parte de teclado chegou antes da de mouse, e o aplicativo não corrigiu o aviso.
+- **Deduzido:** um `Keyboard` no fim do nome não diz se o aparelho é um teclado, porque pode ser do sistema. Um `Mouse`
+  no fim pode ser do fabricante ou do sistema, e o aplicativo não tem como saber qual: um conjunto de teclado e mouse em
+  um aparelho só, cuja parte de mouse chega primeiro, pode ter o nome de um mouse.
 
 ### Mouse
 
@@ -207,8 +226,8 @@ O Android informa três coisas sobre cada tecla:
 
 ## Experimentos
 
-Feitos em 2026-12-24, no aparelho e do modo descritos no [método](#método). Os detalhes estão nos
-[resultados](#resultados).
+Feitos em 2026-12-24, e o E18 em 2026-12-25, no aparelho e do modo descritos no [método](#método). O E18 usou um mouse
+de verdade. Os detalhes estão nos [resultados](#resultados).
 
 | Nº | O que foi feito | Resultado |
 |---|---|---|
@@ -228,6 +247,7 @@ Feitos em 2026-12-24, no aparelho e do modo descritos no [método](#método). Os
 | E15 | Na sessão, abrir e fechar o teclado em pé, deitar a tela e abrir a pergunta de encerrar | As margens ainda eram as do teclado aberto, e a pergunta ficou sem espaço |
 | E16 | Na sessão, com o mouse parado sobre o vídeo, um aviso some ou outro aparece | O ponteiro do Android, que estava escondido, aparece nos dois casos e some no movimento seguinte |
 | E17 | No modo paisagem, ligar um mouse com o ponteiro escondido desde o começo, mover, abrir e fechar o teclado do celular e mover de novo | Nenhum movimento chega antes; depois do teclado, todos chegam. Igual nas duas vezes. Com o ponteiro à mostra até o primeiro movimento, só o começo dele sai na direção errada, até cerca de 30 px |
+| E18 | Ligar um mouse Bluetooth com a sessão aberta e ler a lista de aparelhos do Android | Um aparelho só, teclado com letras e mouse, com o nome da parte de teclado. O aviso dizia `"Teclado conectado"` |
 
 Ainda não feitos, porque pedem outro aparelho ou outra configuração. Nenhum deles muda o comportamento especificado, que
 já prevê os dois resultados:
@@ -238,6 +258,7 @@ já prevê os dois resultados:
 | E6 | Outros teclados virtuais |
 | E7 | O Android com o teclado em português |
 | E12 | A navegação por botões |
+| E19 | O teclado do celular com um mouse que se apresenta como teclado: pelo E10, pode não abrir |
 
 ## Evidências
 
@@ -250,6 +271,8 @@ já prevê os dois resultados:
 [classificação de teclados]: https://source.android.com/docs/core/interaction/input/keyboard-devices#keyboard-classification
 [lista de exceções]: https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/rust/keyboard_classification_config.rs#27
 [classificador]: https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/rust/keyboard_classifier.rs#101
+[nome das partes]: https://github.com/torvalds/linux/blob/v4.19/drivers/hid/hid-input.c#L1523
+[nome sem repetição]: https://github.com/torvalds/linux/blob/v5.4/drivers/hid/hid-input.c#L1699
 [mudanças de configuração]: https://developer.android.com/guide/topics/resources/runtime-changes#android_17
 [eventos do mouse]: https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/mapper/CursorInputMapper.cpp#333
 [`AXIS_VSCROLL`]: https://developer.android.com/reference/android/view/MotionEvent#AXIS_VSCROLL

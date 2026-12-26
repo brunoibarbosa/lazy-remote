@@ -10,8 +10,9 @@ dispositivo Android na mesma rede local (LAN), sem infraestrutura externa. O hos
 (`android-app/`) estão implementados. A versão 0.1.0 e a captura DXGI foram conferidas em computador e aparelho reais
 ([VAL-001](../quality/validations/VAL-001-mvp-device-validation.md),
 [VAL-002](../quality/validations/VAL-002-dxgi-capture-validation.md)). O aplicativo do protocolo 3 foi conferido no
-aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)); falta a entrada real no Windows
-([pendências](#pendências-de-confirmação)).
+aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)), e a entrada real, no Windows
+([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)). O que falta está nas
+[pendências](#pendências-de-confirmação).
 
 ## Componentes
 
@@ -103,17 +104,14 @@ ambiente do mantenedor passam pelo gate de operação irreversível ([safety](..
 |---|---|
 | Perda da duplicação DXGI por UAC e por troca de modo de vídeo (o bloqueio de tela está confirmado) | [RES-002](../knowledge/research/RES-002-dxgi-capture.md) |
 | Latência e fps com um desktop real e pela rede Wi-Fi (a medição existente usou uma animação e cabo USB) | [VAL-002](../quality/validations/VAL-002-dxgi-capture-validation.md) |
-| `SendInput` absoluto sob DPI por monitor, `KEYEVENTF_UNICODE`, teclas estendidas, precisão de 5 px | [ADR-0003](adr/ADR-0003-input-event-protocol.md) |
-| Entrada com `MOUSEEVENTF_VIRTUALDESK` em monitores com escalas diferentes | [ADR-0008](adr/ADR-0008-multi-monitor-capture.md) |
 | Comportamento de monitores desligados, desconectados e em suspensão, e de mudança de escala durante a sessão | [ADR-0008](adr/ADR-0008-multi-monitor-capture.md) |
 | Legibilidade de texto de 12 pt a 100% de zoom com H.264 e JPEG | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
 | Mouse ou teclado sem fio que dorme: se o Android o informa como desligado | [RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md#experimentos), experimento E4 |
-| Teclas enviadas pela posição, Num Lock com a marca de tecla estendida, botões laterais, o `Ctrl` que impede os menus e a soltura depois de uma tela protegida | [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md) |
-| Tecla solta com uma janela elevada em foco: se ela continuar apertada no Windows, o host passa a soltar de novo quando outra janela receber o foco | [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md) |
-| Soltar `Ctrl`+`Alt`+`Shift` sem outra tecla, em um Windows com mais de um idioma de teclado: se trocar o idioma, o host envia antes uma tecla sem função | [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md) |
+| Tecla solta com uma janela elevada em foco continua apertada no Windows ([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md), E19). Falta decidir se o host passa a soltar de novo quando outra janela receber o foco | [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md) |
+| Soltar `Ctrl`+`Alt`+`Shift` sem outra tecla, em um Windows com mais de um idioma de teclado: se trocar o idioma, o host envia antes uma tecla sem função. Entre dois teclados do mesmo idioma, não troca | [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md) |
 | Limites de 150 ms e 100 ms da qualidade da conexão, por Wi-Fi | [SPEC-009](../specs/SPEC-009-session-screen.md#qualidade-da-conexão) |
 | As cinco velocidades do cursor no uso, no aparelho; os nomes ficam, e só os multiplicadores mudam | [SPEC-010](../specs/SPEC-010-app-settings.md#velocidade-do-cursor) |
-| Conferência no Windows, com entrada real: SPEC-004 AC-12, AC-13 e AC-28; SPEC-005 AC-10; SPEC-006 AC-10; SPEC-007 AC-17 | As próprias especificações |
+| Entrada real no Windows, o que ficou em parte: latência medida pelo app (SPEC-004 AC-12, SPEC-005 AC-10 e SPEC-007 AC-17), perda nos movimentos por toque (SPEC-004 AC-12), tempo do `Ctrl`+`C` até o host sair (SPEC-006 AC-10) e um teclado físico (SPEC-007 AC-17) | [VAL-004](../quality/validations/VAL-004-real-input-on-windows.md#conclusão) |
 | App do protocolo 3 com o vídeo em H.264; no aparelho, só o JPEG foi conferido (SPEC-003 AC-30 e SPEC-009 AC-13) | [VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md) |
 | App em outros aparelhos: outras versões do Android, navegação por botões, outros teclados de tela e bordas reservadas (SPEC-009 AC-25) | [VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md) |
 | Margens do app no Android 15 ou mais novo, que desenha os apps por trás das barras do sistema (sem aparelho para conferir) | [Mudanças do Android 15](https://developer.android.com/about/versions/15/behavior-changes-15) |
