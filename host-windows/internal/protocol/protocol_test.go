@@ -31,6 +31,7 @@ func TestRoundTripOverPipe(t *testing.T) {
 		protocol.AuthorizedRequest{},
 		protocol.ResumeRequest{Token: token},
 		protocol.SessionAccepted{Token: token, HeartbeatMS: 1000, TimeoutMS: 3000, ReconnectWindowMS: 30000, Authorized: true},
+		protocol.SessionAccepted{Token: token, ComputerName: "NOTEBOOK-SALÃO"},
 		protocol.AuthRejected{Reason: protocol.AuthRejectPINInvalid, RetryAfterMS: 0},
 		protocol.AuthRejected{Reason: protocol.AuthRejectPINRequired},
 		protocol.Close{Reason: protocol.CloseReplaced},
@@ -352,6 +353,20 @@ func TestPairRequestNameIsCheckedWhenEncoding(t *testing.T) {
 	} {
 		if _, err := protocol.EncodeMessage(protocol.PairRequest{PIN: pin, PhoneName: name}); !errors.Is(err, want) {
 			t.Errorf("EncodeMessage(name of %d bytes) err = %v, want %v", len(name), err, want)
+		}
+	}
+}
+
+// SPEC-001 AC-20: a computer name the client would refuse never reaches the wire.
+func TestComputerNameIsCheckedWhenEncoding(t *testing.T) {
+	for name, want := range map[string]error{
+		strings.Repeat("a", protocol.MaxComputerNameBytes+1): protocol.ErrInvalidFieldValue,
+		// 33 characters, 65 bytes
+		strings.Repeat("é", protocol.MaxComputerNameBytes/2) + "a": protocol.ErrInvalidFieldValue,
+		"\xff\xfe": protocol.ErrInvalidUTF8,
+	} {
+		if _, err := protocol.EncodeMessage(protocol.SessionAccepted{ComputerName: name}); !errors.Is(err, want) {
+			t.Errorf("EncodeMessage(computer name of %d bytes) err = %v, want %v", len(name), err, want)
 		}
 	}
 }

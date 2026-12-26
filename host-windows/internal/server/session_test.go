@@ -715,6 +715,19 @@ func TestPreAuthentication(t *testing.T) {
 		p.expect(protocol.Close{Reason: protocol.CloseVersionIncompatible})
 		p.expectEOF()
 	})
+	// SPEC-001 AC-3 and Cenário 2: a phone of version 3 is told the version of the host and refused.
+	t.Run("client of version 3", func(t *testing.T) {
+		h := newHost(t)
+		p := connect(t, h.srv)
+		previous := clientHello
+		previous.Version = 3
+		p.send(previous)
+		if msg, ok := p.read().(protocol.Hello); !ok || msg.Version != 4 {
+			t.Fatalf("expected the Hello of version 4, got %#v", msg)
+		}
+		p.expect(protocol.Close{Reason: protocol.CloseVersionIncompatible})
+		p.expectEOF()
+	})
 	t.Run("no codec in common", func(t *testing.T) {
 		h := newHost(t)
 		p := connect(t, h.srv)

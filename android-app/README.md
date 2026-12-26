@@ -2,7 +2,7 @@
 
 Cliente Android do Lazy Remote (Kotlin + Jetpack Compose). Consome o host Windows de `host-windows/` pelo protocolo da
 [SPEC-001](../docs/specs/SPEC-001-session-protocol.md). O aplicativo e o host precisam ter a mesma versão do protocolo,
-hoje a 3: os dois são atualizados juntos.
+hoje a 4: os dois são atualizados juntos.
 
 ## Módulos
 

@@ -46,7 +46,7 @@ class HandshakeTest {
 
     @Test
     fun `the request follows the Hello of the computer`() {
-        val accepted = SessionAccepted(ByteArray(32), 1000, 3000, 30_000, authorized = true)
+        val accepted = SessionAccepted(ByteArray(32), 1000, 3000, 30_000, authorized = true, computerName = "DESKTOP")
 
         val result = run(hello(), accepted, request = PairRequest("123456", "phone"))
 
@@ -70,6 +70,15 @@ class HandshakeTest {
         assertEquals(CloseReason.NO_COMMON_CODEC, assertIs<Handshake.Incompatible>(codecless).reason)
         assertFalse("request about to leave" in log)
         assertFalse(AuthorizedRequest in log)
+    }
+
+    /** SPEC-001 Cenário 2: this app says version 4, and asks nothing of a computer of version 3. */
+    @Test
+    fun `a computer of version 3 gets no request`() {
+        val result = run(hello(version = 3))
+
+        assertEquals(CloseReason.VERSION_INCOMPATIBLE, assertIs<Handshake.Incompatible>(result).reason)
+        assertEquals(listOf<Any>(Hello(4, Role.CLIENT, codecs.toList())), log)
     }
 
     @Test
@@ -101,7 +110,7 @@ class HandshakeTest {
     /** SPEC-011 AC-14: only an answer to the request tells that the computer decided on the PIN. */
     @Test
     fun `only acceptance or refusal answers a PIN`() {
-        val accepted = SessionAccepted(ByteArray(32), 1000, 3000, 30_000, authorized = false)
+        val accepted = SessionAccepted(ByteArray(32), 1000, 3000, 30_000, authorized = false, computerName = "")
 
         assertTrue(Handshake.Reply(accepted).answersPin())
         assertTrue(Handshake.Reply(AuthRejected(AuthRejectReason.PIN_INVALID, 0)).answersPin())
@@ -111,7 +120,7 @@ class HandshakeTest {
 
     @Test
     fun `replaced and answers out of turn call for another attempt`() {
-        val accepted = SessionAccepted(ByteArray(32), 1000, 3000, 30_000, authorized = false)
+        val accepted = SessionAccepted(ByteArray(32), 1000, 3000, 30_000, authorized = false, computerName = "")
 
         assertTrue(Handshake.Reply(accepted).isDefinitive())
         assertTrue(Handshake.Reply(AuthRejected(AuthRejectReason.TOKEN_INVALID, 0)).isDefinitive())

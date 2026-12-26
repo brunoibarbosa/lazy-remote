@@ -59,6 +59,9 @@ type SessionAccepted struct {
 	ReconnectWindowMS uint32
 	// Authorized tells the phone it may start the next session without a PIN.
 	Authorized bool
+	// ComputerName is what the computer is called, of at most MaxComputerNameBytes and maybe empty. It is only for
+	// showing: the certificate says who the computer is (SPEC-012).
+	ComputerName string
 }
 
 // Type returns MsgSessionAccepted.
@@ -366,7 +369,7 @@ func EncodePayload(msg Message) ([]byte, error) {
 		if !isASCIIPIN(m.PIN) {
 			return nil, wrapError(ErrInvalidFieldValue, "pair request pin must be 6 ASCII digits")
 		}
-		if err := validatePhoneName(m.PhoneName); err != nil {
+		if err := validateName("phone name", m.PhoneName, MaxPhoneNameBytes); err != nil {
 			return nil, err
 		}
 		buf := make([]byte, 0, pairRequestMinSize+len(m.PhoneName))
@@ -380,7 +383,10 @@ func EncodePayload(msg Message) ([]byte, error) {
 		return buf, nil
 
 	case SessionAccepted:
-		buf := make([]byte, 41)
+		if err := validateName("computer name", m.ComputerName, MaxComputerNameBytes); err != nil {
+			return nil, err
+		}
+		buf := make([]byte, sessionAcceptedMinSize+len(m.ComputerName))
 		copy(buf[0:32], m.Token[:])
 		binary.BigEndian.PutUint16(buf[32:34], m.HeartbeatMS)
 		binary.BigEndian.PutUint16(buf[34:36], m.TimeoutMS)
@@ -388,6 +394,8 @@ func EncodePayload(msg Message) ([]byte, error) {
 		if m.Authorized {
 			buf[40] = 1
 		}
+		binary.BigEndian.PutUint16(buf[41:43], uint16(len(m.ComputerName)))
+		copy(buf[sessionAcceptedMinSize:], m.ComputerName)
 		return buf, nil
 
 	case AuthRejected:
@@ -621,7 +629,7 @@ func DecodeFrame(f Frame) (Message, error) {
 			return nil, wrapError(ErrInvalidFieldValue, "pair request pin contains non-digit byte")
 		}
 		name := string(p[pairRequestMinSize:])
-		if err := validatePhoneName(name); err != nil {
+		if err := validateName("phone name", name, MaxPhoneNameBytes); err != nil {
 			return nil, err
 		}
 		return PairRequest{PIN: pin, PhoneName: name}, nil
@@ -641,12 +649,20 @@ func DecodeFrame(f Frame) (Message, error) {
 		return ResumeRequest{Token: tok}, nil
 
 	case MsgSessionAccepted:
-		if len(p) != 41 {
-			return nil, wrapError(ErrMalformedFrame, "session accepted len=%d want 41", len(p))
+		if len(p) < sessionAcceptedMinSize {
+			return nil, wrapError(ErrMalformedFrame, "session accepted len=%d < %d", len(p), sessionAcceptedMinSize)
+		}
+		nameLen := int(binary.BigEndian.Uint16(p[41:sessionAcceptedMinSize]))
+		if len(p) != sessionAcceptedMinSize+nameLen {
+			return nil, wrapError(ErrMalformedFrame, "session accepted str16 len=%d payload len=%d", nameLen, len(p))
 		}
 		authorized, ok := decodeBoolByte(p[40])
 		if !ok {
 			return nil, wrapError(ErrInvalidFieldValue, "session accepted authorized=%d", p[40])
+		}
+		name := string(p[sessionAcceptedMinSize:])
+		if err := validateName("computer name", name, MaxComputerNameBytes); err != nil {
+			return nil, err
 		}
 		var tok [TokenLength]byte
 		copy(tok[:], p[0:32])
@@ -656,6 +672,7 @@ func DecodeFrame(f Frame) (Message, error) {
 			TimeoutMS:         binary.BigEndian.Uint16(p[34:36]),
 			ReconnectWindowMS: binary.BigEndian.Uint32(p[36:40]),
 			Authorized:        authorized,
+			ComputerName:      name,
 		}, nil
 
 	case MsgAuthRejected:
@@ -942,15 +959,21 @@ func ValidateTextContent(s string) (InputRejectReason, bool) {
 	return 0, true
 }
 
-// pairRequestMinSize is a PairRequest with an empty phone name: the PIN and the length of the name.
-const pairRequestMinSize = PINLength + 2
+const (
+	// pairRequestMinSize is a PairRequest with an empty phone name: the PIN and the length of the name.
+	pairRequestMinSize = PINLength + 2
+	// sessionAcceptedMinSize is a SessionAccepted with an empty computer name: the token, the periods, the authorized
+	// byte and the length of the name.
+	sessionAcceptedMinSize = TokenLength + 2 + 2 + 4 + 1 + 2
+)
 
-func validatePhoneName(name string) error {
+// validateName checks a str16 that names a device: valid UTF-8 of at most maxBytes.
+func validateName(field, name string, maxBytes int) error {
 	if !utf8.ValidString(name) {
-		return wrapError(ErrInvalidUTF8, "phone name contains invalid UTF-8")
+		return wrapError(ErrInvalidUTF8, "%s contains invalid UTF-8", field)
 	}
-	if len(name) > MaxPhoneNameBytes {
-		return wrapError(ErrInvalidFieldValue, "phone name has %d bytes, max %d", len(name), MaxPhoneNameBytes)
+	if len(name) > maxBytes {
+		return wrapError(ErrInvalidFieldValue, "%s has %d bytes, max %d", field, len(name), maxBytes)
 	}
 	return nil
 }

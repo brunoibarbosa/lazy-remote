@@ -1,7 +1,9 @@
 # Vetores de referência do protocolo
 
 Dados de referência compartilhados entre o host Go (`host-windows/internal/protocol`) e o cliente Android Kotlin
-(`android-app/protocol`), derivados da [especificação do protocolo](../../docs/specs/SPEC-001-session-protocol.md).
+(`android-app/protocol`), derivados da [especificação do protocolo](../../docs/specs/SPEC-001-session-protocol.md) e, no
+caso da procura na rede, da
+[especificação de computadores conhecidos](../../docs/specs/SPEC-012-known-computers.md#mensagens).
 
 ## Regras de uso
 
@@ -14,7 +16,7 @@ Dados de referência compartilhados entre o host Go (`host-windows/internal/prot
 
 ### `valid-frames.json`
 
-Lista de quadros válidos cobrindo todos os 28 tipos de mensagem da versão 3 do protocolo. Cada item tem:
+Lista de quadros válidos cobrindo todos os 28 tipos de mensagem da versão 4 do protocolo. Cada item tem:
 
 | Campo | Tipo | Descrição |
 |---|---|---|
@@ -39,6 +41,22 @@ de categoria `truncated_stream`: neles a conexão acaba no meio do quadro, o que
 | `hex` | string | Sequência de bytes entregue ao leitor de quadros/mensagens |
 | `error` | string | Categoria de erro esperada (`payload_too_large`, `nonzero_flags`, `unknown_type`, `malformed_frame`, `invalid_utf8`, `invalid_field_value`, `truncated_stream`) |
 | `note` | string | Motivo da rejeição segundo a especificação |
+
+### `search-messages.json`
+
+As duas mensagens da [procura na rede](../../docs/specs/SPEC-012-known-computers.md#mensagens), um datagrama cada. O
+`version` do arquivo é o da procura, e não o do protocolo da sessão. Cada item de `vectors` tem:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `name` | string | Identificador único do caso de teste |
+| `type` | string | `SearchQuestion` ou `SearchAnswer` |
+| `hex` | string | Datagrama inteiro em hexadecimal minúsculo |
+| `fields` | object | Valores decodificados esperados; `nonce` e `fingerprint` usam hexadecimal minúsculo |
+| `read_only` | boolean | Opcional. O datagrama é lido, mas nenhum lado o escreve (enchimento diferente de zero) |
+
+Os dois lados decodificam `hex` em `fields` e, sem `read_only`, codificam `fields` nos mesmos bytes. Cada item de
+`invalid` tem `name`, `type`, `hex` e `note`, e quem lê aquele tipo o recusa.
 
 ### `key-positions.json`
 

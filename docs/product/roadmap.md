@@ -14,8 +14,7 @@ Falta completá-los e conferir a rede Wi-Fi e o vídeo em H.264. O que mudou est
   depois de uma queda no meio de uma mensagem, imagem na troca de monitor, rolagem horizontal e revogação.
 - **Teclado e mouse ligados ao celular e modo imersivo** ([FR-006 e FR-007](requirements.md)):
   [SPEC-007](../specs/SPEC-007-physical-keyboard-and-mouse.md), [SPEC-008](../specs/SPEC-008-immersive-mode.md) e
-  [ADR-0012](../architecture/adr/ADR-0012-physical-keyboard-and-mouse.md). O protocolo passa à versão 3: o host e o app
-  são atualizados juntos.
+  [ADR-0012](../architecture/adr/ADR-0012-physical-keyboard-and-mouse.md).
 - **Tela da sessão e configurações do app** ([FR-008 e FR-009](requirements.md)):
   [SPEC-009](../specs/SPEC-009-session-screen.md), [SPEC-010](../specs/SPEC-010-app-settings.md) e
   [ADR-0013](../architecture/adr/ADR-0013-app-preferences.md).

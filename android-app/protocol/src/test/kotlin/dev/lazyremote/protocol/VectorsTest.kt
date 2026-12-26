@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * SPEC-001 AC-1, AC-2 e AC-18 com os mesmos vetores do host Go (`testdata/protocol/`). Os arquivos
+ * SPEC-001 AC-1, AC-2, AC-18 e AC-20 com os mesmos vetores do host Go (`testdata/protocol/`). Os arquivos
  * são fixos e nunca regerados a partir deste código.
  */
 class VectorsTest {
@@ -53,6 +53,7 @@ class VectorsTest {
                 int("timeout_ms"),
                 long("reconnect_window_ms"),
                 flag("authorized"),
+                f.text("computer_name"),
             )
             "AuthorizedRequest" -> AuthorizedRequest
             "AuthRejected" -> AuthRejected(AuthRejectReason.fromCode(int("reason")), long("retry_after_ms"))

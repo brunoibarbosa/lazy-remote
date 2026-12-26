@@ -12,13 +12,14 @@ import java.nio.charset.StandardCharsets
 
 // Contrato binário de docs/specs/SPEC-001-session-protocol.md.
 
-const val PROTOCOL_VERSION: Int = 3
+const val PROTOCOL_VERSION: Int = 4
 const val PIN_LENGTH: Int = 6
 const val TOKEN_LENGTH: Int = 32
 const val HEADER_SIZE: Int = 6
 const val MAX_PAYLOAD_SIZE: Int = 4 * 1024 * 1024
 const val MAX_TEXT_BYTES: Int = 1024
 const val MAX_PHONE_NAME_BYTES: Int = 64
+const val MAX_COMPUTER_NAME_BYTES: Int = 64
 const val MONITOR_LIST_HEADER_SIZE: Int = 14
 const val MONITOR_ENTRY_SIZE: Int = 16
 
@@ -186,13 +187,17 @@ data object AuthorizedRequest : Message {
     override val type: Int get() = MsgType.AUTHORIZED_REQUEST
 }
 
-/** [authorized] tells whether this phone may enter without a PIN next time. */
+/**
+ * [authorized] tells whether this phone may enter without a PIN next time. [computerName] is what the computer is
+ * called, of at most [MAX_COMPUTER_NAME_BYTES] and maybe empty; it is only for showing (SPEC-012).
+ */
 class SessionAccepted(
     val token: ByteArray,
     val heartbeatMs: Int,
     val timeoutMs: Int,
     val reconnectWindowMs: Long,
     val authorized: Boolean,
+    val computerName: String,
 ) : Message {
     override val type: Int get() = MsgType.SESSION_ACCEPTED
 
@@ -202,7 +207,8 @@ class SessionAccepted(
             heartbeatMs == other.heartbeatMs &&
             timeoutMs == other.timeoutMs &&
             reconnectWindowMs == other.reconnectWindowMs &&
-            authorized == other.authorized
+            authorized == other.authorized &&
+            computerName == other.computerName
 
     override fun hashCode(): Int {
         var result = token.contentHashCode()
@@ -210,6 +216,7 @@ class SessionAccepted(
         result = 31 * result + timeoutMs
         result = 31 * result + reconnectWindowMs.toInt()
         result = 31 * result + authorized.hashCode()
+        result = 31 * result + computerName.hashCode()
         return result
     }
 }
@@ -425,6 +432,7 @@ fun encodePayload(msg: Message): ByteArray {
             w.u16(msg.timeoutMs)
             w.u32(msg.reconnectWindowMs)
             w.u8(if (msg.authorized) 1 else 0)
+            w.str16(msg.computerName)
         }
         is AuthRejected -> {
             w.u8(msg.reason.code)
@@ -553,7 +561,7 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
             val heartbeat = r.u16()
             val timeout = r.u16()
             val window = r.u32()
-            SessionAccepted(token, heartbeat, timeout, window, r.bool())
+            SessionAccepted(token, heartbeat, timeout, window, r.bool(), r.str16(MAX_COMPUTER_NAME_BYTES))
         }
         MsgType.AUTH_REJECTED -> {
             val reason = AuthRejectReason.fromCode(r.u8())

@@ -45,7 +45,7 @@ func testdataPath(t *testing.T, name string) string {
 	return filepath.Join("..", "..", "..", "testdata", "protocol", name)
 }
 
-// TestValidVectorsContract verifies SPEC-001 AC-1: every message type encodes to
+// TestValidVectorsContract verifies SPEC-001 AC-1 and AC-20: every message type encodes to
 // the exact reference bytes and decodes from the exact reference bytes.
 func TestValidVectorsContract(t *testing.T) {
 	rawJSON, err := os.ReadFile(testdataPath(t, "valid-frames.json"))
@@ -126,7 +126,7 @@ func TestValidVectorsContract(t *testing.T) {
 	}
 }
 
-// TestInvalidVectorsContract verifies SPEC-001 AC-2: malformed, oversized, non-zero-flag,
+// TestInvalidVectorsContract verifies SPEC-001 AC-2 and AC-20: malformed, oversized, non-zero-flag,
 // unknown-type, and invalid-UTF-8 frames are rejected with the expected protocol error.
 func TestInvalidVectorsContract(t *testing.T) {
 	rawJSON, err := os.ReadFile(testdataPath(t, "invalid-frames.json"))
@@ -272,6 +272,7 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 			TimeoutMS:         uint16(u64("timeout_ms")),
 			ReconnectWindowMS: uint32(u64("reconnect_window_ms")),
 			Authorized:        boolean("authorized"),
+			ComputerName:      str("computer_name"),
 		}
 	case "AuthRejected":
 		return protocol.AuthRejected{

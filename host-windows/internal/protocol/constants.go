@@ -1,13 +1,15 @@
 // Package protocol implements the binary framing, message codecs, LAN origin
 // filtering, and priority sending queues shared between the Lazy Remote host
-// and Android client, as specified in docs/specs/SPEC-001-session-protocol.md.
+// and Android client, as specified in docs/specs/SPEC-001-session-protocol.md,
+// and the datagrams of the search on the local network of
+// docs/specs/SPEC-012-known-computers.md.
 package protocol
 
 import "time"
 
 const (
 	// Version is the protocol version implemented by this package.
-	Version uint16 = 3
+	Version uint16 = 4
 
 	// DefaultPort is the default TCP port on which the Windows host listens.
 	DefaultPort uint16 = 47321
@@ -23,6 +25,9 @@ const (
 
 	// MaxPhoneNameBytes is the maximum UTF-8 byte length of the phone name in PairRequest.
 	MaxPhoneNameBytes = 64
+
+	// MaxComputerNameBytes is the maximum UTF-8 byte length of the computer name in SessionAccepted.
+	MaxComputerNameBytes = 64
 
 	// MonitorListHeaderSize is the fixed byte length of MonitorList before its monitor entries.
 	MonitorListHeaderSize = 14

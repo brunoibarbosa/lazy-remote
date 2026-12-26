@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "vectors": [
     {
       "name": "payload_too_large",
@@ -17,13 +17,13 @@
       "name": "nonzero_flags",
       "hex": "320100000000",
       "error": "nonzero_flags",
-      "note": "Reserved flags byte must be 0 in protocol v3"
+      "note": "Reserved flags byte must be 0 in protocol v4"
     },
     {
       "name": "unknown_type",
       "hex": "7f0000000000",
       "error": "unknown_type",
-      "note": "Message type 0x7F is undefined in protocol v3"
+      "note": "Message type 0x7F is undefined in protocol v4"
     },
     {
       "name": "truncated_header",
@@ -110,10 +110,40 @@
       "note": "SessionAccepted ends before the authorized byte"
     },
     {
+      "name": "session_accepted_of_version_3",
+      "hex": "040000000029000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb80000753000",
+      "error": "malformed_frame",
+      "note": "SessionAccepted ends after the authorized byte, without the computer name"
+    },
+    {
       "name": "session_accepted_invalid_authorized",
-      "hex": "040000000029000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb80000753002",
+      "hex": "04000000002b000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb800007530020000",
       "error": "invalid_field_value",
       "note": "SessionAccepted authorized must be 0 or 1"
+    },
+    {
+      "name": "session_accepted_name_too_long",
+      "hex": "04000000006c000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb800007530000041c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a961",
+      "error": "invalid_field_value",
+      "note": "computer_name has 65 bytes in 33 characters; the limit is 64 bytes"
+    },
+    {
+      "name": "session_accepted_name_invalid_utf8",
+      "hex": "04000000002d000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb800007530000002fffe",
+      "error": "invalid_utf8",
+      "note": "computer_name contains invalid UTF-8 sequence 0xFF 0xFE"
+    },
+    {
+      "name": "session_accepted_name_length_overflow",
+      "hex": "04000000002d000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb8000075300000056162",
+      "error": "malformed_frame",
+      "note": "computer_name declares 5 bytes but only 2 remain in payload"
+    },
+    {
+      "name": "session_accepted_trailing_bytes",
+      "hex": "04000000002e000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb800007530000002616200",
+      "error": "malformed_frame",
+      "note": "SessionAccepted has 1 unexpected trailing byte after computer_name"
     },
     {
       "name": "authorized_request_with_payload",

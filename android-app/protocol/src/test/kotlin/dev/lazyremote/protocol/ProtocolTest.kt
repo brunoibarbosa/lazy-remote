@@ -14,7 +14,7 @@ class ProtocolTest {
     fun `Hello do cliente tem vetor dourado`() {
         val bytes = encode(Hello(PROTOCOL_VERSION, Role.CLIENT, listOf(Codec.JPEG)))
         assertContentEquals(
-            byteArrayOf(0x01, 0, 0, 0, 0, 5, 0, 3, 2, 1, 2),
+            byteArrayOf(0x01, 0, 0, 0, 0, 5, 0, 4, 2, 1, 2),
             bytes,
         )
     }
@@ -37,7 +37,7 @@ class ProtocolTest {
             PairRequest("123456", "Celular pessoal"),
             ResumeRequest(token),
             AuthorizedRequest,
-            SessionAccepted(token, 1000, 3000, 30000, authorized = true),
+            SessionAccepted(token, 1000, 3000, 30000, authorized = true, computerName = "NOTEBOOK-SALÃO"),
             AuthRejected(AuthRejectReason.LOCKED_OUT, 4500),
             Close(CloseReason.ENDED_BY_HOST),
             Ping(123456789L),
