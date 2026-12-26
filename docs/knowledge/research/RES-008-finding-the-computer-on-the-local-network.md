@@ -29,10 +29,21 @@ reconexão espera a rede voltar. O app tem `minSdk` 29 e `targetSdk` 35, e o hos
 
 ## Método
 
-Documentação oficial (Android, AOSP, Microsoft, RFCs e Go); código de outros programas, só para estudo; leitura do
-registro e das portas UDP deste computador (Windows 10, 10.0.19045); e uma medição com um programa Go fora do
-repositório. Nada foi enviado à rede local, nenhuma porta foi aberta e o celular não foi usado. Cada resultado é
-**documentado** (na fonte, com link), **observado** (neste computador), **deduzido** ou **não confirmado**.
+1. Leitura: documentação oficial (Android, AOSP, Microsoft, RFCs e Go); código de outros programas, só para estudo;
+   registro e portas UDP deste computador (Windows 10, 10.0.19045); e uma medição com um programa Go, fora do
+   repositório.
+2. Experimentos E1 a E4, E7 e E9, liberados pelo mantenedor e feitos em 2026-12-26 no celular dele: Redmi Note 11
+   (`2201117TL`), Android 13 com HyperOS.
+   - O celular estava no Wi-Fi do roteador e, pelo cabo USB, compartilhava a internet com o computador. O computador
+     estava ligado ao roteador por cabo, em uma rede Pública para o Windows; a do cabo USB era Particular.
+   - Um programa de teste em Go, com certificado próprio, ocupou os dois caminhos que o firewall já liberava, um para
+     cada rede. Conferiam-se a origem da resposta e, na conexão, a impressão digital do certificado.
+   - Dois aplicativos de teste perguntavam e conectavam: um declara `CHANGE_NETWORK_STATE`, o outro não.
+   - O Wi-Fi sem internet foi simulado: durante o E4, o celular teve endereços inválidos para a conferência da internet.
+     Tudo o que mudou foi devolvido e conferido no fim.
+
+Cada resultado é **documentado** (na fonte, com link), **observado** (neste computador), **confirmado** (no aparelho),
+**deduzido** ou **não confirmado**.
 
 ## Resultados
 
@@ -98,24 +109,28 @@ desde 31/08/2026 ([requisitos][play]); a página não fala do 37.
   access" se houver outra rede com internet, como a móvel. Quem precisa do Wi-Fi deve usar `Network.bindSocket` (com o
   socket ainda não conectado), `openConnection` ou `bindProcessToNetwork`. A documentação prefere amarrar socket a
   socket ao processo inteiro ([`ConnectivityManager`][cm]).
-- Hoje o aplicativo cria um `Socket()` sem amarrar. **Deduzido:** com o Wi-Fi sem internet e os dados móveis ligados,
-  ele pode não alcançar o computador. Não confirmado no aparelho (E4).
+- Com o Wi-Fi sem internet e os dados móveis ligados, um `Socket()` sem amarrar sai pelos dados móveis e não alcança o
+  computador. Amarrado ao Wi-Fi, conecta. Confirmado no aparelho (E4).
 - Para achar a rede, com `TRANSPORT_WIFI`: `registerNetworkCallback` (`ACCESS_NETWORK_STATE`) ou `requestNetwork`, que
   exige `CHANGE_NETWORK_STATE`, permissão normal. O exemplo de Wi-Fi local tira `NET_CAPABILITY_INTERNET` do pedido
   ([guia][bootstrap]). "Binding to a background network requires the `CHANGE_NETWORK_STATE` permission"
-  ([estado da rede][netstate]). Se um Wi-Fi sem internet conta como rede de fundo: **não confirmado**.
+  ([estado da rede][netstate]). No aparelho, o aplicativo sem a permissão também conectou amarrado ao Wi-Fi sem internet
+  (E4). Como a documentação não garante isso, o aplicativo a declara.
 - Ordem dos avisos: no registro, as redes que já existem são avisadas na hora ([estado da rede][netstate]). A partir do
   Android 8, `onAvailable` "will always immediately be followed by" `onCapabilitiesChanged`, `onLinkPropertiesChanged`
   e `onBlockedStatusChanged`, este do Android 10 ([`NetworkCallback`][cb]). Dentro dos avisos, não usar consultas
   síncronas. `onLost` avisa a queda.
-- **Deduzido:** depois de `onLost`, esperar; tentar de novo só quando `onLinkPropertiesChanged` trouxer um IPv4, sem
-  bloqueio. Não esperar `NET_CAPABILITY_VALIDATED`, que um Wi-Fi sem internet não ganha, nem usar o aviso da rede
-  padrão, que pode ser a móvel.
+- Depois de `onLost`, esperar; tentar de novo só quando `onLinkPropertiesChanged` trouxer um IPv4, sem bloqueio.
+  Confirmado no aparelho (E7). Não esperar `NET_CAPABILITY_VALIDATED`, que um Wi-Fi sem internet não ganha, nem usar o
+  aviso da rede padrão, que pode ser a móvel.
 - Com o celular como ponto de acesso do computador, o serviço achado vem sem `Network`: a interface é "a network
   interface that does not have a `Network`" ([`NsdServiceInfo`][nsi]). No Android 15 ou mais novo, o ponto de acesso
   pode ser uma rede `NET_CAPABILITY_LOCAL_NETWORK` ([`NetworkCapabilities`][caps]). No 13: **não confirmado** (E9).
-- **Deduzido:** amarrar ao Wi-Fi e esperar a rede não podem ser obrigatórios. Sem `Network`, usar o socket solto,
-  tentar como hoje e calcular o broadcast de cada interface ([`NetworkInterface`][iface], `getBroadcast`).
+- O cabo USB que compartilha a internet do celular é um caso igual: o Android 13 não informa rede nenhuma para ele, só a
+  interface. Confirmado no aparelho (E9).
+- Por isso, amarrar ao Wi-Fi e esperar a rede não podem ser obrigatórios. Sem `Network`, usar o socket solto, tentar
+  como hoje e calcular o broadcast de cada interface ([`NetworkInterface`][iface], `getBroadcast`). Confirmado pelo cabo
+  (E9).
 
 ### Windows: como o computador responde
 
@@ -198,6 +213,41 @@ Pela [RFC 6762][rfc6762] (§15), o unicast costuma chegar só ao primeiro que a 
 - **Observado:** aqui o nome tem 15 caracteres nos dois formatos, então o corte não pôde ser visto. **Não confirmado:**
   que seja o mesmo "Nome do dispositivo" das Configurações.
 
+### No aparelho (confirmado em 2026-12-26, só nesse celular)
+
+"Amarrado" é o socket preso à rede Wi-Fi que o Android informa; "solto", o que o Android manda pelo caminho padrão. Os
+números são respostas por perguntas, com espera de 1 s por resposta.
+
+| Para onde vai a pergunta | Wi-Fi com internet (E1) | Wi-Fi sem internet, dados móveis ligados (E4) | Cabo USB (E9) |
+|---|---|---|---|
+| `255.255.255.255`, amarrado | 10 de 10 | 10 de 10 | Não se aplica |
+| Broadcast da sub-rede, amarrado | 10 de 10 | 10 de 10 | Não se aplica |
+| `255.255.255.255`, solto | 9 de 10 | **0 de 3** | **0 de 3** |
+| `255.255.255.255`, solto, com o endereço da interface | 10 de 10 | Não testado | 10 de 10 |
+| Broadcast da sub-rede, solto | 9 de 10 | 10 de 10 | 10 de 10 |
+| Broadcast da sub-rede, solto, com o endereço da interface | 10 de 10 | Não testado | 10 de 10 |
+| Direto ao computador, amarrado | 10 de 10 | 10 de 10 | Não se aplica |
+| Direto ao computador, solto | 10 de 10 | **0 de 3** | 10 de 10 |
+| Conexão TCP, amarrada | 3 de 3 | 3 de 3 | Não se aplica |
+| Conexão TCP, solta | 3 de 3 | **0 de 3** | 3 de 3 |
+
+- A resposta chega sem `MulticastLock`. No Wi-Fi com internet, a mediana foi de 22 a 25 ms, e a resposta mais demorada
+  levou 169 ms.
+- A coluna do Wi-Fi sem internet é do aplicativo com `CHANGE_NETWORK_STATE`. A do cabo vale para as quatro combinações
+  de Wi-Fi e dados móveis, ligados e desligados.
+- **`255.255.255.255` sozinho não basta:** de um socket solto, nunca chegou pelo cabo. Com o Wi-Fi e os dados móveis
+  desligados, nem saiu: o envio falhou com `ENETUNREACH`. A pergunta precisa ir também para o broadcast de cada
+  sub-rede, ou sair de um socket com o endereço daquela interface, e a falha de um envio não pode impedir os outros.
+- Escutar em UDP não mudou as regras do firewall de nenhum dos dois programas (E2).
+- Com um endereço guardado que ninguém usa mais, a procura achou o computador nas 5 vezes, em 33 a 89 ms. Com o Wi-Fi
+  desligado e só o endereço do Wi-Fi guardado, achou pelo cabo em 25 ms (E3).
+- Cada volta do Wi-Fi é, para o Android, uma rede nova, com outro número. O IPv4 veio até 10 ms depois de `onAvailable`,
+  e a primeira conexão funcionou nas 10 vezes, sem esperar o Android conferir a internet, o que leva de 0,5 a 0,9 s
+  (E7).
+- No meio do E4, o celular derrubou e refez sozinho o Wi-Fi sem internet, cerca de 20 s depois de ligá-lo. As perguntas
+  voltaram a ter resposta em menos de 4 s. O motivo não foi apurado. Uma sessão aberta cairia nessa hora e dependeria da
+  volta automática (deduzido).
+
 ### Como outros programas fazem
 
 | Programa | Mecanismo | Detalhe |
@@ -224,7 +274,7 @@ tentativa falha, ou quem só repassa os bytes derruba a conexão.
 | No alvo 37 | O seletor a dispensa para o escolhido | Pede `ACCESS_LOCAL_NETWORK` | Pede | Pede |
 | Dependência nova | Nenhuma | Nenhuma | Nenhuma | Nenhuma |
 | O que a rede fica sabendo | Nome, IPs e porta, por multicast | Só quem pergunta recebe, e só o que a resposta levar | O nome, a quem perguntar | Nada além do que a porta já mostra |
-| Duração | Não medida; respostas compartilhadas esperam 20 a 120 ms | Uma ida e volta; não medida | Não medida | Até 2 s numa /24, por conta (254 endereços, 64 por vez, prazo de 0,5 s) |
+| Duração | Não medida; respostas compartilhadas esperam 20 a 120 ms | Uma ida e volta, de 22 a 25 ms na mediana (E1) | Não medida | Até 2 s numa /24, por conta (254 endereços, 64 por vez, prazo de 0,5 s) |
 | Android | 10 ou mais, com diferenças por versão | 10 ou mais | 12 ou mais, não confirmado | 10 ou mais |
 | Teste sem rede real (RULE-002) | Difícil: API do sistema nos dois lados | Fácil: mensagens e `127.0.0.1` | Difícil | Médio |
 
@@ -246,33 +296,41 @@ tentativa falha, ou quem só repassa os bytes derruba a conexão.
 
 1. Com o `targetSdk` 35, a procura não pergunta nada ao usuário. No 37, o aplicativo inteiro pede
    `ACCESS_LOCAL_NETWORK`.
-2. A recomendação é o broadcast, que o produto só usa depois de confirmado no aparelho
-   ([safety](../../governance/safety.md#o-que-pode-ser-executado)).
-3. Havendo Wi-Fi, a conexão e a procura devem sair por ele, com o socket amarrado; o app passa a declarar
-   `CHANGE_NETWORK_STATE`. Na reconexão, esperar a rede com `NetworkCallback` em vez de gastar tentativas, salvo com o
-   celular como ponto de acesso.
+2. A recomendação é o broadcast, confirmado no aparelho pelo Wi-Fi e pelo cabo USB, com as regras de firewall que a
+   conexão já tem. A pergunta vai para `255.255.255.255` e para o broadcast de cada sub-rede.
+3. Havendo Wi-Fi, a conexão e a procura devem sair por ele, com o socket amarrado; sem isso, um Wi-Fi sem internet perde
+   para os dados móveis. O app passa a declarar `CHANGE_NETWORK_STATE`. Na reconexão, esperar a rede com
+   `NetworkCallback` em vez de gastar tentativas, salvo quando a conexão que caiu saía pelo caminho padrão (ponto de
+   acesso ou cabo USB).
 4. No Windows, reler as interfaces a cada poucos segundos basta. O nome do computador vem de `os.Hostname()`.
 
-Ficam sem confirmação: a entrega do broadcast ao host com as regras que já existem; o desvio pela rede móvel no
-aparelho; o celular como ponto de acesso; o comportamento com VPN ligada; se o `DnsServiceRegister` pede administrador;
-se o Windows responde a `nome.local`; desde que versão o Android resolve `.local`; e o "Nome do dispositivo".
+Ficam sem confirmação: o celular como ponto de acesso e o computador ligado por Wi-Fi, porque o computador do mantenedor
+não tem Wi-Fi; o comportamento com VPN ligada; se o `DnsServiceRegister` pede administrador; se o Windows responde a
+`nome.local`; desde que versão o Android resolve `.local`; e o "Nome do dispositivo".
 
 ## Experimentos
 
-Nenhum foi executado. Cada um passa pelo [gate do mantenedor](../../governance/safety.md#experimentos-em-ambiente-real).
-Um programa de teste em caminho novo gera o aviso do firewall e regras novas, que só um administrador apaga.
+Feitos em 2026-12-26, no aparelho e do modo descritos no [método](#método), com os números em
+[No aparelho](#no-aparelho-confirmado-em-2026-12-26-só-nesse-celular):
+
+| Nº | O que foi feito | Resultado |
+|---|---|---|
+| E1 | O computador, por cabo e em rede Pública, escuta em UDP e responde; o celular pergunta pelo Wi-Fi, 10 vezes de cada modo | Amarrado ao Wi-Fi, 10 respostas em 10, todas em menos de 0,1 s, onde a conexão também funciona. Rede Particular: só pelo cabo USB (E9). Computador por Wi-Fi: não testado |
+| E2 | O programa já liberado, no mesmo caminho, passa a escutar em UDP | As regras do registro não mudaram |
+| E3 | O celular guarda um endereço que ninguém usa mais e procura; depois, com o Wi-Fi desligado, procura o computador pelo cabo | Achado nas 6 vezes, em menos de 0,1 s, com a impressão digital conferida. Trocar de verdade o IP do computador fica para a conferência do aplicativo |
+| E4 | Wi-Fi sem internet e dados móveis ligados: perguntar e conectar com o socket solto e amarrado, com e sem `CHANGE_NETWORK_STATE` | Amarrado, conecta com e sem a permissão. Solto, só a pergunta ao broadcast da sub-rede chega: a conexão, a pergunta direta e a de `255.255.255.255` falham. Sem a permissão, a procura amarrada não foi medida inteira, porque o Wi-Fi caiu no meio |
+| E7 | Desligar e religar o Wi-Fi 10 vezes com o aplicativo aberto | A primeira conexão depois de `onLinkPropertiesChanged` funcionou nas 10 vezes, e a procura também |
+| E9 | Cabo USB que compartilha a internet do celular, nas quatro combinações de Wi-Fi e dados móveis | O computador é achado e a conexão abre pelo caminho padrão, desde que a pergunta vá para o broadcast da sub-rede ou saia com o endereço da interface |
+
+Por fazer. Cada um passa pelo [gate do mantenedor](../../governance/safety.md#experimentos-em-ambiente-real). Um
+programa de teste em caminho novo gera o aviso do firewall e regras novas, que só um administrador apaga.
 
 | Nº | Roteiro | Sucesso |
 |---|---|---|
-| E1 | Um programa no computador escuta UDP e responde; um app de teste pergunta por broadcast (limitado e da sub-rede) no Wi-Fi. Rede do Windows em Particular e em Público; computador por cabo e por Wi-Fi | Resposta em menos de 1 s, 10 vezes em 10, onde a conexão TCP também funciona |
-| E2 | O host já liberado, no mesmo caminho, passa a escutar UDP | Nenhum aviso novo do firewall e as mesmas regras no registro |
-| E3 | Com B pronta em teste, o mantenedor troca o IP do computador e o app procura | O endereço novo é achado em menos de 5 s, com a impressão digital conferida |
-| E4 | Roteador sem internet e dados móveis ligados: conectar com o socket solto e amarrado, com e sem `CHANGE_NETWORK_STATE` | O amarrado conecta; registrar o que acontece nos outros casos |
 | E5 | Se A for considerada: `DnsServiceRegister` sem administrador, em rede Pública e com placas virtuais presentes | Registro aceito, visto pelo celular, só com endereços que ele alcança |
 | E6 | Se C for considerada: resolver `nome.local` pela rede Wi-Fi, no Android 13 | Devolve o IPv4 do computador |
-| E7 | Desligar e religar o Wi-Fi com o app aberto, anotando os avisos | A primeira conexão depois de `onLinkPropertiesChanged` funciona, 10 vezes em 10 |
 | E8 | Antes de passar ao `targetSdk` 37: Android 17, aparelho ou emulador, com e sem a permissão e pelo seletor | Com a permissão, conecta e procura; sem ela, o app explica o motivo |
-| E9 | Celular como ponto de acesso, com o computador ligado nele: listar redes e interfaces, perguntar e conectar. Repetir com o Wi-Fi do celular ligado ao mesmo tempo e com o cabo USB que compartilha a internet do celular | Nos três casos, a procura acha o computador e a conexão abre pelo caminho padrão, sem amarrar o socket; registrar o que o Android informa e que endereços as interfaces têm |
+| E9, ponto de acesso | Celular como ponto de acesso, com o computador ligado nele: listar redes e interfaces, perguntar e conectar. Repetir com o Wi-Fi do celular ligado ao mesmo tempo. Precisa de um computador com Wi-Fi | Nos dois casos, a procura acha o computador e a conexão abre pelo caminho padrão, sem amarrar o socket; registrar o que o Android informa e que endereços as interfaces têm |
 | E10 | Com uma VPN ligada no celular, com e sem permissão para a rede local: conectar e perguntar com o socket amarrado ao Wi-Fi e pelo caminho padrão | Registrar qual dos dois funciona em cada caso e o erro que o Android dá quando não deixa amarrar |
 
 ## Evidências
@@ -292,6 +350,19 @@ MDNS-In-UDP-Public-Active:  Action=Allow|Active=TRUE|Dir=In|Protocol=17|Profile=
 ```
 
 As regras do programa têm `Dir=In`, `Protocol=6` e `17`, o perfil e o caminho, sem `LPort`.
+
+Linhas do relatório dos experimentos no aparelho, como o roteiro de teste as escreveu (`net:wifi` é o socket amarrado;
+`loose`, o solto; `src:rndis0`, o solto com o endereço da interface do cabo):
+
+```text
+E1 ask net:wifi:limited: 10/10 from lan, p50 22.05 ms, max 27.5 ms
+E3 find with a saved address that nobody uses: 5/5 found by the search
+E4 networks: cellular rmnet_data1 [default validated internet]; wifi wlan0 [internet]
+E4 with CHANGE_NETWORK_STATE: net:wifi connect 3/3; loose connect 0/3 (ECONNREFUSED)
+E7 the first connection after each return of the Wi-Fi: 10/10
+E9 Wi-Fi on, mobile data on: loose:subnet:rndis0 10/10; src:rndis0:limited 10/10; loose:limited 0/3; connect 3/3
+```
+
 Páginas e código lidos em 2026-12-25 e 2026-12-26.
 
 [lnp]: https://developer.android.com/privacy-and-security/local-network-permission

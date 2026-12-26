@@ -1,7 +1,7 @@
 ---
 id: RES-006
 title: Chave do Android Keystore como certificado do cliente no TLS 1.3
-status: In Progress
+status: Done
 created: 2026-12-24
 updated: 2026-12-26
 related: [FR-010, FR-011, ADR-0004, ADR-0014, ADR-0015, SPEC-011, SPEC-012]
@@ -34,6 +34,8 @@ certificado dele. A chave de um computador não pode chegar a outro.
 3. Experimento no celular do mantenedor, em 2026-12-24: Redmi Note 11 (`2201117TL`), Android 13 com HyperOS. Um
    aplicativo de teste próprio conectou, pelo cabo USB, a um servidor de teste em Go com as opções de TLS do host.
 4. Leitura, em 2026-12-26, do código de TLS do Android 13 (BoringSSL e Conscrypt), sem executar.
+5. Experimento no mesmo celular, também pelo cabo USB, em 2026-12-26: um aplicativo de teste e três servidores em Go, um
+   deles com o certificado copiado de outro, sem a chave dele.
 
 ## Resultados
 
@@ -91,17 +93,21 @@ No TLS 1.3, o Android faz, nesta ordem:
 
 Sem nome nenhum na resposta, a conexão termina de ser aberta sem certificado do celular ([resposta sem chave]).
 
-**Deduzido:** o aplicativo pode escolher a chave pelo certificado que acabou de aceitar na mesma conexão. Um aparelho
-que copie o certificado de um computador, sem ter a chave dele, para no passo 2 e não recebe a chave do celular.
+Por isso, o aplicativo pode escolher a chave pelo certificado que acabou de aceitar na mesma conexão. Um aparelho que
+copie o certificado de um computador, sem ter a chave dele, para no passo 2 e não recebe a chave do celular. Deduzido do
+código e confirmado no E5, abaixo.
 
-### Experimento a fazer
+### Uma chave para cada computador (confirmado em 2026-12-26, só nesse celular)
 
-| # | Roteiro | Sucesso |
-|---|---|---|
-| E5 | Um aplicativo de teste conecta, ao mesmo tempo, a dois servidores com certificados diferentes, cada um com uma chave própria no celular, e escolhe a chave pelo certificado aceito naquela conexão. Um terceiro servidor apresenta um certificado copiado, sem a chave dele. Repetir respondendo sem chave nenhuma | O Android pede a chave só depois de o servidor provar o certificado. Cada servidor recebe só a chave dele, e o do certificado copiado, nenhuma. Sem chave, a conexão abre e pode ser fechada sem mandar nada |
+O aplicativo de teste (E5) tinha uma chave no Android Keystore para cada um de dois servidores e escolhia qual mostrar
+pelo certificado que acabara de aceitar naquela conexão.
 
-Se o E5 falhar, o aplicativo abre uma conexão sem chave para ver o certificado, a fecha e abre outra com a chave certa.
-Custa mais uma abertura, de 20 a 30 ms pelo cabo (E3).
+| O que foi feito | Resultado |
+|---|---|
+| Conectar ao mesmo tempo aos dois servidores, 10 vezes | Cada servidor recebeu só a chave dele, nas 10 vezes |
+| Ver a ordem das chamadas, nas 21 conexões aceitas | O certificado do computador é sempre conferido antes de o Android pedir a chave |
+| Conectar a um servidor com o certificado copiado, sem a chave dele | A conexão falha com `BAD_SIGNATURE`. O Android nem chega a pedir a chave, e o servidor não recebe nenhuma |
+| Responder ao pedido sem chave nenhuma e fechar a conexão | Ela abre sem a chave do celular, e o servidor não recebe nenhum byte do aplicativo |
 
 ## Conclusões
 
@@ -110,8 +116,10 @@ Custa mais uma abertura, de 20 a 30 ms pelo cabo (E3).
 3. O custo, de 20 a 40 ms por conexão, não é percebido por quem conecta.
 4. Uma chave inutilizada derruba a conexão com um erro que não diz o motivo. Uma assinatura de teste, feita antes,
    mostra o problema e permite conectar com o PIN.
-5. Pelo código, o celular pode escolher a chave depois de o computador provar quem é. O produto só usa isso depois do
-   E5.
+5. O celular escolhe a chave depois de o computador provar quem é, na mesma conexão. Um aparelho que copie o certificado
+   de outro não recebe chave nenhuma.
+6. Para abandonar uma conexão sem mostrar a chave, basta responder ao pedido sem nenhuma, deixar a conexão abrir e
+   fechá-la.
 
 ## Evidências
 
@@ -121,6 +129,15 @@ Custa mais uma abertura, de 20 a 30 ms pelo cabo (E3).
 copied certificate: tls: invalid signature by the client certificate: ECDSA verification failure
 tickets off=false: second connection resumed=true, certificate=true, same key=true
 tickets off=true: second connection resumed=false, certificate=true, same key=true
+```
+
+- Relatório do E5, como o roteiro de teste o escreveu:
+
+```text
+A and B at the same time: A got 10 keys (1 different), B 10 (1 different), not the same key
+the copy of the certificate of A: 1 connections, 0 with a key, 0 opened (ECDSA routines: BAD_SIGNATURE)
+A with no key name: 1 connections without key, 0 bytes sent
+order of the calls in the application: trust before alias in 21/21
 ```
 
 - Android: [Android Keystore](https://developer.android.com/privacy-and-security/keystore) e

@@ -53,18 +53,20 @@ depois de uma queda estão na [SPEC-002](SPEC-002-connection-pairing-and-session
 
 A identidade do computador, o que o aplicativo guarda, as mensagens da procura e a ordem das conexões são do projeto.
 Os mecanismos externos de que dependem estão abaixo. A procura só entra no produto com os experimentos E1, E2, E3, E4,
-E7 e E9 da [RES-008](../knowledge/research/RES-008-finding-the-computer-on-the-local-network.md) confirmados no aparelho
-([segurança](../governance/safety.md#o-que-pode-ser-executado)).
+E7 e E9 da [RES-008](../knowledge/research/RES-008-finding-the-computer-on-the-local-network.md) confirmados no
+aparelho, o E9 ao menos pelo cabo USB ([segurança](../governance/safety.md#o-que-pode-ser-executado)). Com o celular
+como ponto de acesso, nem a procura nem a conexão foram testadas, porque isso pede um computador com Wi-Fi: esse caso
+continua pendente (AC-36).
 
 | Mecanismo | Situação | Onde é confirmado |
 |---|---|---|
-| Escolher, no `SSLSocket` do Android, a conexão que segue e a chave dela depois de ver o certificado do computador e antes de a chave sair | O protocolo é documentado ([RFC 8446](https://datatracker.ietf.org/doc/html/rfc8446#section-4.4)); no Android, observado só no código da versão 13, que pede a chave depois de conferir o certificado e a assinatura do computador | [RES-006](../knowledge/research/RES-006-android-keystore-client-key.md), experimento E5. Sem a confirmação, o aplicativo confere a identidade em uma conexão sem a chave, fecha-a antes do `Hello` e abre outra, com a chave certa, só no endereço que segue |
-| Pergunta por broadcast UDP, de um socket do aplicativo, com a resposta direta ao celular | Envio documentado; a resposta chegar sem `MulticastLock`, deduzido | [RES-008](../knowledge/research/RES-008-finding-the-computer-on-the-local-network.md), E1 |
-| Firewall do Windows deixar a pergunta chegar ao host com as regras que a conexão já tem | Observado: o programa tem uma regra TCP e uma UDP, sem limite de porta. Deduzido: a UDP cobre a porta da procura | RES-008, E1 e E2 |
-| Achar, pela pergunta, um computador que mudou de endereço | Não confirmado | RES-008, E3 |
-| Conexões e procura amarradas a uma rede (`Network.bindSocket`), com `CHANGE_NETWORK_STATE` | Documentado. Deduzido: sem amarrar, um Wi-Fi sem internet perde para os dados móveis | RES-008, E4 |
-| Saber que uma rede Wi-Fi ou de cabo voltou (`ConnectivityManager.NetworkCallback`), na tela inicial e na volta depois de uma queda | Avisos documentados; o modo de esperar por eles, deduzido | RES-008, E7 |
-| Enxergar as interfaces do ponto de acesso e do cabo USB que compartilha a internet, e o caminho padrão chegar a elas | Não confirmado | RES-008, E9 |
+| Escolher, no `SSLSocket` do Android, a conexão que segue e a chave dela depois de ver o certificado do computador e antes de a chave sair | Confirmado no aparelho do mantenedor; o protocolo é documentado ([RFC 8446](https://datatracker.ietf.org/doc/html/rfc8446#section-4.4)) | [RES-006](../knowledge/research/RES-006-android-keystore-client-key.md), E5 |
+| Pergunta por broadcast UDP, de um socket do aplicativo, com a resposta direta ao celular | Confirmado no aparelho do mantenedor, com o computador ligado ao roteador por cabo. Com o computador no Wi-Fi, não testado | [RES-008](../knowledge/research/RES-008-finding-the-computer-on-the-local-network.md), E1 |
+| Firewall do Windows deixar a pergunta chegar ao host com as regras que a conexão já tem | Confirmado no computador do mantenedor: a regra UDP que o programa já tem cobre a porta da procura, e as regras não mudam | RES-008, E1 e E2 |
+| Achar, pela pergunta, um computador que mudou de endereço | Confirmado no aparelho do mantenedor com um endereço guardado que ninguém usa mais. A troca de verdade fica para a conferência do aplicativo (`VAL`) | RES-008, E3 |
+| Conexões e procura amarradas a uma rede (`Network.bindSocket`), com `CHANGE_NETWORK_STATE` | Confirmado no aparelho do mantenedor: com o Wi-Fi sem internet e os dados móveis ligados, só o caminho amarrado conecta | RES-008, E4 |
+| Saber que uma rede Wi-Fi ou de cabo voltou (`ConnectivityManager.NetworkCallback`), na tela inicial e na volta depois de uma queda | Confirmado no aparelho do mantenedor | RES-008, E7 |
+| Enxergar as interfaces do ponto de acesso e do cabo USB que compartilha a internet, e o caminho padrão chegar a elas | Cabo USB: confirmado no aparelho do mantenedor. Ponto de acesso: não confirmado | RES-008, E9 |
 | VPN no celular que não deixa usar a rede que o Android informa | Não confirmado | RES-008, E10 |
 | Nome lido do Windows (`GetComputerNameExW`) ser o "Nome do dispositivo" | A função é documentada; a igualdade, não confirmada | Teste do host com o nome simulado e conferência no computador (`VAL`) |
 
@@ -222,9 +224,9 @@ A procura e as conexões saem por este caminho, mesmo com a rede sem internet e 
 
 | Endereço do computador | Caminho |
 |---|---|
-| Na faixa de uma rede que o Android informa | Essa rede |
-| Na faixa de outra interface do celular (ponto de acesso, cabo USB) ou `127.0.0.1` | O padrão do Android |
-| Em nenhuma | A primeira rede que o Android informa; sem nenhuma, o padrão |
+| Na faixa de uma rede Wi-Fi ou de cabo que o Android informa | Essa rede |
+| Na faixa de outra interface do celular (ponto de acesso, cabo USB, VPN) ou `127.0.0.1` | O padrão do Android |
+| Em nenhuma | A primeira rede Wi-Fi ou de cabo que o Android informa; sem nenhuma, o padrão |
 
 Quando o Android não deixa usar a rede que informa, como com uma VPN no celular, vale o caminho padrão.
 
@@ -476,7 +478,7 @@ endereço quando não há nome (sem nenhum endereço, o último que teve), e uma
 | AC-32 | A pergunta vai por broadcast, por cada rede local, também a do ponto de acesso e a do cabo USB, para `255.255.255.255` e o endereço de broadcast dela, na porta 47321, nas outras portas guardadas e na do último endereço de quem ficou sem nenhum, e direto a cada endereço IPv4 guardado. | FR-011, ADR-0015 | Teste de unidade em `:client-core` com redes simuladas; no aparelho, `RES-008` (E1, E9) |
 | AC-33 | O aplicativo ignora a resposta com tamanho, `magic` ou versão errados, porta 0, `nonce` desconhecido ou de mais de 10 s, origem pública ou identidade desconhecida, e trata no máximo 64 por pergunta. O que ignora não aparece nem é guardado. | FR-011, ADR-0015 | Teste de unidade em `:client-core` |
 | AC-34 | O endereço que a procura dá é o IP de origem da resposta com a porta dela, e só é guardado depois de `SessionAccepted` na conexão feita nele. Uma resposta falsa com a identidade de um computador conhecido não faz o endereço dela ser guardado nem algo do protocolo ser enviado a quem a mandou. | FR-011, RULE-001, ADR-0015 | Teste de unidade em `:client-core`, com procura e conexões simuladas |
-| AC-35 | A procura e as conexões seguem a tabela de [Rede do celular](#rede-do-celular), mesmo com a rede sem internet e os dados móveis ligados: endereço na faixa de uma rede que o Android informa, por ela; na faixa de outra interface ou `127.0.0.1`, pelo caminho padrão; em nenhuma, pela primeira rede informada ou, sem nenhuma, pelo padrão. | FR-001, FR-011, ADR-0015 | Teste de unidade da escolha do caminho em `:client-core`; no aparelho, `RES-008` (E4, E9) e `VAL` |
+| AC-35 | A procura e as conexões seguem a tabela de [Rede do celular](#rede-do-celular), mesmo com a rede sem internet e os dados móveis ligados: endereço na faixa de uma rede Wi-Fi ou de cabo que o Android informa, por ela; na faixa de outra interface ou `127.0.0.1`, pelo caminho padrão; em nenhuma, pela primeira rede Wi-Fi ou de cabo informada ou, sem nenhuma, pelo padrão. | FR-001, FR-011, ADR-0015 | Teste de unidade da escolha do caminho em `:client-core`; no aparelho, `RES-008` (E4, E9) e `VAL` |
 | AC-36 | Quando o Android não deixa usar a rede que informa, como com uma VPN, vale o caminho padrão. Com o celular como ponto de acesso do computador, ele tem rede local, pergunta e conecta pelo caminho padrão. O aplicativo declara `CHANGE_NETWORK_STATE` e não pede permissão ao usuário para procurar nem conectar. | FR-001, FR-011, ADR-0015 | Teste de unidade com redes simuladas; revisão do código; no aparelho, `RES-008` (E9, E10) e `VAL` |
 | AC-37 | Nenhum teste automatizado desta especificação usa rede real, a pasta de configuração do usuário ou `SendInput` real. | RULE-002, ADR-0005 | Verificação automática em `scripts/verify.sh` e revisão |
 | AC-38 | Depois que o certificado diz qual é o computador, a tela de PIN, a mesma ou a que abre em seguida, só aceita essa identidade, também antes do primeiro pareamento: um conhecido, com os endereços guardados, a procura e os escolhidos; um desconhecido, só com os escolhidos (depois de `"Esquecer e parear de novo"`, aquele em que respondeu), sem nada a outro certificado e, sem o certo, `"Não foi possível conectar…"`. Isso termina ao sair da tela ou escolher outro endereço. Presa a um desconhecido, como depois de um PIN recusado por ele, de `"Parear mesmo assim"` ou de `"Esquecer e parear de novo"`, a tela diz `"Primeira conexão com este computador."`; com um conhecido, não tem linha de primeira conexão. | FR-010, FR-011, ADR-0015 | Teste de unidade da máquina de estados em `:client-core` |
@@ -583,3 +585,5 @@ endereço quando não há nome (sem nenhum endereço, o último que teve), e uma
 ## Histórico
 
 - 2026-12-26 — Especificação nova — o aplicativo reconhece o computador quando o endereço dele muda
+- 2026-12-26 — Natureza do contrato, Rede do celular, AC-35 — resultado dos experimentos no aparelho; o ponto de acesso
+  do celular segue sem teste; só redes Wi-Fi ou de cabo definem o caminho, e a VPN usa o padrão
