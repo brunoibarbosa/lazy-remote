@@ -49,6 +49,9 @@ private const val WRAP_COLUMN = 65
 private val BLANK_LINES = Regex("\n[ \t]*\n")
 private val LIST_ITEM = Regex("""^([*\-•]|\([a-z0-9]{1,3}\))\s""")
 
+/** A line of dashes, or of anything else without words, that only separates. */
+private fun isRule(line: String): Boolean = line.none(Char::isLetterOrDigit)
+
 /**
  * The paragraphs of a license, whose lines are wrapped for a wide page: a wrapped line is joined with the
  * next one, so the text flows at the width of the phone. The words stay as they are.
@@ -63,6 +66,7 @@ fun paragraphs(text: String): List<String> = text.split(BLANK_LINES).mapNotNull 
                 val next = line.trim()
                 val wrapped = previous.indexOfFirst { !it.isWhitespace() } < CENTERED_INDENT &&
                     !LIST_ITEM.containsMatchIn(next) &&
+                    !isRule(previous) && !isRule(next) &&
                     previous.length + 1 + next.substringBefore(' ').length > WRAP_COLUMN
                 append(if (wrapped) ' ' else '\n')
             }

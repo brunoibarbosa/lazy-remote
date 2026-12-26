@@ -144,8 +144,11 @@ END {
 sort -f "$tmp_dir/app-unsorted.tsv" > "$tmp_dir/app.tsv"
 [ -s "$tmp_dir/app.tsv" ] || fail "nenhuma dependência encontrada no aplicativo"
 
-# The official text of each open source licence of the app is in third-party/. Components with their own
-# terms only give their address. A licence missing here stops the script, so no text is ever left out.
+# The official text of each open source licence of the app is in third-party/. A component with its own terms
+# only gives their address: its licence has to print "terms" here, and today there is none. A licence missing
+# here stops the script, so no text is ever left out.
+# The NOTICE file of a component, which Apache-2.0 asks to carry along (section 4, d), is in third-party/
+# too, copied from the project's repository: its JAR doesn't bring it.
 app_licence() { # $1 = component, $2 = licence; prints "terms" or the text file and its title
     case $2 in
         Apache-2.0) printf 'third-party/Apache-2.0.txt\tApache License 2.0' ;;
@@ -155,7 +158,12 @@ app_licence() { # $1 = component, $2 = licence; prints "terms" or the text file 
                 androidx.camera:camera-core) printf 'third-party/libyuv-BSD-3-Clause.txt\tBSD License (libyuv)' ;;
             esac
             ;;
-        'Android Software Development Kit License' | 'ML Kit Terms of Service') printf 'terms' ;;
+    esac
+}
+
+app_notice() { # $1 = component; prints the NOTICE file and its title, when it has one
+    case $1 in
+        com.google.zxing:core) printf 'third-party/zxing-NOTICE.txt\tNOTICE (ZXing)' ;;
     esac
 }
 
@@ -180,6 +188,8 @@ while IFS="$tab" read -r name version licence url; do
         esac
     done
     printf '@component\t%s\t%s\t%s\t%s\n' "$name" "$version" "$licence" "$terms" >> "$tmp_dir/app-components.txt"
+    notice=$(app_notice "$name")
+    [ -z "$notice" ] || printf 'NOTICE\t%s\n' "$notice" >> "$tmp_dir/app-licences.tsv"
 done < "$tmp_dir/app.tsv"
 sort -u "$tmp_dir/app-licences.tsv" > "$tmp_dir/app-texts.tsv"
 

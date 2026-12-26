@@ -5,18 +5,16 @@
 O Lazy Remote é distribuído sob a [licença MIT](LICENSE). Os componentes abaixo vão dentro do programa do Windows ou do
 aplicativo Android e mantêm as próprias licenças. Ferramentas de desenvolvimento, teste e build ficam de fora.
 
-Gerado em 2026-12-24 com `sh scripts/generate-notices.sh`.
+Gerado em 2026-12-26 com `sh scripts/generate-notices.sh`.
 
 ## Resumo por licença
 
 | Licença | Windows | App | Texto |
 |---|---|---|---|
-| Android Software Development Kit License | 0 | 4 | <https://developer.android.com/studio/terms.html> |
-| Apache-2.0 | 0 | 85 | Reproduzido abaixo |
+| Apache-2.0 | 0 | 76 | Reproduzido abaixo |
 | Apache-2.0, BSD License | 0 | 1 | Reproduzido abaixo |
 | BSD-3-Clause | 1 | 0 | Reproduzido abaixo |
 | MIT | 2 | 0 | Reproduzido abaixo |
-| ML Kit Terms of Service | 0 | 6 | <https://developers.google.com/ml-kit/terms> |
 
 ## Programa do Windows
 
@@ -35,8 +33,8 @@ Gerado em 2026-12-24 com `sh scripts/generate-notices.sh`.
 | `androidx.activity:activity-ktx` | 1.9.3 | Apache-2.0 |
 | `androidx.annotation:annotation` | 1.8.1 | Apache-2.0 |
 | `androidx.annotation:annotation-experimental` | 1.4.1 | Apache-2.0 |
-| `androidx.appcompat:appcompat` | 1.6.1 | Apache-2.0 |
-| `androidx.appcompat:appcompat-resources` | 1.6.1 | Apache-2.0 |
+| `androidx.appcompat:appcompat` | 1.1.0 | Apache-2.0 |
+| `androidx.appcompat:appcompat-resources` | 1.1.0 | Apache-2.0 |
 | `androidx.arch.core:core-common` | 2.2.0 | Apache-2.0 |
 | `androidx.arch.core:core-runtime` | 2.2.0 | Apache-2.0 |
 | `androidx.autofill:autofill` | 1.0.0 | Apache-2.0 |
@@ -71,9 +69,8 @@ Gerado em 2026-12-24 com `sh scripts/generate-notices.sh`.
 | `androidx.customview:customview-poolingcontainer` | 1.0.0 | Apache-2.0 |
 | `androidx.drawerlayout:drawerlayout` | 1.0.0 | Apache-2.0 |
 | `androidx.emoji2:emoji2` | 1.3.0 | Apache-2.0 |
-| `androidx.emoji2:emoji2-views-helper` | 1.3.0 | Apache-2.0 |
 | `androidx.exifinterface:exifinterface` | 1.3.2 | Apache-2.0 |
-| `androidx.fragment:fragment` | 1.3.6 | Apache-2.0 |
+| `androidx.fragment:fragment` | 1.1.0 | Apache-2.0 |
 | `androidx.graphics:graphics-path` | 1.0.1 | Apache-2.0 |
 | `androidx.interpolator:interpolator` | 1.0.0 | Apache-2.0 |
 | `androidx.lifecycle:lifecycle-common` | 2.8.7 | Apache-2.0 |
@@ -91,7 +88,6 @@ Gerado em 2026-12-24 com `sh scripts/generate-notices.sh`.
 | `androidx.lifecycle:lifecycle-viewmodel-savedstate` | 2.8.7 | Apache-2.0 |
 | `androidx.loader:loader` | 1.0.0 | Apache-2.0 |
 | `androidx.profileinstaller:profileinstaller` | 1.3.1 | Apache-2.0 |
-| `androidx.resourceinspection:resourceinspection-annotation` | 1.0.1 | Apache-2.0 |
 | `androidx.savedstate:savedstate` | 1.2.1 | Apache-2.0 |
 | `androidx.savedstate:savedstate-ktx` | 1.2.1 | Apache-2.0 |
 | `androidx.startup:startup-runtime` | 1.1.1 | Apache-2.0 |
@@ -101,26 +97,9 @@ Gerado em 2026-12-24 com `sh scripts/generate-notices.sh`.
 | `androidx.vectordrawable:vectordrawable-animated` | 1.1.0 | Apache-2.0 |
 | `androidx.versionedparcelable:versionedparcelable` | 1.1.1 | Apache-2.0 |
 | `androidx.viewpager:viewpager` | 1.0.0 | Apache-2.0 |
-| `com.google.android.datatransport:transport-api` | 2.2.1 | Apache-2.0 |
-| `com.google.android.datatransport:transport-backend-cct` | 2.3.3 | Apache-2.0 |
-| `com.google.android.datatransport:transport-runtime` | 2.2.6 | Apache-2.0 |
-| `com.google.android.gms:play-services-base` | 18.5.0 | Android Software Development Kit License |
-| `com.google.android.gms:play-services-basement` | 18.4.0 | Android Software Development Kit License |
-| `com.google.android.gms:play-services-mlkit-barcode-scanning` | 18.3.1 | ML Kit Terms of Service |
-| `com.google.android.gms:play-services-tasks` | 18.2.0 | Android Software Development Kit License |
-| `com.google.android.odml:image` | 1.0.0-beta1 | Android Software Development Kit License |
 | `com.google.auto.value:auto-value-annotations` | 1.6.3 | Apache-2.0 |
-| `com.google.firebase:firebase-annotations` | 16.0.0 | Apache-2.0 |
-| `com.google.firebase:firebase-components` | 16.1.0 | Apache-2.0 |
-| `com.google.firebase:firebase-encoders` | 16.1.0 | Apache-2.0 |
-| `com.google.firebase:firebase-encoders-json` | 17.1.0 | Apache-2.0 |
 | `com.google.guava:listenablefuture` | 1.0 | Apache-2.0 |
-| `com.google.mlkit:barcode-scanning` | 17.3.0 | ML Kit Terms of Service |
-| `com.google.mlkit:barcode-scanning-common` | 17.0.0 | ML Kit Terms of Service |
-| `com.google.mlkit:common` | 18.11.0 | ML Kit Terms of Service |
-| `com.google.mlkit:vision-common` | 17.3.0 | ML Kit Terms of Service |
-| `com.google.mlkit:vision-interfaces` | 16.3.0 | ML Kit Terms of Service |
-| `javax.inject:javax.inject` | 1 | Apache-2.0 |
+| `com.google.zxing:core` | 3.6.0 | Apache-2.0 |
 | `org.jetbrains.kotlin:kotlin-stdlib` | 2.1.0 | Apache-2.0 |
 | `org.jetbrains.kotlin:kotlin-stdlib-common` | 2.1.0 | Apache-2.0 |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-android` | 1.9.0 | Apache-2.0 |
@@ -454,4 +433,26 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### NOTICE (ZXing)
+
+```text
+--------------------------------------------------------------------------------
+NOTICES FOR BARCODE4J
+--------------------------------------------------------------------------------
+
+Barcode4J
+Copyright 2002-2010 Jeremias Märki
+Copyright 2005-2006 Dietmar Bürkle
+
+Portions of this software were contributed under section 5 of the
+Apache License. Contributors are listed under:
+http://barcode4j.sourceforge.net/contributors.html
+
+--------------------------------------------------------------------------------
+NOTICES FOR JCOMMANDER
+--------------------------------------------------------------------------------
+
+Copyright 2010 Cedric Beust cedric@beust.com
 ```

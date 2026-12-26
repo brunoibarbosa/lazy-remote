@@ -74,6 +74,17 @@ class LicensesTest {
         )
     }
 
+    /** The notice of ZXing puts its headings between lines of dashes. */
+    @Test
+    fun `a line of dashes stays apart from the heading next to it`() {
+        val dashes = "-".repeat(80)
+
+        assertEquals(
+            listOf("$dashes\nNOTICES FOR BARCODE4J\n$dashes", "Barcode4J"),
+            paragraphs("$dashes\nNOTICES FOR BARCODE4J\n$dashes\n\nBarcode4J"),
+        )
+    }
+
     /** SPEC-010 AC-6, on the file that goes inside the app. */
     @Test
     fun `every license of the app has its text or its terms address`() {

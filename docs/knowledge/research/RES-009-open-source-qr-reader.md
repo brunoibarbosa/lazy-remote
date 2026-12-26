@@ -22,7 +22,7 @@ O app lê o endereço pelo QR Code ([FR-001](../../product/requirements.md),
 [ADR-0006](../../architecture/adr/ADR-0006-android-client-architecture.md) deixa a escolha da biblioteca para a
 especificação ou o plano. O mantenedor aprovou a troca em 2026-12-25, por dois motivos:
 
-- os componentes do Google têm termos próprios ([perfil](../../governance/project-profile.md#comandos));
+- os componentes do Google têm [termos próprios][termos];
 - no registro do celular, logo depois de uma leitura, o app fez um pedido a
   `https://firebaselogging.googleapis.com/v0cc/log/batch` (`TransportRuntime.CctTransportBackend`, resposta 200).
   Esse fato foi informado no pedido desta pesquisa.

@@ -34,6 +34,8 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
   rolagem segue os dedos nos dois sentidos (SPEC-004).
 - App: a imagem é suavizada ao mudar de tamanho, para o texto pequeno não perder traços (SPEC-003).
 - App: o campo de digitação pede ao teclado do celular que não faça sugestões (SPEC-005).
+- App: o QR Code é lido no próprio celular por uma biblioteca de código aberto, sem usar a internet, no lugar do
+  componente do Google (SPEC-002).
 - Protocolo na versão 4: o host e o app precisam ser atualizados juntos (SPEC-001).
 
 ### Corrigido

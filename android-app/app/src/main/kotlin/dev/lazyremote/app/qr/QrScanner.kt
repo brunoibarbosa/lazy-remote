@@ -7,12 +7,17 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -55,10 +60,6 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
 import dev.lazyremote.app.R
 import dev.lazyremote.app.ui.AppIcons
 import dev.lazyremote.app.ui.ErrorCard
@@ -74,8 +75,18 @@ import java.util.concurrent.atomic.AtomicReference
 /** What the user answered to Android about the camera. */
 private enum class CameraAccess { ASKING, GRANTED, REFUSED }
 
+private const val TAG = "LazyRemoteQr"
+
+/** The frames that are read (RES-009). Without this, CameraX gives 640x480 ones, and prefers 4:3 to 16:9. */
+private val ANALYSIS_RESOLUTION = ResolutionSelector.Builder()
+    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+    .setResolutionStrategy(
+        ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+    )
+    .build()
+
 /**
- * Reads the computer's `IP:port` from its QR code: CameraX opens the back camera and ML Kit finds the code.
+ * Reads the computer's `IP:port` from its QR code: CameraX opens the back camera and ZXing reads the code on the phone.
  * [onCode] says whether the content was accepted; when it was not, the reader stays open and says why.
  */
 @Composable
@@ -215,7 +226,6 @@ private fun ScanFrame() {
     }
 }
 
-@androidx.annotation.OptIn(ExperimentalGetImage::class)
 @Composable
 private fun CameraPreview(onCode: (String) -> Boolean) {
     val context = LocalContext.current
@@ -224,18 +234,12 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
         PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
     }
     val executor = remember { Executors.newSingleThreadExecutor() }
-    val scanner = remember {
-        BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                .build(),
-        )
-    }
     val providerRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
     val consumed = remember { AtomicBoolean(false) }
     val disposed = remember { AtomicBoolean(false) }
 
     DisposableEffect(Unit) {
+        val mainThread = ContextCompat.getMainExecutor(context)
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener(
             {
@@ -247,27 +251,19 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
                     it.setSurfaceProvider(previewView.surfaceProvider)
                 }
                 val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(ANALYSIS_RESOLUTION)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
-                analysis.setAnalyzer(executor) { proxy ->
-                    val media = proxy.image
-                    if (media == null) {
-                        proxy.close()
-                        return@setAnalyzer
-                    }
-                    val image = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
-                    scanner.process(image)
-                        .addOnSuccessListener { barcodes ->
-                            val raw = barcodes
-                                .firstOrNull { it.format == Barcode.FORMAT_QR_CODE }
-                                ?.rawValue
-                            if (!raw.isNullOrBlank() && !disposed.get() &&
-                                consumed.compareAndSet(false, true)
-                            ) {
-                                if (!onCode(raw)) consumed.set(false)
-                            }
+                analysis.setAnalyzer(executor) { frame ->
+                    // Closing the frame is what asks for the next one, so they are read one at a time.
+                    val content = runCatching { frame.use { it.qrText() } }
+                        .onFailure { Log.w(TAG, "a camera frame was not read", it) }
+                        .getOrNull()
+                    if (!content.isNullOrBlank() && consumed.compareAndSet(false, true)) {
+                        mainThread.execute {
+                            if (!disposed.get() && !onCode(content)) consumed.set(false)
                         }
-                        .addOnCompleteListener { proxy.close() }
+                    }
                 }
                 runCatching {
                     provider.unbindAll()
@@ -279,13 +275,12 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
                     )
                 }
             },
-            ContextCompat.getMainExecutor(context),
+            mainThread,
         )
         onDispose {
             disposed.set(true)
             providerRef.get()?.unbindAll()
             executor.shutdown()
-            scanner.close()
         }
     }
 
@@ -293,4 +288,13 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
         factory = { previewView },
         modifier = Modifier.fillMaxSize(),
     )
+}
+
+/** The text of the QR code in the frame, read from its Y plane, whose pixels are side by side. */
+private fun ImageProxy.qrText(): String? {
+    val plane = planes[0]
+    val buffer = plane.buffer
+    val luma = ByteArray(buffer.remaining()).also { buffer.get(it) }
+    val area = cropRect
+    return decodeQr(luma, plane.rowStride, width, height, Crop(area.left, area.top, area.width(), area.height()))
 }

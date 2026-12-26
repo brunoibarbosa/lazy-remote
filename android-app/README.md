@@ -79,9 +79,9 @@ O comportamento está nas [especificações](../docs/specs/). Aqui fica o que aj
   [VAL-003](../docs/quality/validations/VAL-003-protocol-3-app-on-device.md)). As medições de fps e latência foram
   feitas por USB; falta repetir em Wi-Fi.
 - O efeito do mouse e do teclado no Windows ainda exige validação manual (`VAL`).
-- Em `:app`, o teste automático só abre o aplicativo e confere as margens, a tela ligada e o ponteiro do mouse. As
-  telas, o `SessionViewModel` e os adaptadores do Android não têm teste.
-- O QR Code depende da câmera e do ML Kit; sem câmera, o usuário digita o endereço.
+- Em `:app`, os testes automáticos só abrem o aplicativo, conferem as margens, a tela ligada e o ponteiro do mouse e
+  leem QR Codes desenhados por eles. As telas, o `SessionViewModel` e os adaptadores do Android não têm teste.
+- O QR Code depende da câmera; sem ela, o usuário digita o endereço.
 - O host envia JPEG por padrão. O H.264 só é usado quando o host inicia com `-codec h264` e tem `ffmpeg`
   ([RES-003](../docs/knowledge/research/RES-003-video-codec-choice.md)). As telas atuais ainda não foram conferidas com
   ele em um aparelho.
