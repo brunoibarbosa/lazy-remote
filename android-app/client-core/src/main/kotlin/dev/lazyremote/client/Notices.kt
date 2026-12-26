@@ -24,9 +24,9 @@ sealed interface Notice {
         val keyboard: Boolean get() = devices.any { it.keyboard }
         val mouse: Boolean get() = devices.any { it.mouse }
 
-        /** The same without some of the devices, or null if none is left. */
-        fun only(keep: (ConnectedDevice) -> Boolean): Devices? =
-            devices.filterTo(mutableSetOf(), keep).takeIf { it.isNotEmpty() }?.let(::Devices)
+        /** The same devices as they are [now], without the ones that are gone, or null if none is left. */
+        fun updated(now: (ConnectedDevice) -> ConnectedDevice?): Devices? =
+            devices.mapNotNullTo(mutableSetOf(), now).takeIf { it.isNotEmpty() }?.let(::Devices)
     }
 }
 

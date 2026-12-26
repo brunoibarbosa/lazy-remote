@@ -6,16 +6,27 @@ data class ConnectedDevice(
     val key: String,
     val keyboard: Boolean,
     val mouse: Boolean,
+    /** Android takes it for a keyboard, and keeps its own closed, also when it counts only as a mouse. */
+    val presentsKeyboard: Boolean = keyboard,
 ) {
     companion object {
         /**
          * What an input device is for the session, or null if it is neither a keyboard with letters nor a mouse that was
          * connected to the phone. [sources] and [keyboardType] are the numbers of Android's `InputDevice`.
          */
-        fun of(key: String, external: Boolean, sources: Int, keyboardType: Int): ConnectedDevice? {
-            val keyboard = sources.has(SOURCE_KEYBOARD) && keyboardType == KEYBOARD_WITH_LETTERS
-            val mouse = sources.has(SOURCE_MOUSE) || sources.has(SOURCE_TOUCHPAD)
-            return ConnectedDevice(key, keyboard, mouse).takeIf { external && (keyboard || mouse) }
+        fun of(key: String, name: String?, external: Boolean, sources: Int, keyboardType: Int): ConnectedDevice? {
+            val presentsKeyboard = sources.has(SOURCE_KEYBOARD) && keyboardType == KEYBOARD_WITH_LETTERS
+            // Some mice present themselves as a keyboard with letters too, and only the name tells them apart.
+            val isOnlyMouse = presentsKeyboard && saysMouse(name)
+            val keyboard = presentsKeyboard && !isOnlyMouse
+            val mouse = isOnlyMouse || sources.has(SOURCE_MOUSE) || sources.has(SOURCE_TOUCHPAD)
+            return ConnectedDevice(key, keyboard, mouse, presentsKeyboard).takeIf { external && (keyboard || mouse) }
+        }
+
+        /** SPEC-008 AC-20. Linux can add `Keyboard` to the name of that part of a device that has more than one. */
+        private fun saysMouse(name: String?): Boolean {
+            val given = name.orEmpty().lowercase().trimEnd().removeSuffix("keyboard")
+            return "mouse" in given && "keyboard" !in given && "teclado" !in given
         }
 
         private fun Int.has(source: Int): Boolean = this and source == source
@@ -55,7 +66,11 @@ class ImmersiveMode(
 
     val hasKeyboard: Boolean get() = connected.values.any { it.keyboard }
 
-    fun isConnected(device: ConnectedDevice): Boolean = device.key in connected
+    /** Whether Android has a reason not to open its own keyboard. */
+    val presentsKeyboard: Boolean get() = connected.values.any { it.presentsKeyboard }
+
+    /** What [device] is now, with all its parts that arrived so far, or null if it is gone. */
+    fun current(device: ConnectedDevice): ConnectedDevice? = connected[device.key]
 
     fun enter() {
         told += connected.keys
@@ -84,7 +99,8 @@ class ImmersiveMode(
     /** What is connected now. Returns the devices to tell the user about, among the ones that have just arrived. */
     fun devices(now: Collection<ConnectedDevice>): Set<ConnectedDevice> {
         val next = now.groupBy { it.key }.mapValues { (key, parts) ->
-            ConnectedDevice(key, parts.any { it.keyboard }, parts.any { it.mouse })
+            val keyboard = parts.any { it.keyboard }
+            ConnectedDevice(key, keyboard, parts.any { it.mouse }, parts.any { it.presentsKeyboard })
         }
         val arrived = next.values.filter { it.key !in connected }
         val hasNew = arrived.count { known.add(it.key) } > 0

@@ -293,7 +293,7 @@ class SessionController(
         hadKeyboard = false
         hiddenAtMs = null
         if (panel == Panel.KEYBOARD) {
-            keyboardDueMs = if (immersive.hasKeyboard) nowMs else nowMs + KEYBOARD_WAIT_MS
+            keyboardDueMs = if (immersive.presentsKeyboard) nowMs else nowMs + KEYBOARD_WAIT_MS
             keyboardMoved()
         }
     }
@@ -336,7 +336,8 @@ class SessionController(
     /** The keyboards and mice connected to the phone now. */
     fun devicesChanged(devices: Collection<ConnectedDevice>, atMs: Long) = at(atMs) {
         val new = immersive.devices(devices)
-        changeDeviceNotices { it.only(immersive::isConnected) }
+        // A device can leave, or show another of its parts. Either way, its notice keeps the time that it has left.
+        changeDeviceNotices { it.updated(immersive::current) }
         if (new.isEmpty()) return@at
         val joined = lastDevices?.takeIf { atMs - lastDevicesAtMs < JOIN_MS }
         val notice = Notice.Devices(joined?.devices.orEmpty() + new)

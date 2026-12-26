@@ -5,6 +5,7 @@ import dev.lazyremote.client.SessionBench.Companion.LETTER_A
 import dev.lazyremote.client.SessionBench.Companion.MOUSE
 import dev.lazyremote.client.SessionBench.Companion.SIDEWAYS
 import dev.lazyremote.client.SessionBench.Companion.UPRIGHT
+import dev.lazyremote.protocol.MouseButton
 import dev.lazyremote.protocol.VideoState
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,6 +22,12 @@ class SessionAlertsTest {
     private fun mode(mode: ScreenMode) = assertEquals(mode, bench.view.mode)
 
     private fun notice(notice: Notice?) = assertEquals(notice, bench.view.notice)
+
+    private companion object {
+        /** The numbers of Android's `InputDevice`. */
+        const val SOURCE_KEYBOARD = 0x0000_0101
+        const val SOURCE_MOUSE = 0x0000_2002
+    }
 
     // ---------------------------------------------------------------- the immersive mode
 
@@ -365,6 +372,116 @@ class SessionAlertsTest {
         notice(null)
         bench.back()
         notice(null)
+    }
+
+    // ---------------------------------------------------------------- a device that comes in parts
+
+    private val keysPart = ConnectedDevice("combo", keyboard = true, mouse = false)
+    private val whole = keysPart.copy(mouse = true)
+
+    /** SPEC-008 AC-19. */
+    @Test
+    fun `another part changes what the notice on the screen says, and not the time that it has left`() {
+        bench.devices(keysPart)
+        bench.pass(4_000)
+        bench.devices(whole)
+        notice(Notice.Devices(setOf(whole)))
+        bench.pass(2_000)
+        // The same again changes nothing.
+        bench.devices(whole)
+        bench.pass(3_999)
+        notice(Notice.Devices(setOf(whole)))
+        bench.pass(1)
+        notice(null)
+    }
+
+    /** SPEC-008 AC-19. */
+    @Test
+    fun `another part changes the notice that waits for its turn`() {
+        bench.toggle(Panel.END)
+        bench.devices(keysPart)
+        bench.devices(whole)
+        bench.toggle(Panel.END)
+        notice(Notice.Devices(setOf(whole)))
+        bench.pass(9_999)
+        notice(Notice.Devices(setOf(whole)))
+        bench.pass(1)
+        notice(null)
+    }
+
+    /** SPEC-008 AC-19. */
+    @Test
+    fun `a part that comes after the end of the notice doesn't bring another`() {
+        bench.devices(keysPart)
+        bench.pass(10_000)
+        bench.devices(whole)
+        notice(null)
+    }
+
+    /** SPEC-008 AC-8 and AC-19. */
+    @Test
+    fun `after another part, a device that comes right away still joins the notice`() {
+        bench.devices(keysPart)
+        bench.pass(500)
+        bench.devices(whole)
+        bench.pass(500)
+        bench.devices(whole, MOUSE)
+        notice(Notice.Devices(setOf(whole, MOUSE)))
+        bench.pass(10_000)
+        notice(null)
+    }
+
+    /** What Android tells of a mouse that it also takes for a keyboard, with the name of that part. */
+    private fun mouseAsKeyboard(sources: Int) =
+        assertNotNull(ConnectedDevice.of("combo", "Basic Mouse Keyboard", true, sources, keyboardType = 2))
+
+    /** SPEC-008 AC-20. */
+    @Test
+    fun `a mouse taken for a keyboard is told as a mouse, and the way out doesn't cite the keys`() {
+        val asMouse = ConnectedDevice("combo", keyboard = false, mouse = true, presentsKeyboard = true)
+        val told = Notice.Devices(setOf(asMouse))
+        // Only the keyboard part so far.
+        bench.devices(mouseAsKeyboard(SOURCE_KEYBOARD))
+        notice(told)
+        bench.devices(mouseAsKeyboard(SOURCE_KEYBOARD or SOURCE_MOUSE))
+        notice(told)
+        session.enterImmersive(bench.now)
+        assertTrue(bench.view.exitHint)
+        assertFalse(bench.view.hasKeyboard)
+    }
+
+    /** SPEC-008, "Aviso de teclado e mouse": what a device counts as never changes what its keys and buttons do. */
+    @Test
+    fun `the keys, the buttons and the shortcut of a mouse taken for a keyboard work as with any other`() {
+        bench.devices(mouseAsKeyboard(SOURCE_KEYBOARD or SOURCE_MOUSE))
+        bench.immersiveShortcut()
+        mode(ScreenMode.IMMERSIVE)
+        bench.take()
+
+        bench.key(LETTER_A)
+        bench.key(LETTER_A, pressed = false)
+        assertEquals(
+            listOf<ClientInput>(ClientInput.Position(LETTER_A, true), ClientInput.Position(LETTER_A, false)),
+            bench.take(),
+        )
+        val area = bench.view.layout.video.area
+        for (kind in listOf(MouseEvent.Kind.PRESS, MouseEvent.Kind.RELEASE)) {
+            val down = if (kind == MouseEvent.Kind.PRESS) setOf(MouseButton.LEFT) else emptySet()
+            session.act(bench.now) {
+                onMouse(MouseEvent(kind, 20, bench.now, area.middleX, area.middleY, down, MouseButton.LEFT))
+            }
+        }
+        assertEquals(
+            listOf(ClientInput.Button(MouseButton.LEFT, true), ClientInput.Button(MouseButton.LEFT, false)),
+            bench.take().filterIsInstance<ClientInput.Button>(),
+        )
+
+        bench.immersiveShortcut()
+        mode(ScreenMode.PORTRAIT)
+
+        // Android keeps its own keyboard closed for it, so the special keys don't wait for that one.
+        bench.toggle(Panel.KEYBOARD)
+        assertNotNull(bench.view.layout.keys)
     }
 
     // ---------------------------------------------------------------- the other notices

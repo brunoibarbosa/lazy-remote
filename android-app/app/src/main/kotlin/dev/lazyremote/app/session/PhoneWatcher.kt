@@ -69,7 +69,7 @@ class PhoneWatcher(private val context: Context, private val session: LiveSessio
 
     private fun tellDevices() = session.devicesChanged(
         InputDevice.getDeviceIds().toList().mapNotNull(InputDevice::getDevice).mapNotNull {
-            ConnectedDevice.of(it.descriptor, it.isExternal, it.sources, it.keyboardType)
+            ConnectedDevice.of(it.descriptor, it.name, it.isExternal, it.sources, it.keyboardType)
         },
     )
 

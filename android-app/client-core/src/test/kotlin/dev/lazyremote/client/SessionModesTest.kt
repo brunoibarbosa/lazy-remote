@@ -8,6 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.NullAndEmptySource
 import org.junit.jupiter.params.provider.ValueSource
 
 /** SPEC-009, "Modos de tela". */
@@ -198,30 +199,67 @@ class ImmersiveModeTest {
         assertFalse(mode.hasKeyboard)
     }
 
-    /** SPEC-008 AC-18. The numbers are the ones of Android's `InputDevice`. */
+    /** What a device counts as, keyboard and mouse, or null. The numbers are the ones of Android's `InputDevice`. */
+    private fun kinds(sources: Int, keyboardType: Int = 0, external: Boolean = true, name: String? = "Basic") =
+        ConnectedDevice.of("device", name, external, sources, keyboardType)?.let { it.keyboard to it.mouse }
+
+    /** SPEC-008 AC-18. */
     @Test
     fun `only keyboards with letters and mice that were connected count`() {
-        fun of(sources: Int, keyboardType: Int = 0, external: Boolean = true) =
-            ConnectedDevice.of("device", external, sources, keyboardType)?.let { it.keyboard to it.mouse }
-
-        val keyboard = 0x0000_0101
-        val mouse = 0x0000_2002
-        val touchpad = 0x0010_0008
-        assertEquals(true to false, of(keyboard, keyboardType = 2))
-        assertEquals(false to true, of(mouse))
-        assertEquals(false to true, of(touchpad))
-        assertEquals(true to true, of(keyboard or mouse, keyboardType = 2))
+        assertEquals(true to false, kinds(KEYBOARD, WITH_LETTERS))
+        assertEquals(false to true, kinds(MOUSE))
+        assertEquals(false to true, kinds(TOUCHPAD))
+        assertEquals(true to true, kinds(KEYBOARD or MOUSE, WITH_LETTERS))
 
         val joystick = 0x0100_0010
         val gamepad = 0x0000_0401
         val dpad = 0x0000_0201
         val stylus = 0x0000_4002
         val touchscreen = 0x0000_1002
-        assertNull(of(keyboard, keyboardType = 1), "volume buttons and headphones")
-        assertNull(of(keyboard or gamepad or joystick or dpad, keyboardType = 1), "a game controller")
-        assertNull(of(stylus), "a pen")
-        assertNull(of(touchscreen), "a touchscreen")
-        assertNull(of(keyboard, keyboardType = 2, external = false), "a keyboard of the phone itself")
+        assertNull(kinds(KEYBOARD, keyboardType = 1), "volume buttons and headphones")
+        assertNull(kinds(KEYBOARD or gamepad or joystick or dpad, keyboardType = 1), "a game controller")
+        assertNull(kinds(stylus), "a pen")
+        assertNull(kinds(touchscreen), "a touchscreen")
+        assertNull(kinds(KEYBOARD, WITH_LETTERS, external = false), "a keyboard of the phone itself")
+    }
+
+    /** SPEC-008 AC-20: Android also takes some mice for a keyboard, and may show only that part of one so far. */
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "Basic Mouse", "Basic Mouse Mouse", "Basic Mouse Keyboard",
+            "BASIC MOUSE KEYBOARD", "basic mouse keyboard  ",
+        ],
+    )
+    fun `what presents itself as a keyboard and is called a mouse counts only as a mouse`(name: String) {
+        assertEquals(false to true, kinds(KEYBOARD, WITH_LETTERS, name = name))
+        assertEquals(false to true, kinds(KEYBOARD or MOUSE, WITH_LETTERS, name = name))
+        assertEquals(false to true, kinds(KEYBOARD or TOUCHPAD, WITH_LETTERS, name = name))
+        // The name alone makes nothing count.
+        assertNull(kinds(KEYBOARD, keyboardType = 1, name = name), "a part without letters")
+        assertNull(kinds(KEYBOARD, WITH_LETTERS, external = false, name = name))
+    }
+
+    /** SPEC-008 AC-20. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(
+        strings = [
+            "Basic", "Basic Keyboard", "Keyboard", "Teclado e Mouse", "MOUSE E TECLADO", "Keyboard and Mouse Keyboard",
+            "Basic Mouse Keyboard Keyboard",
+        ],
+    )
+    fun `with any other name the parts that Android presented count`(name: String?) {
+        assertEquals(true to false, kinds(KEYBOARD, WITH_LETTERS, name = name))
+        assertEquals(true to true, kinds(KEYBOARD or MOUSE, WITH_LETTERS, name = name))
+        assertEquals(false to true, kinds(MOUSE, name = name))
+    }
+
+    private companion object {
+        const val KEYBOARD = 0x0000_0101
+        const val MOUSE = 0x0000_2002
+        const val TOUCHPAD = 0x0010_0008
+        const val WITH_LETTERS = 2
     }
 }
 

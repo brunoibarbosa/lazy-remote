@@ -76,6 +76,8 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 - App: as teclas especiais, inclusive os modificadores, se apresentam ao leitor de tela como botões (SPEC-005).
 - App: mover o cursor pelo teclado do celular não troca nem perde mais letras (SPEC-005).
 - App: segurar o Backspace do teclado do celular com o campo vazio continua apagando até ele ser solto (SPEC-005).
+- App: um mouse que o Android também vê como teclado é avisado como mouse, e o aviso acompanha as partes do aparelho
+  que chegam depois (SPEC-008).
 - Host: uma tecla ou um botão que o Windows não deixa soltar durante uma tela protegida é solto quando ela sai
   (SPEC-007).
 - App: no Android 15 ou mais novo, as telas deixam de ficar por baixo da barra de status e da barra de navegação.
