@@ -75,7 +75,6 @@ import dev.lazyremote.client.Rect
 import dev.lazyremote.client.ReturnText
 import dev.lazyremote.client.SessionView
 import dev.lazyremote.client.Shortcut
-import dev.lazyremote.client.endDialogText
 import dev.lazyremote.protocol.SOURCE_COMPOSITE
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -389,12 +388,12 @@ private fun Modifier.besideItsButton(view: SessionView): Modifier = layout { mea
 
 // ---------------------------------------------------------------- the end
 
-/** Asks before ending the session. A touch outside it is the same as giving up. */
+/** Asks before ending the session, saying how to come back. A touch outside it is the same as giving up. */
 @Composable
-internal fun EndDialog(canReturnWithoutPin: Boolean, onCancel: () -> Unit, onEnd: () -> Unit) {
+internal fun EndDialog(endText: ReturnText, onCancel: () -> Unit, onEnd: () -> Unit) {
     val title = stringResource(R.string.session_end_confirm_title)
     val width = (DIALOG_WIDTH * LocalDensity.current.fontScale).coerceIn(DIALOG_WIDTH, 560.dp)
-    val body = when (endDialogText(canReturnWithoutPin)) {
+    val body = when (endText) {
         ReturnText.WITHOUT_PIN -> R.string.session_end_confirm_body_authorized
         else -> R.string.session_end_confirm_body
     }

@@ -95,6 +95,15 @@ class SessionMachineTest {
         assertEquals(SessionState.ACTIVE, m.state)
     }
 
+    /** SPEC-011 AC-12: without a PIN, only a computer that did not authorize the phone answered. */
+    @Test
+    fun `an entry without PIN that needs one goes to the PIN screen`() {
+        val m = SessionMachine()
+        m.on(SessionEvent.AuthorizedConnect("10.0.0.2:1"))
+        assertEquals(SessionState.PAIRING, m.on(SessionEvent.PinNeeded))
+        assertEquals(SessionState.IDLE, m.on(SessionEvent.Cancelled))
+    }
+
     /** SPEC-006 AC-6: the connection that closes after the farewell does not start a reconnection. */
     @Test
     fun `session ended by the computer forgets the token and stays ended`() {
@@ -143,6 +152,7 @@ class SessionMachineTest {
             SessionEvent.AddressConfirmed("10.0.0.9:1") to setOf(SessionState.IDLE),
             SessionEvent.AuthorizedConnect("10.0.0.9:1") to setOf(SessionState.IDLE, SessionState.ENDED),
             SessionEvent.PinConfirmed("654321") to setOf(SessionState.PAIRING),
+            SessionEvent.PinNeeded to setOf(SessionState.CONNECTING),
             SessionEvent.Accepted(ByteArray(32) { 2 }) to connection,
             SessionEvent.Rejected(AuthRejectReason.SESSION_BUSY) to connection,
             SessionEvent.FingerprintMismatch to connection,

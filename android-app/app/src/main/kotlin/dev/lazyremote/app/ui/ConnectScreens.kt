@@ -1,5 +1,6 @@
 package dev.lazyremote.app.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -50,19 +51,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import dev.lazyremote.app.EndReason
 import dev.lazyremote.app.R
-import dev.lazyremote.app.UiState
+import dev.lazyremote.client.EndReason
 import dev.lazyremote.client.ReturnText
-import dev.lazyremote.client.connectionLostText
 
 /** Typing the address the computer shows. */
 @Composable
-internal fun AddressScreen(ui: UiState, onAddressChange: (String) -> Unit, onContinue: () -> Unit, onBack: () -> Unit) {
+internal fun AddressScreen(
+    address: String,
+    message: String?,
+    onAddressChange: (String) -> Unit,
+    onContinue: () -> Unit,
+    onBack: () -> Unit,
+) {
     ScreenLayout(topBar = { BackTopBar(stringResource(R.string.qr_type_address), onBack) }) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
-            AddressField(address = ui.address, message = ui.message, onAddressChange = onAddressChange)
-            val message = ui.message
+            AddressField(address = address, message = message, onAddressChange = onAddressChange)
             if (message != null) {
                 Notice(message, error = true, modifier = Modifier.padding(top = 8.dp))
             } else {
@@ -76,7 +80,7 @@ internal fun AddressScreen(ui: UiState, onAddressChange: (String) -> Unit, onCon
             PrimaryButton(
                 text = stringResource(R.string.connect_action),
                 onClick = onContinue,
-                enabled = ui.address.isNotBlank(),
+                enabled = address.isNotBlank(),
                 modifier = Modifier.padding(top = 24.dp),
             )
         }
@@ -152,16 +156,26 @@ private fun AddressField(address: String, message: String?, onAddressChange: (St
     )
 }
 
+/** [computer] is a name or an address. [line] is the text of the line with the information icon, if any. */
 @Composable
-internal fun PinScreen(ui: UiState, onPinChange: (String) -> Unit, onPair: () -> Unit, onBack: () -> Unit) {
+internal fun PinScreen(
+    computer: String,
+    @StringRes line: Int?,
+    pin: String,
+    message: String?,
+    lockoutSeconds: Int,
+    onPinChange: (String) -> Unit,
+    onPair: () -> Unit,
+    onBack: () -> Unit,
+) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    val lockout = if (ui.lockoutSeconds > 0) {
-        stringResource(R.string.pin_locked_out, lockoutText(ui.lockoutSeconds))
+    val lockout = if (lockoutSeconds > 0) {
+        stringResource(R.string.pin_locked_out, lockoutText(lockoutSeconds))
     } else {
         null
     }
-    val error = lockout ?: ui.message
+    val error = lockout ?: message
 
     ScreenLayout(topBar = { BackTopBar(stringResource(R.string.pin_title), onBack) }) {
         Column(
@@ -169,25 +183,22 @@ internal fun PinScreen(ui: UiState, onPinChange: (String) -> Unit, onPair: () ->
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = stringResource(R.string.pin_instruction, ui.address),
+                text = stringResource(R.string.pin_instruction, computer),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            PinBoxes(value = ui.pin, onValueChange = onPinChange, focusRequester, message = error)
-            if (error != null || ui.pinRequired || ui.firstConnection) {
+            PinBoxes(value = pin, onValueChange = onPinChange, focusRequester, message = error)
+            if (error != null || line != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // An error comes with the line and doesn't take its place.
                     if (error != null) Notice(error, error = true)
-                    if (ui.pinRequired) {
-                        Notice(stringResource(R.string.pin_required), error = false)
-                    } else if (ui.firstConnection) {
-                        Notice(stringResource(R.string.pin_first_connection), error = false)
-                    }
+                    if (line != null) Notice(stringResource(line), error = false)
                 }
             }
             PrimaryButton(
                 text = stringResource(R.string.pin_action),
                 onClick = onPair,
-                enabled = ui.pin.length == PIN_LENGTH && ui.lockoutSeconds == 0,
+                enabled = pin.length == PIN_LENGTH && lockoutSeconds == 0,
             )
         }
     }
@@ -258,8 +269,9 @@ private fun RowScope.PinBox(digit: Char?, current: Boolean, isError: Boolean) {
     }
 }
 
+/** [computer] is the name or the address of the computer being reached. */
 @Composable
-internal fun ConnectingScreen(address: String, onCancel: () -> Unit) {
+internal fun ConnectingScreen(computer: String, onCancel: () -> Unit) {
     ScreenLayout(
         verticalArrangement = Arrangement.Center,
         bottom = { TonalButton(stringResource(R.string.connecting_cancel), onCancel) },
@@ -272,7 +284,7 @@ internal fun ConnectingScreen(address: String, onCancel: () -> Unit) {
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 32.dp),
         )
         Text(
-            text = shownAddress(address),
+            text = shownAddress(computer),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -281,9 +293,9 @@ internal fun ConnectingScreen(address: String, onCancel: () -> Unit) {
     }
 }
 
+/** [computer] is a name or an address. [lostText] says how to come back after a lost connection. */
 @Composable
-internal fun EndedScreen(ui: UiState, onPrimary: () -> Unit) {
-    val reason = ui.endedReason ?: EndReason.CONNECTION_LOST
+internal fun EndedScreen(reason: EndReason, computer: String, lostText: ReturnText, onPrimary: () -> Unit) {
     val warning = reason != EndReason.ENDED_BY_CLIENT
     val colors = MaterialTheme.colorScheme
     val titleFocus = remember { FocusRequester() }
@@ -295,7 +307,7 @@ internal fun EndedScreen(ui: UiState, onPrimary: () -> Unit) {
         bottom = {
             PrimaryButton(
                 text = stringResource(
-                    if (reason.incompatible) R.string.ended_back_home else R.string.ended_connect_again,
+                    if (reason.isIncompatible) R.string.ended_back_home else R.string.ended_connect_again,
                 ),
                 onClick = onPrimary,
             )
@@ -318,7 +330,7 @@ internal fun EndedScreen(ui: UiState, onPrimary: () -> Unit) {
                 .semantics { heading() },
         )
         Text(
-            text = stringResource(endedBody(reason, ui), ui.address),
+            text = stringResource(endedBody(reason, lostText), computer),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -327,12 +339,12 @@ internal fun EndedScreen(ui: UiState, onPrimary: () -> Unit) {
     }
 }
 
-/** Asked before the computer at [address] is forgotten, with the key the phone had for it. */
+/** Asked before the computer of [name] is forgotten, with the key the phone had for it. */
 @Composable
-internal fun ForgetDialog(address: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+internal fun ForgetDialog(name: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
     AppDialog(onDismiss = onCancel) {
         QuestionCard(
-            title = stringResource(R.string.connect_forget_title, address),
+            title = stringResource(R.string.connect_forget_title, name),
             text = stringResource(R.string.connect_forget_body),
             action = stringResource(R.string.connect_forget_confirm),
             onCancel = onCancel,
@@ -341,12 +353,22 @@ internal fun ForgetDialog(address: String, onCancel: () -> Unit, onConfirm: () -
     }
 }
 
-/** Forgetting is confirmed first, as from the list of computers. */
+/**
+ * Says that who answered at [address] isn't the computer that should be there, which has the name [expected] if it has
+ * one. When [forgets], the second action forgets that computer, after the question of the list, and pairs again.
+ * Otherwise it pairs with who answered and forgets nothing.
+ */
 @Composable
-internal fun HostChangedDialog(address: String, onCancel: () -> Unit, onForget: () -> Unit) {
+internal fun DifferentComputerDialog(
+    address: String,
+    expected: String?,
+    forgets: Boolean,
+    onCancel: () -> Unit,
+    onPair: () -> Unit,
+) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) {
-        ForgetDialog(address, onCancel = { confirming = false }, onConfirm = onForget)
+        ForgetDialog(expected ?: address, onCancel = { confirming = false }, onConfirm = onPair)
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -360,8 +382,8 @@ internal fun HostChangedDialog(address: String, onCancel: () -> Unit, onForget: 
                     minHeight = 48.dp,
                 )
                 PlainButton(
-                    text = stringResource(R.string.host_changed_forget),
-                    onClick = { confirming = true },
+                    text = stringResource(if (forgets) R.string.host_changed_forget else R.string.host_changed_pair),
+                    onClick = { if (forgets) confirming = true else onPair() },
                     modifier = Modifier.padding(top = 4.dp).align(Alignment.CenterHorizontally),
                     color = colors.error,
                 )
@@ -374,7 +396,13 @@ internal fun HostChangedDialog(address: String, onCancel: () -> Unit, onForget: 
                 modifier = Modifier.padding(bottom = 16.dp).size(24.dp),
             )
             DialogTitle(stringResource(R.string.host_changed_title))
-            DialogText(stringResource(R.string.host_changed_body, address))
+            DialogText(
+                if (expected == null) {
+                    stringResource(R.string.host_changed_body, address)
+                } else {
+                    stringResource(R.string.host_changed_body_named, address, expected)
+                },
+            )
         }
     }
 }
@@ -395,11 +423,11 @@ private fun endedTitle(reason: EndReason): Int = when (reason) {
     EndReason.NO_COMMON_CODEC -> R.string.ended_codec_title
 }
 
-private fun endedBody(reason: EndReason, ui: UiState): Int = when (reason) {
+private fun endedBody(reason: EndReason, lostText: ReturnText): Int = when (reason) {
     EndReason.ENDED_BY_CLIENT -> R.string.ended_client_body
     EndReason.ENDED_BY_HOST -> R.string.ended_host_body
     EndReason.HOST_SHUTDOWN -> R.string.ended_shutdown_body
-    EndReason.CONNECTION_LOST -> when (connectionLostText(ui.canReturnWithoutPin, ui.attemptsExhausted)) {
+    EndReason.CONNECTION_LOST -> when (lostText) {
         ReturnText.NEW_PIN -> R.string.ended_lost_body
         ReturnText.WITHOUT_PIN -> R.string.ended_lost_body_authorized
         ReturnText.SESSION_OVER -> R.string.ended_lost_body_over

@@ -23,6 +23,12 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
   (SPEC-002).
 - Host: responde aos celulares que procuram o computador na rede local, em UDP, e manda o nome dele a cada sessão
   (SPEC-012).
+- App: reconhece cada computador pelo certificado, e não pelo endereço. Quando o endereço muda, acha o computador na
+  rede e conecta sem perguntar nada (SPEC-012).
+- App: a tela inicial mostra os computadores pelo nome e diz se cada um está disponível, sendo procurado ou fora da
+  rede, com o dia em que foi visto (SPEC-012).
+- App: o QR Code pode ter até três endereços, e a conexão segue pelo que responder (SPEC-002).
+- App: depois de uma queda, espera a rede do celular voltar sem gastar tentativas (SPEC-002).
 - App: aviso quando o computador não consegue capturar a tela (SPEC-003).
 - Host: captura de tela pela GPU (DXGI), com GDI como alternativa automática quando ela não está disponível (SPEC-003).
 - Host: vídeo em H.264 opcional, com `ffmpeg` no PATH e a opção `-codec h264` (SPEC-003).
@@ -40,6 +46,8 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 - App: o campo de digitação pede ao teclado do celular que não faça sugestões (SPEC-005).
 - App: o QR Code é lido no próprio celular por uma biblioteca de código aberto, sem usar a internet, no lugar do
   componente do Google (SPEC-002).
+- App: o aviso de computador diferente diz o nome do computador esperado. Com um endereço digitado ou lido, dá para
+  parear com o novo sem esquecer o de antes (SPEC-002).
 - Protocolo na versão 4: o host e o app precisam ser atualizados juntos (SPEC-001).
 
 ### Corrigido
@@ -85,6 +93,7 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 - Host: uma tecla ou um botão que o Windows não deixa soltar durante uma tela protegida é solto quando ela sai
   (SPEC-007).
 - App: no Android 15 ou mais novo, as telas deixam de ficar por baixo da barra de status e da barra de navegação.
+- App: conecta por um Wi-Fi sem internet também com os dados móveis ligados (SPEC-012).
 - Host: o terminal cabe na janela em que está aberto. Quando falta altura, saem as linhas em branco e, se preciso, o QR
   Code (SPEC-002).
 

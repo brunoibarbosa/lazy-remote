@@ -4,10 +4,10 @@
 
 ## Agora
 
-O código e os testes dos quatro primeiros itens estão prontos. O app foi conferido no aparelho
-([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)) e a entrada real, no Windows
+O código e os testes dos cinco primeiros itens estão prontos. Os quatro primeiros foram conferidos no aparelho
+([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)) e com entrada real no Windows
 ([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)), que deixou quatro critérios atendidos em parte.
-Falta completá-los e conferir a rede Wi-Fi e o vídeo em H.264. O que mudou está no
+Falta completá-los, conferir o quinto item no aparelho e conferir a rede Wi-Fi e o vídeo em H.264. O que mudou está no
 [histórico de mudanças](../../CHANGELOG.md).
 
 - **Correções do app e do host:** gestos, teclado do celular, pausa, Voltar do Android, lint e CI do app, volta à sessão
@@ -41,8 +41,8 @@ Em ordem de prioridade:
   durante a sessão e gravar um log sem dados pessoais.
 - **Vídeo adaptável:** bitrate dinâmico, descarte por fila, codificação só das regiões alteradas, escala automática
   quando a rede aperta e alvo de fps adaptativo (45–60) conforme a decodificação medida no aparelho.
-- **Conexão:** avisar o computador ao cancelar em "Conectando", que hoje o deixa ocupado por até 30 s, e manter a tela
-  escolhida depois de reconectar.
+- **Conexão:** avisar o computador também quando o cancelamento em "Conectando" cruza com a resposta dele, o que hoje o
+  deixa ocupado por até 30 s, e manter a tela escolhida depois de reconectar.
 - **Evolução:** troca automática de monitor ao cruzar a borda e áudio.
 - **Confirmações em aberto:** lista na
   [visão da arquitetura](../architecture/overview.md#pendências-de-confirmação).
@@ -77,6 +77,5 @@ O comportamento especificado continua valendo; falta o código chegar a ele.
 | [SPEC-003](../specs/SPEC-003-screen-streaming.md), avisos | Aviso de tela protegida com captura só por GDI, em que hoje aparece o de falha de captura; avisos de inicialização, como o de captura em modo compatível, que o terminal apaga |
 | [SPEC-003](../specs/SPEC-003-screen-streaming.md), H.264 | Montar quadros que o `ffmpeg` entrega em partes ([RES-004](../knowledge/research/RES-004-ffmpeg-output-framing.md)); não perder quadros já codificados, no host e no app; começar cada conexão e cada troca de monitor com um quadro-chave (hoje a imagem demora até 1 s); voltar ao JPEG se o `ffmpeg` falhar; anunciar os dois formatos; `KEY_LOW_LATENCY` no decodificador |
 | [SPEC-003](../specs/SPEC-003-screen-streaming.md) e [SPEC-004](../specs/SPEC-004-touch-cursor-control.md), medição | Base de tempo de `capture_us`, que faz a latência de vídeo sair menor que a real; latência e perda de entrada calculadas no app |
-| [SPEC-006](../specs/SPEC-006-session-termination.md) | Término forçado de um `ffmpeg` travado |
+| [SPEC-006](../specs/SPEC-006-session-termination.md) | Término forçado de um `ffmpeg` travado; teste automático da liberação do decodificador de vídeo no fim da sessão (AC-1 e AC-6), hoje conferida por leitura do código |
 | SPEC-004 a SPEC-006, diagnóstico | Registrar, sem dados pessoais, a falha ao ler o cursor, os eventos recusados e a falha ao liberar o `MediaCodec` |
-| Testes do app | Critérios sem teste automático, conferidos por leitura do código ou no aparelho, porque a lógica está em `:app`: SPEC-001 AC-10 e AC-18 (o app inicia a reconexão); SPEC-002 AC-9 e AC-10; SPEC-006 AC-1 e AC-6. Ela precisa ir para `:client-core` |

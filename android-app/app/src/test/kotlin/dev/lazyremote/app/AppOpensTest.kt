@@ -1,5 +1,6 @@
 package dev.lazyremote.app
 
+import android.os.Looper
 import android.util.SparseArray
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -16,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.graphics.Insets
@@ -24,14 +26,17 @@ import androidx.core.view.WindowInsetsCompat
 import dev.lazyremote.app.session.HardwareInput
 import dev.lazyremote.app.session.RootView
 import dev.lazyremote.app.ui.KeepsScreenOn
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.InputDeviceBuilder
 import org.robolectric.util.ReflectionHelpers
 
@@ -41,14 +46,35 @@ import org.robolectric.util.ReflectionHelpers
  */
 @RunWith(RobolectricTestRunner::class)
 class AppOpensTest {
-    @get:Rule
+    /** The threads of the search that other tests left, taken before the app opens. */
+    private var searchThreadsBefore = emptySet<Thread>()
+
+    @get:Rule(order = 0)
+    val searchThreadsAtStart = object : ExternalResource() {
+        override fun before() {
+            searchThreadsBefore = searchThreads()
+        }
+    }
+
+    @get:Rule(order = 1)
     val app = createAndroidComposeRule<MainActivity>()
 
     @Test
     fun `SPEC-002 - opens on the first screen, and the address can be typed from it`() {
+        awaitFirstScreen()
         app.onNodeWithText("Nenhum computador ainda").assertIsDisplayed()
         app.onNodeWithText("Digitar endereço").performClick()
         app.onNodeWithText("Endereço do computador").assertIsDisplayed()
+    }
+
+    /** Each send of the search starts its thread, so none new means that nothing was asked. */
+    @Test
+    fun `SPEC-012 AC-31 - opening the app, with no computer saved, sends nothing to the network`() {
+        awaitFirstScreen()
+        // Time enough for what would be asked every few seconds.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(12))
+        app.waitForIdle()
+        assertEquals(emptySet<Thread>(), searchThreads() - searchThreadsBefore)
     }
 
     /**
@@ -57,6 +83,7 @@ class AppOpensTest {
      */
     @Test
     fun `an animation that never ends doesn't leave the margins of the keyboard on the screen`() {
+        awaitFirstScreen()
         val button = app.onNodeWithText("Digitar endereço")
         val place = button.getUnclippedBoundsInRoot()
         keyboard(height = 200)
@@ -121,6 +148,14 @@ class AppOpensTest {
             assertNotEquals(hidden, root.onResolvePointerIcon(hover(x = 100f, from), 0))
         }
     }
+
+    /** The first screen shows once the app has read what it keeps, off the main thread. */
+    private fun awaitFirstScreen() = app.waitUntil(5_000) {
+        app.onAllNodesWithText("Digitar endereço").fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun searchThreads(): Set<Thread> =
+        Thread.getAllStackTraces().keys.filter { it.name.startsWith("lazy-remote-search") }.toSet()
 
     /** The computer has the mouse in the first 500 pixels, and the app in the rest. */
     private fun rootWithVideo() =

@@ -3,19 +3,13 @@ package dev.lazyremote.app.data
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import dev.lazyremote.client.KeyVault
-import java.net.Socket
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.KeyStoreException
 import java.security.MessageDigest
-import java.security.Principal
 import java.security.PrivateKey
 import java.security.Signature
-import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
-import javax.net.ssl.KeyManager
-import javax.net.ssl.SSLEngine
-import javax.net.ssl.X509ExtendedKeyManager
 
 private const val PROVIDER = "AndroidKeyStore"
 
@@ -45,36 +39,10 @@ class AndroidKeyVault : KeyVault {
 
     override fun delete(alias: String) = store.deleteEntry(alias)
 
-    /** What shows the key under [alias] to the computer during the TLS handshake. */
-    fun keyManager(alias: String): KeyManager =
-        OneKey(alias, privateKey(alias), store.getCertificate(alias) as X509Certificate)
+    /** The key under [alias] and its certificate, to show to a computer in TLS; throws when it can't be read. */
+    fun clientKey(alias: String): KeyStore.PrivateKeyEntry =
+        KeyStore.PrivateKeyEntry(privateKey(alias), arrayOf(store.getCertificate(alias)))
 
     private fun privateKey(alias: String): PrivateKey =
         store.getKey(alias, null) as? PrivateKey ?: throw KeyStoreException("no key")
-}
-
-/** Offers one client key, whatever the computer asks for: it only looks at the public key. */
-private class OneKey(
-    private val alias: String,
-    private val key: PrivateKey,
-    private val certificate: X509Certificate,
-) : X509ExtendedKeyManager() {
-    override fun chooseClientAlias(keyType: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?) =
-        alias
-
-    override fun chooseEngineClientAlias(
-        keyType: Array<out String>?,
-        issuers: Array<out Principal>?,
-        engine: SSLEngine?,
-    ) = alias
-
-    override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String> = arrayOf(alias)
-
-    override fun getCertificateChain(alias: String?): Array<X509Certificate> = arrayOf(certificate)
-
-    override fun getPrivateKey(alias: String?): PrivateKey = key
-
-    override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? = null
-
-    override fun chooseServerAlias(keyType: String?, issuers: Array<out Principal>?, socket: Socket?): String? = null
 }

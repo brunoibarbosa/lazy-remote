@@ -8,9 +8,9 @@ hoje a 4: os dois são atualizados juntos.
 
 | Módulo | Tipo | Conteúdo |
 |---|---|---|
-| `:protocol` | Kotlin/JVM | Contrato binário da SPEC-001: quadros e mensagens |
-| `:client-core` | Kotlin/JVM | O que se decide sem o Android: estados e reconexão, abertura da conexão, computadores conhecidos e chave do celular; disposição, avisos, gestos, zoom e seta da tela da sessão; teclado virtual, teclas especiais, teclado e mouse ligados ao celular; modo imersivo e configurações |
-| `:app` | Android | Telas Compose e adaptadores do Android: conexão TLS, decodificação do vídeo, câmera, teclas e mouse, Android Keystore e preferências |
+| `:protocol` | Kotlin/JVM | Contrato binário: quadros e mensagens da SPEC-001 e mensagens da procura da SPEC-012 |
+| `:client-core` | Kotlin/JVM | O que se decide sem o Android: o caminho da primeira tela até a sessão e a volta depois de uma queda, a procura e a escolha da conexão, computadores conhecidos e chave do celular; disposição, avisos, gestos, zoom e seta da tela da sessão; teclado virtual, teclas especiais, teclado e mouse ligados ao celular; modo imersivo e configurações |
+| `:app` | Android | Telas Compose e adaptadores do Android: conexão TLS, procura em UDP, redes do celular, decodificação do vídeo, câmera, teclas e mouse, Android Keystore e preferências |
 
 Toda a lógica testável sem aparelho fica em `:client-core`, que não depende do Android SDK. Os testes são JVM e nunca
 abrem rede real nem enviam entrada real ([RULE-002](../docs/product/rules.md)).
@@ -60,8 +60,18 @@ combinações.
 
 O comportamento está nas [especificações](../docs/specs/). Aqui fica o que ajuda a ler o código:
 
-- O estado da sessão pertence à thread principal. `SessionViewModel` cuida da conexão, e `LiveSession`, da tela da
-  sessão. As decisões ficam em `:client-core`: `SessionMachine`, `SessionController` e `SessionInput`.
+- O estado pertence à thread principal, e as decisões ficam em `:client-core`. `ConnectFlow` leva da tela inicial até a
+  sessão, à volta depois de uma queda e ao fim, e diz em `ConnectView` o que mostrar, sem textos. `SessionController` e
+  `SessionInput` decidem a tela da sessão.
+- Em `:app`, `SessionViewModel` cria as peças e conta ao `ConnectFlow` o que acontece no celular: as redes e o
+  aplicativo à vista ou em segundo plano. `SessionWire` cuida da conexão da sessão: lê, escreve e envia o `Ping`.
+  `LiveSession` cuida da tela da sessão.
+- Conectar tenta todos os endereços ao mesmo tempo (`ConnectionRace`), e segue a primeira conexão em que o computador
+  certo prova quem é. A chave do celular só sai por ela: `TlsDialer` pergunta à corrida, no meio do TLS, se a conexão
+  segue, antes de apresentar a chave.
+- Um Wi-Fi sem internet só recebe a conexão que estiver presa a ele. `PhoneNetworks` acompanha as redes do celular,
+  `LocalNetworks` escolhe a de cada endereço, e `TlsDialer` e `SearchSocket` prendem a ela o socket.
+- A chave de cada computador nasce, troca e some por uma fila única (`KeyQueue`), na ordem em que foi pedido.
 - Só uma thread escreve na rede (`lazy-remote-send`). Os eventos nascem na thread da interface, que o Android proíbe de
   usar a rede, e a fila mantém a ordem dos `seq`.
 - Só uma thread decodifica e desenha o vídeo (`lazy-remote-video`), sempre com o quadro mais recente. O Android tira a
@@ -79,8 +89,8 @@ O comportamento está nas [especificações](../docs/specs/). Aqui fica o que aj
   [VAL-003](../docs/quality/validations/VAL-003-protocol-3-app-on-device.md)). As medições de fps e latência foram
   feitas por USB; falta repetir em Wi-Fi.
 - O efeito do mouse e do teclado no Windows ainda exige validação manual (`VAL`).
-- Em `:app`, os testes automáticos só abrem o aplicativo, conferem as margens, a tela ligada e o ponteiro do mouse e
-  leem QR Codes desenhados por eles. As telas, o `SessionViewModel` e os adaptadores do Android não têm teste.
+- Em `:app`, não têm teste automático o vídeo, a câmera, as chaves no Android Keystore e a maior parte da tela da
+  sessão, que são conferidos em aparelho (`VAL`). As regras da tela da sessão são testadas em `:client-core`.
 - O QR Code depende da câmera; sem ela, o usuário digita o endereço.
 - O host envia JPEG por padrão. O H.264 só é usado quando o host inicia com `-codec h264` e tem `ffmpeg`
   ([RES-003](../docs/knowledge/research/RES-003-video-codec-choice.md)). As telas atuais ainda não foram conferidas com

@@ -43,7 +43,7 @@ import kotlin.math.roundToInt
  * they don't cover the image.
  */
 @Composable
-internal fun OverVideo(session: LiveSession, view: SessionView, attempt: Attempt, onEnd: () -> Unit) {
+internal fun OverVideo(session: LiveSession, view: SessionView, attempt: Attempt?, onEnd: () -> Unit) {
     val video = view.layout.video
     val notice = view.notice
     val pad = view.layout.pad

@@ -117,16 +117,4 @@ class HandshakeTest {
         assertFalse(Handshake.Reply(Close(CloseReason.HOST_SHUTDOWN)).answersPin())
         assertFalse(Handshake.Incompatible(CloseReason.VERSION_INCOMPATIBLE).answersPin())
     }
-
-    @Test
-    fun `replaced and answers out of turn call for another attempt`() {
-        val accepted = SessionAccepted(ByteArray(32), 1000, 3000, 30_000, authorized = false, computerName = "")
-
-        assertTrue(Handshake.Reply(accepted).isDefinitive())
-        assertTrue(Handshake.Reply(AuthRejected(AuthRejectReason.TOKEN_INVALID, 0)).isDefinitive())
-        assertTrue(Handshake.Reply(Close(CloseReason.ENDED_BY_HOST)).isDefinitive())
-        assertTrue(Handshake.Incompatible(CloseReason.NO_COMMON_CODEC).isDefinitive())
-        assertFalse(Handshake.Reply(Close(CloseReason.REPLACED)).isDefinitive())
-        assertFalse(Handshake.Reply(AuthorizedRequest).isDefinitive())
-    }
 }

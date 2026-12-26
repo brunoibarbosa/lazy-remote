@@ -15,6 +15,9 @@ sealed interface SessionEvent {
     data class AuthorizedConnect(val address: String) : SessionEvent
     data class Accepted(val token: ByteArray) : SessionEvent
     data class Rejected(val reason: AuthRejectReason) : SessionEvent
+
+    /** Only a computer that didn't authorize this phone answered an entry without PIN (SPEC-011). */
+    data object PinNeeded : SessionEvent
     data object Cancelled : SessionEvent
     data object ConnectionLost : SessionEvent
     /** O certificado do host difere do fixado (SPEC-002). */
@@ -59,6 +62,7 @@ class SessionMachine {
         is SessionEvent.AddressConfirmed -> state == SessionState.IDLE
         is SessionEvent.AuthorizedConnect -> state == SessionState.IDLE || state == SessionState.ENDED
         is SessionEvent.PinConfirmed -> state == SessionState.PAIRING
+        SessionEvent.PinNeeded -> state == SessionState.CONNECTING
         SessionEvent.Cancelled -> state == SessionState.PAIRING || state == SessionState.CONNECTING
         is SessionEvent.Accepted, is SessionEvent.Rejected, SessionEvent.FingerprintMismatch ->
             state == SessionState.CONNECTING || state == SessionState.RECONNECTING
@@ -83,6 +87,7 @@ class SessionMachine {
             withoutPinScreen = false
             SessionState.CONNECTING
         }
+        SessionEvent.PinNeeded -> SessionState.PAIRING
         is SessionEvent.AuthorizedConnect -> {
             address = event.address
             token = null

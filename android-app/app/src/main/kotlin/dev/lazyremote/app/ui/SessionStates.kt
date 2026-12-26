@@ -42,13 +42,16 @@ import kotlin.math.roundToInt
 /** Which attempt to come back goes on, and of how many. */
 internal data class Attempt(val number: Int, val total: Int)
 
-/** Says what happens to the video. In a video too low for all of it, what is said gives way, and the button doesn't. */
+/**
+ * Says what happens to the video. In a video too low for all of it, what is said gives way, and the button doesn't.
+ * [attempt] is null while the phone waits for the network to come back.
+ */
 @Composable
 internal fun StateMessage(
     state: StateNotice,
     session: LiveSession,
     view: SessionView,
-    attempt: Attempt,
+    attempt: Attempt?,
     onEnd: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -94,7 +97,11 @@ internal fun StateMessage(
                         rest,
                         SessionIcons.Reconnect,
                         stringResource(R.string.video_reconnecting_title),
-                        stringResource(R.string.video_reconnecting, attempt.number, attempt.total),
+                        if (attempt == null) {
+                            stringResource(R.string.video_waiting_network)
+                        } else {
+                            stringResource(R.string.video_reconnecting, attempt.number, attempt.total)
+                        },
                         gap = 4.dp,
                         hasButton = hasButton,
                     )

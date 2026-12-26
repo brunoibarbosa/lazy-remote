@@ -21,12 +21,6 @@ sealed interface Handshake {
 
     /** Whether the computer decided on the request, which settles a PIN sent with it. */
     fun answersPin(): Boolean = this is Reply && (message is SessionAccepted || message is AuthRejected)
-
-    /** Whether this settles an attempt to come back; `replaced` and answers out of turn call for another one. */
-    fun isDefinitive(): Boolean = when (this) {
-        is Incompatible -> true
-        is Reply -> answersPin() || (message is Close && message.reason != CloseReason.REPLACED)
-    }
 }
 
 /**

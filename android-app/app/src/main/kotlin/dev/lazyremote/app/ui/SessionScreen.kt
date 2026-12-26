@@ -31,6 +31,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import dev.lazyremote.app.session.LiveSession
 import dev.lazyremote.client.Orientation
 import dev.lazyremote.client.Panel
+import dev.lazyremote.client.ReturnText
 import dev.lazyremote.client.ScreenMode
 import dev.lazyremote.client.SessionView
 
@@ -44,8 +45,8 @@ import dev.lazyremote.client.SessionView
 @Composable
 internal fun SessionScreen(
     session: LiveSession,
-    attempt: Attempt,
-    canReturnWithoutPin: Boolean,
+    attempt: Attempt?,
+    endText: ReturnText,
     onEnd: () -> Unit,
     onTiming: OnTiming,
 ) {
@@ -75,7 +76,7 @@ internal fun SessionScreen(
                 OverVideo(session, view, attempt, askToEnd)
             }
             if (view.open == Panel.SCREENS) ScreenList(session, view)
-            if (view.open == Panel.END) EndDialog(canReturnWithoutPin, onCancel = session::close, onEnd = onEnd)
+            if (view.open == Panel.END) EndDialog(endText, onCancel = session::close, onEnd = onEnd)
         }
     }
 }

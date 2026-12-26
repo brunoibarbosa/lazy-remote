@@ -28,6 +28,7 @@
     <string name="pin_title">Digite o PIN</string>
     <string name="pin_instruction">Use o PIN de 6 dígitos mostrado no computador %1$s.</string>
     <string name="pin_first_connection">Primeira conexão com este endereço.</string>
+    <string name="pin_first_connection_computer">Primeira conexão com este computador.</string>
     <string name="pin_action">Conectar</string>
     <string name="pin_invalid">PIN incorreto. Confira o PIN mostrado no computador.</string>
     <string name="pin_expired">Não há PIN válido agora. Use o PIN novo mostrado no computador.</string>
@@ -42,8 +43,10 @@
     <!-- Computador diferente -->
     <string name="host_changed_title">Computador diferente do esperado</string>
     <string name="host_changed_body">O computador em %1$s não é o mesmo do último pareamento. Pode ser outro computador nesse endereço ou alguém tentando interceptar a conexão. Nada foi enviado.</string>
+    <string name="host_changed_body_named">Quem respondeu em %1$s não é %2$s. Pode ser outro computador nesse endereço ou alguém tentando interceptar a conexão. Nada foi enviado.</string>
     <string name="host_changed_cancel">Cancelar</string>
     <string name="host_changed_forget">Esquecer e parear de novo</string>
+    <string name="host_changed_pair">Parear mesmo assim</string>
 
     <!-- Tela da sessão -->
     <string name="session_screens_all">Todas as telas</string>
@@ -114,6 +117,7 @@
     <string name="video_capture_failed">Não foi possível capturar a tela do computador.</string>
     <string name="video_reconnecting_title">Conexão perdida</string>
     <string name="video_reconnecting">Reconectando… (tentativa %1$d de %2$d)</string>
+    <string name="video_waiting_network">Esperando a rede voltar…</string>
 
     <!-- Avisos passageiros -->
     <string name="notice_overview">O modo todas as telas é uma visão geral. Para ler com nitidez, escolha uma tela.</string>
@@ -167,6 +171,13 @@
     <string name="open_settings">Abrir configurações</string>
     <string name="home_empty_body">Abra o Lazy Remote no computador.</string>
     <string name="home_connect">Conectar</string>
+    <string name="home_available">Disponível</string>
+    <string name="home_searching">Procurando…</string>
+    <string name="home_out_of_reach">Fora da rede</string>
+    <string name="home_seen_today">Fora da rede, visto hoje às %1$02d:%2$02d</string>
+    <string name="home_seen_yesterday">Fora da rede, visto ontem</string>
+    <string name="home_seen_date">Fora da rede, visto em %1$02d/%2$02d</string>
+    <string name="home_seen_full_date">Fora da rede, visto em %1$02d/%2$02d/%3$d</string>
     <string name="home_no_answer">Não respondeu</string>
     <string name="home_options">Opções de %1$s</string>
     <string name="address_help">Está na tela do Lazy Remote, no computador.</string>

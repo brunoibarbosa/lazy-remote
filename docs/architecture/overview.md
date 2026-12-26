@@ -21,9 +21,9 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
 | `host-windows/` (Go, um processo, sem CGO) | Servidor TCP/TLS na LAN, pareamento por PIN, celulares autorizados, sessão e revogação, captura e codificação da tela, injeção de mouse e teclado | APIs do Windows por `syscall` (DXGI, GDI, `SendInput`); `ffmpeg`, só com a opção `-codec h264` |
 | ↳ núcleo (`internal/protocol`, `pairing`, `session`, `input`, `video`, `lan`, `clock`) | Regras e cálculos; define as portas `Capturer`, `Encoder`, `Injector`, `Clock`; codifica JPEG em Go puro (`jpegn`) | Nada do Windows ([ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md)) |
 | ↳ adaptadores (`internal/server`, `search`, `security`, `authorized`, `options`, `console` e `adapters/*`) | Rede, resposta à procura dos celulares, nome e interfaces de rede do computador, certificado do host, lista de celulares autorizados em arquivo, opções de linha de comando, interface no terminal, monitores, captura DXGI/GDI, H.264 pelo processo `ffmpeg`, `SendInput` | Núcleo e sistema operacional |
-| `android-app/` (Kotlin + Jetpack Compose) | Conexão e pareamento, decodificação e exibição do vídeo, gestos, teclado virtual, teclado e mouse ligados ao celular, modo imersivo, configurações e reconexão | Android SDK (`MediaCodec`, `SurfaceView`, câmera, Android Keystore) |
-| ↳ `:protocol` e `:client-core` (Kotlin/JVM) | Mensagens do protocolo; sessão, reconexão, disposição e avisos da tela da sessão, gestos, conversão de coordenadas, teclado e mouse ligados ao celular, configurações e computadores conhecidos | Nada do Android ([ADR-0006](adr/ADR-0006-android-client-architecture.md)) |
-| ↳ `:app` (Android) | Interface Compose e adaptadores Android (socket TLS, decodificador, câmera com CameraX e ZXing, teclas e mouse, chaves no Android Keystore, preferências) | `:protocol`, `:client-core`, Android SDK |
+| `android-app/` (Kotlin + Jetpack Compose) | Procura dos computadores conhecidos, conexão e pareamento, decodificação e exibição do vídeo, gestos, teclado virtual, teclado e mouse ligados ao celular, modo imersivo, configurações e reconexão | Android SDK (`MediaCodec`, `SurfaceView`, câmera, Android Keystore) |
+| ↳ `:protocol` e `:client-core` (Kotlin/JVM) | Mensagens do protocolo e da procura; computadores conhecidos e situação de cada um, caminho da primeira tela até a sessão, escolha da conexão que segue e da rede por onde sai, reconexão; disposição e avisos da tela da sessão, gestos, conversão de coordenadas, teclado e mouse ligados ao celular e configurações | Nada do Android ([ADR-0006](adr/ADR-0006-android-client-architecture.md)) |
+| ↳ `:app` (Android) | Interface Compose e adaptadores Android (socket TLS, procura em UDP, redes do celular, decodificador, câmera com CameraX e ZXing, teclas e mouse, chaves no Android Keystore, preferências) | `:protocol`, `:client-core`, Android SDK |
 | Especificações e contrato de protocolo ([SPEC-001](../specs/SPEC-001-session-protocol.md) a [SPEC-012](../specs/SPEC-012-known-computers.md); estado em cada documento) | Formato exato dos quadros e mensagens de controle, vídeo, entrada e tempo, e comportamento funcional do produto | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0003](adr/ADR-0003-input-event-protocol.md), [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md), [ADR-0014](adr/ADR-0014-authorized-phones.md) |
 
 ## Fronteiras e contratos
@@ -34,7 +34,11 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
   [ADR-0004](adr/ADR-0004-pairing-and-session-security.md))
 - **Procura:** o host responde em UDP, na porta de mesmo número, a quem pergunta por ele na rede local, com a porta e a
   impressão digital do certificado. Ele nunca se anuncia, e a resposta não prova nada: a identidade é conferida no TLS.
+  O aplicativo pergunta com a tela inicial à vista e em cada conexão com um computador conhecido.
   ([ADR-0015](adr/ADR-0015-computer-identity-and-search.md))
+- **Computador conhecido:** o aplicativo o reconhece pela impressão digital do certificado, e não pelo endereço. A
+  chave do celular, o PIN e o token só saem pela conexão que segue, escolhida depois de o computador provar a
+  identidade no TLS. ([ADR-0015](adr/ADR-0015-computer-identity-and-search.md))
 - **Pareamento:** PIN de 6 dígitos de uso único e validade de 10 min, bloqueio de 5 min por IP após 5 falhas, token
   de sessão em memória para reconexão, certificado do host fixado no cliente após o primeiro pareamento, uma sessão
   ativa por vez. ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md))
@@ -57,9 +61,10 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
 ## Fluxo de dados
 
 1. **Conexão e pareamento:** o host exibe os endereços do computador (em texto e, até três, no QR Code) e o PIN, e
-   acompanha as mudanças da rede. O cliente abre TCP + TLS, troca versão e capacidades, envia o PIN pelo canal cifrado e
-   recebe o token de sessão. Um celular autorizado pede para entrar sem PIN, e o host confere a chave que ele apresentou
-   no TLS.
+   acompanha as mudanças da rede. O cliente abre TCP + TLS com todos os endereços que tem ao mesmo tempo, os guardados e
+   os da procura ou os digitados e lidos, e segue pela primeira conexão em que o computador certo prova quem é. Nela,
+   troca versão e capacidades, envia o PIN pelo canal cifrado e recebe o token de sessão e o nome do computador. Um
+   celular autorizado pede para entrar sem PIN, e o host confere a chave que ele apresentou no TLS.
 2. **Vídeo:** o host captura uma região do desktop virtual em pixels físicos — o desktop virtual inteiro (modo
    composto) ou um monitor (modo individual) —, sem ampliação e até 1920×1080 por fluxo, descarta quadros antes de
    codificar quando o anterior ainda não foi enviado, codifica e envia com carimbo de captura. O cliente decodifica
@@ -72,7 +77,8 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
    por um único executor e confirma cumulativamente.
 4. **Queda e reconexão:** a conexão é considerada caída depois de 3 s sem tráfego ou quando acaba sem `Close`,
    inclusive no meio de uma mensagem; o host solta teclas e botões presos; o cliente desativa a entrada, descarta
-   eventos não confirmados e tenta reconectar com o token, com tentativas limitadas.
+   eventos não confirmados e tenta reconectar com o token, com tentativas limitadas, nos endereços guardados e nos que
+   a procura achar. Sem rede local no celular, ele espera a rede voltar, dentro do mesmo prazo.
 5. **Encerramento e revogação:** o lado que encerra envia aviso e fecha a conexão sem esperar resposta; a revogação
    no host invalida o token e interrompe a aplicação de entrada imediatamente.
 
