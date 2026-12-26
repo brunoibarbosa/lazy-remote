@@ -86,7 +86,7 @@ Nenhum código mudou durante a conferência, e nenhum defeito foi corrigido. O q
 |---|---|---|
 | 1 | Com o Gerenciador de Tarefas em foco, o Windows ignora a soltura, e a tecla continua apertada (E19) | Limite descrito na SPEC-007. A mudança no host que o roteiro previa não foi feita |
 | 2 | Depois de o Wi-Fi ser desligado, a sessão não voltou em 40 s, nas duas execuções (E24); na 2ª, o celular entrou em outra rede. Dedução, não medida: as tentativas acabaram antes de haver rede | SPEC-002, token e reconexão no cliente |
-| 3 | Com o computador em mais de uma rede, o QR Code leva um só endereço, e o celular pode não chegar a ele (E26) | SPEC-002, inicialização do host |
+| 3 | Com o computador em mais de uma rede, o QR Code leva um só endereço, e o celular pode não chegar a ele (E26) | SPEC-002, inicialização do host, e SPEC-012 |
 | 4 | Um mouse que também se apresenta como teclado gerou o aviso `"Teclado conectado"` (E25) | SPEC-008, aviso de teclado e mouse |
 | 5 | Na 1ª execução do E21, o mesmo deslize no trackpad não andou sempre a mesma distância. A causa não foi apurada | Perda nos movimentos, SPEC-004 AC-12 |
 

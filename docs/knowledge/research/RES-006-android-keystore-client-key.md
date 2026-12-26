@@ -1,10 +1,10 @@
 ---
 id: RES-006
 title: Chave do Android Keystore como certificado do cliente no TLS 1.3
-status: Done
+status: In Progress
 created: 2026-12-24
-updated: 2026-12-24
-related: [FR-010, ADR-0004, ADR-0014, SPEC-011]
+updated: 2026-12-26
+related: [FR-010, FR-011, ADR-0004, ADR-0014, ADR-0015, SPEC-011, SPEC-012]
 ---
 
 # RES-006 — Chave do Android Keystore como certificado do cliente no TLS 1.3
@@ -12,13 +12,19 @@ related: [FR-010, ADR-0004, ADR-0014, SPEC-011]
 ## Pergunta
 
 O celular consegue provar ao computador que é o mesmo da vez anterior com uma chave que não sai dele, usando só o TLS
-1.3 e as bibliotecas padrão do Go e do Android?
+1.3 e as bibliotecas padrão do Go e do Android? E consegue escolher qual chave mostrar depois de ver qual computador
+respondeu?
 
 ## Contexto
 
 [FR-010](../../product/requirements.md) pede que um celular já pareado possa entrar sem PIN, quando o computador
 permite. O host usa `crypto/tls`, e o aplicativo, `SSLSocket`, com TLS 1.3 nos dois lados
-([ADR-0004](../../architecture/adr/ADR-0004-pairing-and-session-security.md)). Hoje só o host apresenta certificado.
+([ADR-0004](../../architecture/adr/ADR-0004-pairing-and-session-security.md)). Antes da
+[ADR-0014](../../architecture/adr/ADR-0014-authorized-phones.md), só o host apresentava certificado.
+
+A segunda pergunta vem da [ADR-0015](../../architecture/adr/ADR-0015-computer-identity-and-search.md): o celular tem uma
+chave para cada computador e, com um endereço digitado ou lido por QR Code, só sabe qual computador respondeu pelo
+certificado dele. A chave de um computador não pode chegar a outro.
 
 ## Método
 
@@ -27,6 +33,7 @@ permite. O host usa `crypto/tls`, e o aplicativo, `SSLSocket`, com TLS 1.3 nos d
    lugar do celular.
 3. Experimento no celular do mantenedor, em 2026-12-24: Redmi Note 11 (`2201117TL`), Android 13 com HyperOS. Um
    aplicativo de teste próprio conectou, pelo cabo USB, a um servidor de teste em Go com as opções de TLS do host.
+4. Leitura, em 2026-12-26, do código de TLS do Android 13 (BoringSSL e Conscrypt), sem executar.
 
 ## Resultados
 
@@ -71,6 +78,31 @@ Chave de curva elíptica P-256, com `DIGEST_NONE` e SHA-256, sem pedir senha nem
 
 O certificado que o Android cria tem o nome `CN=Fake` e validade de 1970 a 2048.
 
+### Quando o Android pede a chave do celular (observado em 2026-12-26, no código do Android 13)
+
+No TLS 1.3, o Android faz, nesta ordem:
+
+1. recebe o certificado do computador e pergunta ao aplicativo se o aceita (`X509TrustManager`,
+   [conferência do certificado]);
+2. confere a assinatura que prova que o computador tem a chave desse certificado, e o fim da mensagem dele
+   ([conferência do computador]);
+3. só então pede ao aplicativo o nome da chave do celular (`X509KeyManager.chooseClientAlias`) e a usa
+   ([pedido da chave], [chamada ao aplicativo], [escolha da chave]).
+
+Sem nome nenhum na resposta, a conexão termina de ser aberta sem certificado do celular ([resposta sem chave]).
+
+**Deduzido:** o aplicativo pode escolher a chave pelo certificado que acabou de aceitar na mesma conexão. Um aparelho
+que copie o certificado de um computador, sem ter a chave dele, para no passo 2 e não recebe a chave do celular.
+
+### Experimento a fazer
+
+| # | Roteiro | Sucesso |
+|---|---|---|
+| E5 | Um aplicativo de teste conecta, ao mesmo tempo, a dois servidores com certificados diferentes, cada um com uma chave própria no celular, e escolhe a chave pelo certificado aceito naquela conexão. Um terceiro servidor apresenta um certificado copiado, sem a chave dele. Repetir respondendo sem chave nenhuma | O Android pede a chave só depois de o servidor provar o certificado. Cada servidor recebe só a chave dele, e o do certificado copiado, nenhuma. Sem chave, a conexão abre e pode ser fechada sem mandar nada |
+
+Se o E5 falhar, o aplicativo abre uma conexão sem chave para ver o certificado, a fecha e abre outra com a chave certa.
+Custa mais uma abertura, de 20 a 30 ms pelo cabo (E3).
+
 ## Conclusões
 
 1. O caminho funciona dos dois lados: a chave é opcional, chega ao host, e uma cópia do certificado não entra.
@@ -78,6 +110,8 @@ O certificado que o Android cria tem o nome `CN=Fake` e validade de 1970 a 2048.
 3. O custo, de 20 a 40 ms por conexão, não é percebido por quem conecta.
 4. Uma chave inutilizada derruba a conexão com um erro que não diz o motivo. Uma assinatura de teste, feita antes,
    mostra o problema e permite conectar com o PIN.
+5. Pelo código, o celular pode escolher a chave depois de o computador provar quem é. O produto só usa isso depois do
+   E5.
 
 ## Evidências
 
@@ -95,3 +129,10 @@ tickets off=true: second connection resumed=false, certificate=true, same key=tr
 - [RFC 8446](https://datatracker.ietf.org/doc/html/rfc8446#section-4.4.3), seção 4.4.3. Ela foi substituída pela
   RFC 9846, que não foi lida.
 - [ADR-0014](../../architecture/adr/ADR-0014-authorized-phones.md), que usa este resultado.
+
+[conferência do computador]: https://android.googlesource.com/platform/external/boringssl/+/refs/tags/android-13.0.0_r1/src/ssl/tls13_client.cc#710
+[conferência do certificado]: https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-13.0.0_r1/common/src/main/java/org/conscrypt/ConscryptEngine.java#1642
+[escolha da chave]: https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-13.0.0_r1/common/src/main/java/org/conscrypt/ConscryptEngineSocket.java#601
+[pedido da chave]: https://android.googlesource.com/platform/external/boringssl/+/refs/tags/android-13.0.0_r1/src/ssl/tls13_client.cc#829
+[chamada ao aplicativo]: https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-13.0.0_r1/common/src/jni/main/cpp/conscrypt/native_crypto.cc#6725
+[resposta sem chave]: https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-13.0.0_r1/common/src/main/java/org/conscrypt/NativeSsl.java#233

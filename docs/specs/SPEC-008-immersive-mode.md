@@ -1,9 +1,9 @@
 ---
 id: SPEC-008
 title: Modo imersivo
-status: Implemented
+status: Approved
 created: 2026-12-23
-updated: 2026-12-24
+updated: 2026-12-26
 related: [FR-005, FR-007, RULE-002, ADR-0006, ADR-0007, ADR-0012, ADR-0013, RES-005, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-009, SPEC-010]
 superseded_by:
 ---
@@ -129,9 +129,21 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 - O aviso não recebe foco: o que é digitado enquanto ele está na tela vai para o computador.
 - Contam como aparelho um teclado externo com letras e um mouse ou touchpad externo. Botões de volume, fones, controles
   de jogo e canetas não contam.
-- O reconhecimento depende do Android e pode errar: alguns mouses contam também como teclado, e um teclado com touchpad
-  usado pela primeira vez pode só ser reconhecido depois da primeira letra. Isso muda o texto ou o momento do aviso, e
-  nunca o funcionamento das teclas e do mouse.
+- O Android pode apresentar um aparelho em partes, uma depois da outra, como um mouse que traz também um teclado. O
+  aviso que está na tela ou esperando a vez muda de texto quando outra parte chega, sem recomeçar o tempo. Uma parte
+  que chega depois do fim do aviso não traz outro.
+- Um aparelho que se apresenta como teclado conta só como mouse quando o nome dele diz que é um mouse: tem `mouse` e não
+  tem `keyboard` nem `teclado`. Maiúsculas não fazem diferença. Um `Keyboard` no fim do nome fica de fora, porque o
+  sistema o acrescenta à parte de teclado
+  ([RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md#mouse-que-se-apresenta-como-teclado)).
+- O reconhecimento depende do Android e do nome do aparelho, e pode errar:
+  - um teclado com `mouse` no nome pode contar só como mouse;
+  - um conjunto de teclado e mouse em um aparelho só também, quando o sistema dá a ele o nome da parte de mouse, como
+    `Basic Mouse`: o aplicativo não tem como saber se a palavra é do sistema ou do fabricante;
+  - um mouse sem `mouse` no nome conta como o Android o apresenta, às vezes também como teclado;
+  - um teclado com touchpad usado pela primeira vez pode só ser reconhecido depois da primeira letra.
+
+  Isso muda o texto ou o momento dos avisos, e nunca o funcionamento das teclas, do mouse e do atalho.
 
 ### Modo imersivo automático
 
@@ -220,6 +232,8 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 | AC-16 | Entrar no modo passa a tela para paisagem; sair devolve a orientação escolhida por um botão da sessão ou, sem escolha, a que o Android dá conforme a posição do celular. | FR-007 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
 | AC-17 | O aviso de como sair fica 4 segundos na base, contados com a janela do aplicativo em foco, também com um aviso da sessão na tela, e só cita o atalho com um teclado físico ligado. | FR-007 | Teste de unidade em `:client-core` com relógio simulado e validação no aparelho (`VAL`) |
 | AC-18 | Contam como aparelho um teclado externo com letras e um mouse ou touchpad externo; botões de volume, fones, controles de jogo e canetas não contam. | FR-007 | Teste de unidade da classificação em `:client-core`; o que o Android informa, no aparelho (`VAL`) |
+| AC-19 | Quando chega outra parte de um aparelho que está no aviso, na tela ou na espera, o texto passa a dizer tudo o que ele é, e o tempo não recomeça. Depois do fim do aviso, outra parte do mesmo aparelho não traz um novo. | FR-007 | Teste de unidade em `:client-core` com relógio simulado |
+| AC-20 | Um aparelho que se apresenta como teclado conta só como mouse quando o nome, sem um `Keyboard` no fim, tem `mouse` e não tem `keyboard` nem `teclado`: `Basic Mouse`, `Basic Mouse Mouse` e `Basic Mouse Keyboard`. O aviso diz `"Mouse conectado"`, também enquanto o Android só apresentou a parte de teclado, e o de como sair não cita o atalho. Com os outros nomes, como `Basic`, `Basic Keyboard`, `Teclado e Mouse` e `Keyboard and Mouse Keyboard`, valem as partes que o Android apresentou. | FR-007 | Teste de unidade da classificação em `:client-core`; o que o Android informa, no aparelho (`VAL`) |
 
 ## Casos-limite
 
@@ -247,7 +261,7 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 
 ## Interface
 
-- **Aprovação:** aprovado pelo mantenedor em 2026-12-23
+- **Aprovação:** aprovado pelo mantenedor em 2026-12-23; o texto `"Esperando a rede voltar…"`, em 2026-12-26.
 - **Referência externa:** documento do OpenPencil do mantenedor, página "App Android", quadro "App Android: modo
   imersivo e estados"
 
@@ -268,7 +282,7 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 |---|---|
 | Normal | Só o vídeo e a seta do computador |
 | Ao entrar | `"Modo imersivo"` e `"Para sair: Voltar do celular ou Ctrl + Alt + Shift + Enter"`, por 4 segundos |
-| Reconectando | Último quadro escurecido; `"Conexão perdida"`, `"Reconectando… (tentativa 2 de 5)"` e ação `"Encerrar sessão"` |
+| Reconectando | Último quadro escurecido; `"Conexão perdida"`, `"Reconectando… (tentativa 2 de 5)"` e ação `"Encerrar sessão"`. Enquanto o cliente espera a rede local, `"Esperando a rede voltar…"` no lugar da tentativa ([SPEC-002](SPEC-002-connection-pairing-and-session.md#token-e-reconexão-no-cliente)) |
 | Outros avisos da sessão | Os das especificações deles, sobre o vídeo |
 | Aviso de teclado e mouse | `"Teclado conectado"`, `"Mouse conectado"` ou `"Teclado e mouse conectados"`, com `"Modo imersivo"` |
 | Botão desabilitado | Esmaecido em `Reconnecting`, como os demais controles |
@@ -286,3 +300,5 @@ do mesmo jeito que a [entrada automática](#modo-imersivo-automático), para nã
 - 2026-12-24 — Sair, Casos-limite — Voltar com um ou dois deslizes; aviso de como sair espera o do Android
 - 2026-12-24 — Aviso de teclado e mouse, AC-8 — o aviso espera o usuário poder ver
 - 2026-12-24 — O que fica na tela, AC-3 — ponteiro do Android à mostra até o primeiro movimento de um mouse
+- 2026-12-25 — Aviso de teclado e mouse, AC-19, AC-20 — o mouse que o Android mostra em partes não é mais um teclado
+- 2026-12-25 — Estados visíveis — texto da espera pela rede durante a reconexão

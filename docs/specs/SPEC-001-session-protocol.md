@@ -3,8 +3,8 @@ id: SPEC-001
 title: Protocolo de comunicação entre host e cliente
 status: Approved
 created: 2026-12-09
-updated: 2026-12-24
-related: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-010, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0010, ADR-0012, ADR-0014, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-009, SPEC-011]
+updated: 2026-12-26
+related: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-010, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0010, ADR-0012, ADR-0014, ADR-0015, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-009, SPEC-011, SPEC-012]
 superseded_by:
 ---
 
@@ -27,6 +27,7 @@ protocolo está nas demais SPECs:
 | Encerramento e revogação | [SPEC-006](SPEC-006-session-termination.md) |
 | Teclado e mouse ligados ao celular | [SPEC-007](SPEC-007-physical-keyboard-and-mouse.md) |
 | Celulares autorizados | [SPEC-011](SPEC-011-authorized-phones.md) |
+| Computadores conhecidos e procura na rede | [SPEC-012](SPEC-012-known-computers.md) |
 
 ## Escopo
 
@@ -47,6 +48,8 @@ protocolo está nas demais SPECs:
 - Parâmetros de codificação de vídeo (ver [SPEC-003](SPEC-003-screen-streaming.md)).
 - Reconhecimento de gestos e teclado (ver [SPEC-004](SPEC-004-touch-cursor-control.md) e
   [SPEC-005](SPEC-005-virtual-keyboard.md)).
+- Procura na rede: não usa este protocolo nem a conexão TCP
+  ([SPEC-012](SPEC-012-known-computers.md#procura-na-rede)).
 - Interface: este contrato não tem parte visível. Os textos mostrados ao usuário para cada motivo estão nas SPECs
   funcionais.
 
@@ -65,9 +68,13 @@ ambiente real. Ele se apoia em três mecanismos externos:
 
 ### Transporte
 
-- Uma única conexão TCP por sessão, iniciada pelo cliente, protegida por TLS 1.3
+- A sessão usa uma única conexão TCP, iniciada pelo cliente e protegida por TLS 1.3
   ([ADR-0004](../architecture/adr/ADR-0004-pairing-and-session-security.md)). Nenhuma mensagem deste protocolo trafega
   fora do canal TLS.
+- Para achar o computador, o cliente pode abrir conexões com mais de um endereço ao mesmo tempo. Só uma segue com o
+  protocolo, escolhida depois de o computador provar a identidade no TLS e antes de a chave do celular sair. As outras
+  são fechadas sem receber essa chave nem quadro do protocolo
+  ([SPEC-012](SPEC-012-known-computers.md#conectar-a-um-computador-conhecido)).
 - O host pede o certificado do cliente no TLS, sem exigi-lo, e desliga a retomada de sessões do TLS
   ([SPEC-011](SPEC-011-authorized-phones.md)).
 - `TCP_NODELAY` ativado nos dois lados.
@@ -98,8 +105,8 @@ ambiente real. Ele se apoia em três mecanismos externos:
   ou comprimento além do payload é erro de protocolo. Valores fora do domínio em eventos de entrada (`button`, `axis`,
   `pressed`, coordenadas, `delta`, `key`, `position`, `config_id`, tamanho ou caracteres de controle em `Text`) seguem a
   regra de rejeição de [Entrada](#entrada). Nas demais mensagens, um valor fora do domínio (`role`, `pin`, tamanho de
-  `phone_name`, `authorized`, `codec`, `state`, `reason` e, em `MonitorList`, `source`, `index` e `primary`) é erro de
-  protocolo. A exceção é a lista `codecs[]` de `Hello`, em que um código desconhecido é ignorado.
+  `phone_name` e de `computer_name`, `authorized`, `codec`, `state`, `reason` e, em `MonitorList`, `source`, `index` e
+  `primary`) é erro de protocolo. A exceção é a lista `codecs[]` de `Hello`, em que um código desconhecido é ignorado.
 
 ### Codificação dos campos
 
@@ -120,10 +127,13 @@ Direção: H→C (host para cliente), C→H (cliente para host), ↔ (ambos).
 | `0x01` | `Hello` | ↔ | `version u16`, `role u8` (1 = host, 2 = cliente), `codec_count u8`, `codecs u8[codec_count]` | Primeira mensagem de cada lado |
 | `0x02` | `PairRequest` | C→H | `pin bytes[6]` (dígitos ASCII `0`–`9`), `phone_name str16` (0 a 64 bytes) | Pareamento com PIN |
 | `0x03` | `ResumeRequest` | C→H | `token bytes[32]` | Reconexão com token |
-| `0x04` | `SessionAccepted` | H→C | `token bytes[32]`, `heartbeat_ms u16`, `timeout_ms u16`, `reconnect_window_ms u32`, `authorized u8` (0/1: este celular pode entrar sem PIN) | Autenticação aceita |
+| `0x04` | `SessionAccepted` | H→C | `token bytes[32]`, `heartbeat_ms u16`, `timeout_ms u16`, `reconnect_window_ms u32`, `authorized u8` (0/1: este celular pode entrar sem PIN), `computer_name str16` (0 a 64 bytes) | Autenticação aceita |
 | `0x05` | `AuthRejected` | H→C | `reason u8`, `retry_after_ms u32` | Autenticação recusada; o host fecha a conexão em seguida |
 | `0x06` | `Close` | ↔ | `reason u8` | Encerramento explícito; quem envia fecha o socket sem esperar resposta |
 | `0x07` | `AuthorizedRequest` | C→H | vazio | Entrada sem PIN, com a chave apresentada no TLS ([SPEC-011](SPEC-011-authorized-phones.md)) |
+
+`computer_name` é o nome do computador. O que o host põe nele e o que o cliente faz com ele estão na
+[SPEC-012](SPEC-012-known-computers.md#nome-do-computador).
 
 #### Tempo (`0x20`–`0x2F`)
 
@@ -175,12 +185,15 @@ Todo evento C→H começa com `seq u32`, exceto `MonitorSelect`, que não é eve
 
 ### Handshake de versão
 
-- Versão deste documento: **3**.
-- O cliente envia `Hello` logo após o handshake TLS e, quando já tem a impressão digital daquele computador, depois de
-  conferi-la ([SPEC-002](SPEC-002-connection-pairing-and-session.md)). O host responde com o seu `Hello`.
+- Versão deste documento: **4**.
+- O cliente envia `Hello` logo após o handshake TLS e depois de conferir o certificado
+  ([SPEC-002](SPEC-002-connection-pairing-and-session.md#fixação-no-cliente)). Quando espera um computador conhecido, a
+  impressão digital do certificado tem de ser a dele. A chave que o celular apresenta no TLS é a do computador que
+  respondeu, e só a conexão que segue a recebe ([SPEC-011](SPEC-011-authorized-phones.md#chave-do-celular)). O host
+  responde com o seu `Hello`.
 - Cada lado declara em `Hello.version` a maior versão que implementa. **Não há negociação para baixo:** versões
-  diferentes resultam em `Close(version_incompatible)` e fechamento, antes de qualquer pareamento. Um cliente v3 não
-  fala com um host v2, e vice-versa; a atualização dos dois lados é coordenada.
+  diferentes resultam em `Close(version_incompatible)` e fechamento, antes de qualquer pareamento. Um cliente v4 não
+  fala com um host v3, e vice-versa; a atualização dos dois lados é coordenada.
 - Um tipo de mensagem novo, ou um valor novo em um campo que o outro lado valida, exige aumentar a versão. Um codec novo
   na lista de `Hello` não exige, porque o código desconhecido é ignorado.
 - O cliente lista os codecs que aceita; o host lista os que pode usar: JPEG sempre e H.264 só quando foi iniciado com a
@@ -202,10 +215,10 @@ Cliente                                   Host
    |---- TCP connect ----------------------->|  origem não local: fecha
    |<=== TLS 1.3 handshake ================>|
    |  (cliente confere impressão digital)    |
-   |---- Hello(v3, cliente, [JPEG,H264]) --->|
-   |<--- Hello(v3, host, [JPEG]) ------------|
+   |---- Hello(v4, cliente, [JPEG,H264]) --->|
+   |<--- Hello(v4, host, [JPEG]) ------------|
    |---- PairRequest(PIN, nome) ------------>|  ou AuthorizedRequest, ou ResumeRequest(token)
-   |<--- SessionAccepted(token, tempos) -----|  ou AuthRejected(motivo) + fechamento
+   |<--- SessionAccepted(token, ..., nome) --|  ou AuthRejected(motivo) + fechamento
    |<--- MonitorList ------------------------|
    |<--- StreamConfig -----------------------|
    |<--- VideoFrame(keyframe) ---------------|
@@ -274,7 +287,8 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 
 ### Reconexão
 
-- O cliente abre nova conexão TCP + TLS, troca `Hello` e envia `ResumeRequest(token)`.
+- O cliente abre nova conexão TCP + TLS, troca `Hello` e envia `ResumeRequest(token)`. O endereço pode ser outro
+  ([SPEC-002](SPEC-002-connection-pairing-and-session.md#token-e-reconexão-no-cliente)).
 - Token válido: o host responde `SessionAccepted` com o **mesmo** token e os mesmos tempos, envia `MonitorList`,
   `StreamConfig` e um quadro-chave. `seq` recomeça em 1, e a fonte de captura volta a ser o composto.
 - Token inválido, expirado ou de sessão encerrada: `AuthRejected(token_invalid)` e fechamento.
@@ -336,9 +350,9 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
   [estratégia de testes](../quality/test-strategy.md). Os mesmos arquivos alimentam a bateria de contrato dos dois
   lados.
 - Há também casos inválidos de referência: tamanho acima do máximo (inclusive acima de 2 GiB, que vira negativo em um
-  inteiro com sinal), `flags ≠ 0`, tipo desconhecido, conteúdo com tamanho diferente do esperado para o tipo e UTF-8
-  inválido. Os quadros cortados pelo fim da conexão, no cabeçalho ou no
-  payload, têm categoria própria, porque são queda e não erro de protocolo.
+  inteiro com sinal), `flags ≠ 0`, tipo desconhecido, conteúdo com tamanho diferente do esperado para o tipo,
+  `computer_name` com 65 bytes e UTF-8 inválido. Os quadros cortados pelo fim da conexão, no cabeçalho ou no payload,
+  têm categoria própria, porque são queda e não erro de protocolo.
 - As posições das teclas físicas têm um arquivo próprio, com o número que o Android informa e a `position` de cada uma.
 
 ## Cenários
@@ -346,16 +360,17 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 ### Cenário 1 — Sessão nova com PIN
 
 - **Dado** um host sem sessão ativa e com PIN válido `482913`
-- **Quando** o cliente conecta, troca `Hello` v3 e envia `PairRequest("482913", "Celular pessoal")`
+- **Quando** o cliente conecta, troca `Hello` v4 e envia `PairRequest("482913", "Celular pessoal")`
 - **Então** o host responde `SessionAccepted` com token de 32 bytes, `heartbeat_ms = 1000`, `timeout_ms = 3000`,
-  `reconnect_window_ms = 30000`, seguido de `MonitorList`, de `StreamConfig` e de um `VideoFrame` com `keyframe = 1`
+  `reconnect_window_ms = 30000` e o nome do computador, seguido de `MonitorList`, de `StreamConfig` e de um `VideoFrame`
+  com `keyframe = 1`
 
 ### Cenário 2 — Versão incompatível
 
-- **Dado** um cliente que envia `Hello` com `version = 2`
+- **Dado** um cliente que envia `Hello` com `version = 3`
 - **Quando** o host recebe o `Hello`
 - **Então** o host envia `Close(version_incompatible)` e fecha a conexão, sem avaliar PIN nem alterar o contador de
-  falhas do IP. O mesmo acontece com um cliente v3 diante de um host v2.
+  falhas do IP. O mesmo acontece com um cliente v4 diante de um host v3.
 
 ### Cenário 3 — Quadro acima do máximo
 
@@ -428,6 +443,7 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 | AC-17 | `MonitorSelect` não consome `seq` e não é confirmado por `InputAck`; seleção igual à fonte atual não gera `StreamConfig`, e seleção de índice inexistente mantém a fonte e reenvia `MonitorList` sem encerrar a sessão. | ADR-0008, SPEC-003 | Teste de integração com servidor e fonte de exibição simulados e teste de unidade do `:protocol` |
 | AC-18 | Conexão que acaba no meio do cabeçalho ou do payload de um quadro, em qualquer dos lados, é tratada como queda: nenhum efeito do quadro é aplicado, o host solta teclas e botões e aceita `ResumeRequest` com o mesmo token dentro da janela; o cliente inicia a reconexão. | ADR-0001, ADR-0003, ADR-0004 | Teste de integração do host com `net.Pipe`, dados de referência compartilhados e teste do `:protocol` |
 | AC-19 | Sem codec em comum, o host envia `Close(no_common_codec)` antes de avaliar o PIN. Um código desconhecido na lista de `Hello` é ignorado pelos dois lados. | ADR-0001, ADR-0002 | Teste de integração do host e teste do `:protocol` |
+| AC-20 | `SessionAccepted` termina em `computer_name`, de 0 a 64 bytes: vazio ou com 64 bytes, é aceito; com 65 ou mais, é erro de protocolo. | ADR-0001, ADR-0015 | Teste de contrato com dados de referência compartilhados (host e `:protocol`) |
 
 ## Casos-limite
 
@@ -438,6 +454,9 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 - `Hello` é a primeira mensagem de cada lado; antes dele nada é aceito. Depois do `Hello` e antes da
   autenticação, `Ping` e `Pong` são permitidos e contam como sinal de vida.
 - `Close` recebido durante o handshake TLS ou antes do `Hello`: a conexão é fechada sem efeito.
+- Conexão encerrada durante o TLS ou depois dele, sem nenhum quadro, por exemplo porque o cliente seguiu por outro
+  endereço ou o certificado não é o esperado: o host fecha o seu lado sem resposta; nenhum PIN é consumido e o contador
+  de falhas do IP não muda.
 - Conexão que acaba no meio de um quadro antes da autenticação: o host fecha o seu lado sem resposta; nenhum PIN é
   consumido e o contador de falhas do IP não muda.
 - Dois `Close` cruzados (os dois lados encerram ao mesmo tempo): cada lado fecha o seu socket; nenhum erro é exibido
@@ -464,7 +483,7 @@ Os tempos são enviados pelo host em `SessionAccepted`, para que o cliente use o
 | Handshake não termina em 10 s | Host fecha sem resposta | Cliente vê falha de conexão |
 | Evento fora dos limites ou recusado pelo Windows | `InputRejected`; sessão continua | Evento não aplicado no Windows |
 | `MonitorSelect` com índice inexistente ou durante a pausa | Ignorado; host mantém a fonte e reenvia `MonitorList` | Sessão continua; nenhum `StreamConfig` gerado pela seleção |
-| `MonitorList` malformada recebida pelo cliente | Erro de protocolo (`Close(protocol_error)` quando possível) | Igual a quadro malformado |
+| `MonitorList` malformada ou `computer_name` acima de 64 bytes recebidos pelo cliente | Erro de protocolo (`Close(protocol_error)` quando possível) | Igual a quadro malformado |
 | Origem fora da LAN | Socket fechado antes do TLS | Nada registrado além de log local sem dados pessoais |
 | Conexão acaba no meio de um quadro | Tratado como queda; nada do quadro é aplicado | Igual a [Heartbeat e queda](#heartbeat-e-queda): token aceito por 30 s |
 | Escrita no socket falha | Tratado como queda | Igual a [Heartbeat e queda](#heartbeat-e-queda) |
@@ -485,3 +504,5 @@ Não se aplica: o protocolo não tem parte visível. Os textos exibidos para cad
 - 2026-12-23 — Quadro, Handshake de versão, AC-13, AC-19 — codec desconhecido é ignorado; `replaced` mantém o token
 - 2026-12-24 — Transporte, Catálogo, Versão, Entrada, Códigos, AC-4, AC-13 — versão 3: tecla física, entrada sem PIN
 - 2026-12-24 — Heartbeat e queda, AC-10 — o cliente envia `Ping` a cada segundo para medir a conexão
+- 2026-12-26 — Quadro, Catálogo, Handshake, Sequência, Cenários 1 e 2, Erros, AC-20 — versão 4: o computador diz o nome
+- 2026-12-26 — Escopo, Transporte, Handshake, Reconexão, Casos-limite — conexões com vários endereços e procura

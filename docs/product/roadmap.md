@@ -22,8 +22,14 @@ Falta completá-los e conferir a rede Wi-Fi e o vídeo em H.264. O que mudou est
 - **PIN em toda sessão ou só na primeira vez, conforme o computador** ([FR-010](requirements.md)):
   [SPEC-011](../specs/SPEC-011-authorized-phones.md) e
   [ADR-0014](../architecture/adr/ADR-0014-authorized-phones.md).
-- **Outras telas novas:** têm design, e falta especificar o comportamento: computadores pelo nome e encontrados na rede
-  e, no Windows, janela, bandeja e avisos.
+- **Computador reconhecido e volta depois da queda** ([FR-001 e FR-011](requirements.md)):
+  [SPEC-012](../specs/SPEC-012-known-computers.md), [SPEC-002](../specs/SPEC-002-connection-pairing-and-session.md) e
+  [ADR-0015](../architecture/adr/ADR-0015-computer-identity-and-search.md). O app acha o computador mesmo com o endereço
+  trocado, o QR Code leva mais de um endereço e, depois de uma queda, o app espera a rede voltar. O protocolo passa à
+  versão 4: o host e o app são atualizados juntos. Entram também o aviso certo para um mouse que se apresenta como
+  teclado ([SPEC-008](../specs/SPEC-008-immersive-mode.md)) e um leitor de QR Code de código aberto no lugar do leitor
+  do Google.
+- **Outras telas novas, no Windows:** janela, bandeja e avisos têm design, e falta especificar o comportamento.
 
 ## Próximo
 
@@ -33,7 +39,7 @@ Em ordem de prioridade:
 - **Medição de desempenho:** corrigir a base de tempo da latência de vídeo, hoje menor que a real, calcular a latência e
   a perda de entrada no app e repetir a medição por Wi-Fi ([NFR-001](requirements.md)).
 - **Proteção do host:** limitar a memória que um aparelho sem PIN consegue ocupar, impedir que o computador suspenda
-  durante a sessão, atualizar o endereço exibido quando a rede muda e gravar um log sem dados pessoais.
+  durante a sessão e gravar um log sem dados pessoais.
 - **Vídeo adaptável:** bitrate dinâmico, descarte por fila, codificação só das regiões alteradas, escala automática
   quando a rede aperta e alvo de fps adaptativo (45–60) conforme a decodificação medida no aparelho.
 - **Conexão:** avisar o computador ao cancelar em "Conectando", que hoje o deixa ocupado por até 30 s, e manter a tela
@@ -44,12 +50,7 @@ Em ordem de prioridade:
 
 ## Depois
 
-- **Antes de publicar uma versão:**
-  - **Pendente, a pedido do mantenedor em 2026-12-24:** decidir se o leitor de QR Code do Google continua. Ele traz dez
-    componentes com [termos próprios](../governance/project-profile.md#comandos), e as listas de código aberto que vêm
-    dentro deles não estão no aviso de terceiros nem na tela de licenças. A recomendação é trocá-lo por uma biblioteca
-    de código aberto.
-  - Desenhar o ícone do app.
+- **Antes de publicar uma versão:** desenhar o ícone do app.
 - **Manutenção:** detector de corrida no CI do host, atualização automática das dependências de Go e do app, código sem
   uso, comentários em português e identificadores de documentos no código, e a biblioteca de QR Code do host, cuja
   última versão é de 2020.
@@ -57,6 +58,11 @@ Em ordem de prioridade:
   sessão ([SPEC-010](../specs/SPEC-010-app-settings.md)) e, se o computador pedir, usar outro PIN.
 - **Entrada sem PIN mais protegida:** pedir a digital no celular antes de entrar, como opção do aplicativo, e conferir
   um mesmo código nas duas telas no primeiro pareamento ([ADR-0014](../architecture/adr/ADR-0014-authorized-phones.md)).
+- **Parear com um computador encontrado na rede:** a tela tem design. Depende da conferência do mesmo código nas duas
+  telas, porque qualquer aparelho pode dizer que tem o nome do computador
+  ([SPEC-012](../specs/SPEC-012-known-computers.md)).
+- **Android 17:** com o `targetSdk` 37, o app inteiro precisa pedir a permissão de rede local, também para o endereço
+  digitado e o QR Code ([RES-008](../knowledge/research/RES-008-finding-the-computer-on-the-local-network.md), E8).
 - Bloqueio por faixa IPv6 /64 na autenticação ([SPEC-002](../specs/SPEC-002-connection-pairing-and-session.md)).
 - Eventual suporte a mais de uma sessão simultânea, se virar requisito ([ADR-0004](../architecture/adr/ADR-0004-pairing-and-session-security.md)).
 

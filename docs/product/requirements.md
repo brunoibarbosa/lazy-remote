@@ -15,7 +15,11 @@
 
 #### Requisito
 
-O produto deve permitir que o cliente Android se conecte ao servidor Windows hospedeiro na mesma rede local (LAN) por IP/porta informado manualmente ou lendo um QR Code contendo o endereço de conexão, com pareamento por PIN numérico de 6 dígitos gerado e exibido pelo hospedeiro. O PIN tem validade de 10 minutos ou até a primeira conexão bem-sucedida. O bloqueio após falhas é específico por endereço IP do cliente.
+O produto deve permitir que o cliente Android se conecte ao servidor Windows hospedeiro na mesma rede local (LAN) por
+IP/porta informado manualmente ou lendo um QR Code com até três endereços do computador, com pareamento por PIN numérico
+de 6 dígitos gerado e exibido pelo hospedeiro. O computador mostra os endereços que tem, também depois de uma mudança de
+rede. O PIN tem validade de 10 minutos ou até a primeira conexão bem-sucedida. O bloqueio após falhas é específico por
+endereço IP do cliente.
 
 #### Motivação
 
@@ -23,9 +27,13 @@ Atende ao objetivo O4 da visão: "Conectar de forma simples e segura na rede loc
 
 #### Critérios de verificação
 
-- O hospedeiro Windows gera e exibe um PIN numérico de 6 dígitos e o endereço de conexão local (IP:porta em texto).
-- O hospedeiro Windows opcionalmente exibe QR Code contendo apenas o endereço de conexão local (IP:porta), sem o PIN.
-- O cliente Android permite inserção manual do endereço de conexão (IP:porta) ou leitura do QR Code para obter o endereço.
+- O hospedeiro Windows gera e exibe um PIN numérico de 6 dígitos e os endereços de conexão local (IP:porta em texto).
+- O hospedeiro Windows opcionalmente exibe um QR Code contendo apenas até três endereços de conexão local, com a porta,
+  sem o PIN nem outro dado.
+- Quando a rede do computador muda, os endereços e o QR Code mostrados mudam, sem reiniciar o programa nem trocar o PIN.
+- O cliente Android permite inserção manual do endereço de conexão (IP:porta) ou leitura do QR Code. Com mais de um
+  endereço no QR Code, ele usa o que responder.
+- A leitura do QR Code funciona sem internet, e o leitor não envia nada para fora do celular.
 - O cliente Android exibe campo para informar o PIN de 6 dígitos recebido do hospedeiro.
 - A conexão só é estabelecida quando o PIN informado pelo cliente é igual ao PIN do hospedeiro. A exceção é o celular
   que o computador já autorizou, descrita no FR-010.
@@ -36,7 +44,8 @@ Atende ao objetivo O4 da visão: "Conectar de forma simples e segura na rede loc
 
 #### Observações
 
-- O QR Code contém apenas endereço/identificador de conexão na LAN; o PIN é informado separadamente pelo usuário.
+- O QR Code contém apenas endereços do computador na LAN; o PIN é informado separadamente pelo usuário.
+- Um computador já usado é reconhecido quando o endereço muda, como diz o FR-011.
 - O PIN serve apenas para autenticação no momento do pareamento.
 - O PIN expira 10 minutos após ser gerado ou imediatamente após a primeira conexão bem-sucedida; depois disso, o hospedeiro precisa gerar um novo PIN.
 
@@ -316,6 +325,38 @@ e quem prefere conferir cada acesso continua com um PIN por sessão.
 
 - O mantenedor decidiu em 2026-12-24 que a escolha é do computador acessado.
 - A forma de reconhecer o celular está no [ADR-0014](../architecture/adr/ADR-0014-authorized-phones.md).
+
+### FR-011 — Computador reconhecido quando o endereço muda
+
+#### Requisito
+
+O produto deve reconhecer, no cliente Android, um computador já usado, mesmo quando o endereço dele muda, voltar a ele
+sem o usuário informar o endereço novo e dizer quais computadores conhecidos estão na rede.
+
+#### Motivação
+
+Atende ao objetivo O4 da visão. Em uma rede com endereço automático, o endereço do computador pode mudar de um dia para
+o outro, e conectar de novo não deve depender de o usuário descobrir o endereço novo.
+
+#### Critérios de verificação
+
+- Depois de o endereço do computador mudar, o usuário conecta pela mesma entrada da lista, sem digitar o endereço nem
+  ler o QR Code.
+- Um celular autorizado continua entrando sem PIN depois da mudança, pela mesma entrada da lista.
+- Cada computador aparece uma só vez na lista, com qualquer número de endereços.
+- Quando o usuário escolhe um computador conhecido, o aplicativo não trata outro como ele: quem não prova ser ele não
+  recebe o PIN, a chave do celular nem comandos.
+- A lista diz se cada computador conhecido está na rede e, quando não está, quando foi visto pela última vez.
+- O reconhecimento funciona só na rede local, sem internet, servidor externo nem configuração no roteador.
+
+#### Observações
+
+- Para o aplicativo, um computador com um certificado novo é outro computador.
+- Parear com um computador achado na rede fica de fora.
+- O mantenedor pediu o reconhecimento em 2026-12-25.
+- A forma de reconhecer e de achar o computador está no
+  [ADR-0015](../architecture/adr/ADR-0015-computer-identity-and-search.md), e o comportamento, na
+  [SPEC-012](../specs/SPEC-012-known-computers.md).
 
 ## Requisitos não funcionais
 

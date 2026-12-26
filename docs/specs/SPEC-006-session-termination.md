@@ -3,8 +3,8 @@ id: SPEC-006
 title: Encerramento e revogação de sessão
 status: Approved
 created: 2026-12-09
-updated: 2026-12-24
-related: [FR-002, FR-005, FR-010, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0012, ADR-0014, SPEC-001, SPEC-002, SPEC-003, SPEC-005, SPEC-007, SPEC-008, SPEC-009, SPEC-011]
+updated: 2026-12-26
+related: [FR-002, FR-005, FR-010, RULE-001, RULE-002, ADR-0001, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0012, ADR-0014, SPEC-001, SPEC-002, SPEC-003, SPEC-005, SPEC-007, SPEC-008, SPEC-009, SPEC-011, SPEC-012]
 superseded_by:
 ---
 
@@ -55,7 +55,7 @@ em [SPEC-001](SPEC-001-session-protocol.md).
    equivale a `"Cancelar"`.
 3. A partir da confirmação ou do toque sem confirmação em `Reconnecting`, o cliente conclui em **≤ 1 segundo**:
    - desativa imediatamente controle de cursor, gestos e teclado virtual, e recolhe o teclado do sistema;
-   - cancela qualquer tentativa de reconexão agendada;
+   - cancela a reconexão: a tentativa em andamento, a próxima já marcada e a espera pela rede;
    - envia `Close(ended_by_client)` pela fila de controle se o socket ainda estiver aberto, com prazo de escrita de
      200 ms e sem esperar resposta do host;
    - fecha o socket TCP/TLS, interrompe o decodificador (`MediaCodec` ou decodificador JPEG), libera a `Surface` e
@@ -203,6 +203,8 @@ O vídeo é pausado como em [SPEC-003](SPEC-003-screen-streaming.md) e a sessão
 | AC-10 | Encerramento pelo cliente, revogação imediata no host (`R`) e finalização do host (`Ctrl+C`) funcionam em ≤ 1 s no ambiente real do mantenedor, sem deixar conexões ou portas indevidas abertas. | FR-005, RULE-001 | Validação manual registrada (`VAL`) |
 | AC-11 | O Voltar do Android na tela de sessão, sem nada aberto e fora do modo imersivo, abre a confirmação em `Active` e em `Reconnecting`, sem encerrar nem sair da tela; com a confirmação aberta, equivale a `"Cancelar"`; em `Ended`, volta à tela inicial sem conectar. | FR-005 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
 | AC-12 | Com o app em segundo plano, o vídeo fica pausado, inclusive na conexão que volta nesse período. Ao voltar ao primeiro plano, o cliente envia `VideoResume` e `KeyframeRequest`, salvo se a pausa for do usuário. | FR-002, ADR-0006 | Teste de unidade em `:client-core`; recursos liberados, no aparelho (`VAL`) |
+| AC-13 | Nas telas de fim de sessão, um computador com nome aparece por ele no lugar do endereço; sem nome, pelo endereço. | FR-005 | Teste de unidade da escolha do texto em `:client-core` e validação no aparelho (`VAL`) |
+| AC-14 | `"Conectar de novo"` com um computador conhecido que autorizou o celular vai direto a `"Conectando"`; com um que não autorizou, abre a tela de PIN. Sem computador conhecido, abre `"Digitar endereço"` com o endereço preenchido. | FR-001, FR-010 | Teste de unidade da decisão em `:client-core` e validação no aparelho (`VAL`) |
 
 ## Casos-limite
 
@@ -216,8 +218,8 @@ O vídeo é pausado como em [SPEC-003](SPEC-003-screen-streaming.md) e a sessão
   [ADR-0007](../architecture/adr/ADR-0007-client-session-states.md) e
   [SPEC-002](SPEC-002-connection-pairing-and-session.md). Em uma entrada sem PIN, retorna a `Idle`
   ([SPEC-011](SPEC-011-authorized-phones.md#entrar-sem-pin)).
-- **Botão de encerrar durante `Reconnecting`:** interrompe imediatamente o laço de tentativas de reconexão, limpa o
-  token e vai para `Ended` sem pedir confirmação.
+- **Botão de encerrar durante `Reconnecting`:** interrompe imediatamente o laço de tentativas de reconexão, também
+  durante a espera pela rede, limpa o token e vai para `Ended` sem pedir confirmação.
 - **Reconexão concluída com a confirmação aberta:** o diálogo continua aberto e vale para a sessão retomada.
 - **Voltar do Android em `Ended`:** volta à tela inicial, sem conectar de novo.
 - **Voltar com o teclado do celular aberto:** o Android usa o primeiro Voltar para recolher o teclado
@@ -238,7 +240,8 @@ O vídeo é pausado como em [SPEC-003](SPEC-003-screen-streaming.md) e a sessão
 
 ## Interface
 
-- **Aprovação:** terminal do host aprovado pelo mantenedor em 2026-12-09; telas do aplicativo, em 2026-12-24.
+- **Aprovação:** terminal do host aprovado pelo mantenedor em 2026-12-09; telas do aplicativo, em 2026-12-24; o nome do
+  computador no lugar do endereço e o destino de `"Conectar de novo"` com um computador conhecido, em 2026-12-26.
 - **Referência externa:** documento do OpenPencil do mantenedor, página "App Android".
 
 ### Host (terminal)
@@ -280,12 +283,20 @@ os [padrões de interface](../governance/ui-standards.md#ações)):
 | `version_incompatible` | `"Versões incompatíveis"` | `"O Lazy Remote do computador e o do celular são de versões diferentes. Atualize os dois."` | `"Voltar ao início"` |
 | `no_common_codec` | `"Formato de vídeo incompatível"` | `"O computador e o celular não encontraram um formato de vídeo em comum."` | `"Voltar ao início"` |
 
-- Para divergência de impressão digital, o cliente interrompe a conexão, volta a `Idle` e exibe o aviso `"Computador
-  diferente do esperado"` de [SPEC-002](SPEC-002-connection-pairing-and-session.md) (não entra em `Ended`, conforme
-  [ADR-0007](../architecture/adr/ADR-0007-client-session-states.md)).
-- `"Conectar de novo"` abre `"Digitar endereço"` com o endereço preenchido, para um novo pareamento por PIN; com um
-  computador que autorizou o celular, vai direto a `"Conectando"`. `"Voltar ao início"` e o Voltar do Android abrem a
-  tela inicial ([SPEC-002](SPEC-002-connection-pairing-and-session.md#cliente-android)).
+- Um computador com nome aparece por ele nesses textos, no lugar do endereço: `"Você encerrou a conexão com
+  DESKTOP-SALA."` Com dois computadores de mesmo nome, vale a
+  [SPEC-012](SPEC-012-known-computers.md#nome-do-computador).
+- Uma conexão com um certificado diferente do esperado é fechada sem enviar nada do protocolo. Quando cabe o aviso
+  `"Computador diferente do esperado"` da [SPEC-002](SPEC-002-connection-pairing-and-session.md#cliente-android), o
+  cliente volta a `Idle`, sem entrar em `Ended`, conforme
+  [ADR-0007](../architecture/adr/ADR-0007-client-session-states.md). Na reconexão, o aviso só vem quando as tentativas
+  terminam.
+- `"Conectar de novo"` com um computador conhecido é como escolhê-lo na lista
+  ([SPEC-012](SPEC-012-known-computers.md#conectar-a-um-computador-conhecido)): vai direto a `"Conectando"` se ele
+  autorizou o celular e, se não, abre a tela de PIN. Sem computador conhecido, abre `"Digitar endereço"` com o endereço
+  preenchido.
+- `"Voltar ao início"` e o Voltar do Android abrem a tela inicial
+  ([SPEC-012](SPEC-012-known-computers.md#tela-inicial)).
 - **Acessibilidade:** foco inicial no título do diálogo/tela; áreas de toque ≥ 48 dp; ícones com texto alternativo;
   nenhuma diferenciação de motivo depende só de cor.
 
@@ -296,3 +307,5 @@ os [padrões de interface](../governance/ui-standards.md#ações)):
 - 2026-12-23 — Reação do cliente, AC-1, Casos-limite — host fechado segue as tentativas; `R` vence a reconexão
 - 2026-12-23 — Segundo plano, AC-12 — conexão que volta em segundo plano é pausada na hora
 - 2026-12-24 — Encerramento, Revogação, Cenário 7, AC-11, Casos-limite, Interface — telas novas e volta sem PIN
+- 2026-12-26 — Encerramento pelo cliente, Casos-limite — encerrar também cancela a espera pela rede
+- 2026-12-26 — Interface, AC-13, AC-14 — nome do computador no fim, volta a um conhecido e aviso na reconexão

@@ -20,8 +20,21 @@ Processo de estabelecer conexão entre cliente e hospedeiro, envolvendo troca de
 Celular que já entrou com um PIN em um computador configurado para pedir o PIN só na primeira vez. Ele começa outras
 sessões sem PIN, até ser removido no computador ([SPEC-011](../specs/SPEC-011-authorized-phones.md)).
 
+**Computador conhecido**  
+Computador que já aceitou uma sessão deste celular. O aplicativo o reconhece pela identidade, mesmo em outro endereço
+([SPEC-012](../specs/SPEC-012-known-computers.md)).
+
+**Identidade do computador**  
+Impressão digital SHA-256 do certificado do host. Não muda com o endereço, o nome nem a reinicialização; muda se alguém
+apagar os arquivos do certificado.
+
+**Procura na rede**  
+Pergunta que o celular faz na rede local para achar computadores com o Lazy Remote, e a resposta deles. A resposta não
+prova quem é o computador.
+
 **QR Code**  
-Código de barras bidimensional que codifica o endereço de conexão local (IP:porta) do hospedeiro, permitindo conexão por leitura de câmera.
+Código de barras bidimensional que codifica os endereços de conexão local do hospedeiro, até três, com a porta,
+permitindo conexão por leitura de câmera.
 
 **Rede local (LAN)**  
 Rede de computadores local ao usuário (ex: Wi-Fi em casa), onde os dispositivos se comunicam diretamente sem depender da internet.

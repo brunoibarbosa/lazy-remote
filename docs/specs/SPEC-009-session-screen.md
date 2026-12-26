@@ -3,7 +3,7 @@ id: SPEC-009
 title: Tela da sessão nos modos retrato e paisagem
 status: Approved
 created: 2026-12-23
-updated: 2026-12-24
+updated: 2026-12-26
 related: [FR-002, FR-003, FR-004, FR-005, FR-008, NFR-001, RULE-002, ADR-0006, ADR-0011, SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-008]
 superseded_by:
 ---
@@ -382,6 +382,7 @@ as barras, e o segundo volta.
 | AC-24 | O toque sobre um aviso sem botão chega ao que está embaixo dele. | FR-008, FR-003 | Validação no aparelho (`VAL`) |
 | AC-25 | No modo retrato, e no modo paisagem com o teclado aberto, um deslize que começa na borda, na altura reservada, move o cursor e não aciona o Voltar do Android, nos celulares que respeitam a reserva. | FR-008, FR-003 | Altura reservada: teste de unidade da geometria em `:client-core`. Efeito: validação no aparelho (`VAL`) |
 | AC-26 | No vídeo sem altura para o aviso de estado inteiro, o que aconteceu e o botão continuam legíveis, e o leitor de tela diz o aviso inteiro. | FR-008 | Validação no aparelho (`VAL`) |
+| AC-27 | Em `Reconnecting`, enquanto o cliente espera a rede voltar, o aviso mostra `"Esperando a rede voltar…"` no lugar da tentativa. Com rede local no celular, ou em uma sessão que saiu pelo caminho padrão do Android, mostra a tentativa ([SPEC-002](SPEC-002-connection-pairing-and-session.md#token-e-reconexão-no-cliente)). | FR-008 | Teste de unidade do estado em `:client-core` e validação no aparelho (`VAL`) |
 
 ## Casos-limite
 
@@ -420,7 +421,8 @@ as barras, e o segundo volta.
 ## Interface
 
 - **Aprovação:** modos retrato e paisagem, atalhos no modo retrato, lista de telas, pausa, zoom, teclado aberto e avisos
-  de estado aprovados pelo mantenedor em 2026-12-23; as outras telas, em 2026-12-24.
+  de estado aprovados pelo mantenedor em 2026-12-23; as outras telas, em 2026-12-24; o texto da espera pela rede, em
+  2026-12-26.
 - **Referência externa:** documento do OpenPencil do mantenedor, página "App Android".
 
 ### Estrutura e layout
@@ -450,7 +452,7 @@ as barras, e o segundo volta.
 | Tela protegida | Último quadro escurecido, `"Tela protegida do Windows"` e `"O Windows está bloqueado ou pediu permissão de administrador. Essa tela não pode ser vista nem controlada pelo celular."` |
 | Recuperando | Vídeo normal, com indicador e `"Recuperando vídeo…"` na base |
 | Falha de captura | Fundo neutro, `"Não foi possível capturar a tela do computador."` e `"Encerrar sessão"` |
-| Reconectando | Último quadro escurecido, `"Conexão perdida"` e `"Reconectando… (tentativa 2 de 5)"`; controles esmaecidos, menos `"Encerrar"`; `"Sem conexão"` na barra |
+| Reconectando | Último quadro escurecido, `"Conexão perdida"` e `"Reconectando… (tentativa 2 de 5)"`; controles esmaecidos, menos `"Encerrar"`; `"Sem conexão"` na barra. Enquanto o cliente espera a rede local, `"Esperando a rede voltar…"` no lugar da tentativa ([SPEC-002](SPEC-002-connection-pairing-and-session.md#token-e-reconexão-no-cliente)) |
 | Imagem ampliada | Botão `"100%"` no canto inferior direito do vídeo |
 | Teclado aberto | Barra de teclas especiais com o botão de ocultar na ponta direita |
 | Painel de atalhos aberto | Botão `"Atalhos"` em destaque |
@@ -473,3 +475,4 @@ as barras, e o segundo volta.
 - 2026-12-24 — Painel de atalhos, Avisos, Estrutura e layout — janela baixa e letra grande
 - 2026-12-24 — Avisos, Fora de `Active`, AC-8, AC-16, AC-18, Casos-limite, Textos — avisos à vista; dedo interrompido
 - 2026-12-24 — Qualidade da conexão, Avisos, AC-15, AC-26, Casos-limite — começo da sessão; barra e vídeo pequenos
+- 2026-12-26 — Estados visíveis, AC-27 — espera pela rede durante a reconexão
