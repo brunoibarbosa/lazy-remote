@@ -79,8 +79,8 @@ comandos e ferramentas estão no [perfil do projeto](project-profile.md).
 ## Formatação e lint
 
 - O formatter do projeto é obrigatório; a configuração fica versionada.
-- O lint não pode ter avisos: no app, qualquer aviso faz o build falhar. O ícone que falta, as versões novas das
-  dependências e um Android mais novo que o alvo do app são só informados.
+- O lint não pode ter avisos: no app, qualquer aviso faz o build falhar. As versões novas das dependências e um
+  Android mais novo que o alvo do app são só informados.
 - Qualquer supressão local de lint exige comentário justificando a exceção.
 - Comandos exatos no [perfil do projeto](project-profile.md).
 

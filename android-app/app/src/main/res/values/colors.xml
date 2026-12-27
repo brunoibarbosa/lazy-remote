@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon of the app has colors of the dark theme, whatever the theme of the phone. -->
+<resources>
+    <color name="launcher_background">#242A2E</color>
+    <color name="launcher_armchair">#5FD3B2</color>
+    <color name="launcher_pointer">#E9EDEF</color>
+</resources>

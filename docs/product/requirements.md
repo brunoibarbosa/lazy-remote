@@ -358,6 +358,27 @@ o outro, e conectar de novo não deve depender de o usuário descobrir o endere�
   [ADR-0015](../architecture/adr/ADR-0015-computer-identity-and-search.md), e o comportamento, na
   [SPEC-012](../specs/SPEC-012-known-computers.md).
 
+### FR-012 — Ícone do aplicativo
+
+#### Requisito
+
+O aplicativo Android deve ter um ícone próprio, com o desenho inteiro em qualquer forma de recorte usada pelo aparelho.
+
+#### Motivação
+
+Atende ao objetivo O4 da visão: achar o aplicativo no celular é o primeiro passo para conectar. Sem um ícone, o Android
+mostra um desenho genérico no lugar.
+
+#### Critérios de verificação
+
+- O ícone aparece na tela inicial, na lista de aplicativos e, do Android 12 em diante, ao abrir o aplicativo.
+- Com os ícones temáticos do Android, o desenho aparece em uma cor só, sem as partes se juntarem.
+- O desenho é original, sem marca de terceiros.
+
+#### Observações
+
+- O desenho, as camadas e as cores estão na [SPEC-013](../specs/SPEC-013-app-icon.md).
+
 ## Requisitos não funcionais
 
 ### NFR-001 — Responsividade e latência interativa na rede local

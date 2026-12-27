@@ -4,12 +4,13 @@
 
 ## Agora
 
-O código e os testes dos cinco primeiros itens estão prontos. Os quatro primeiros foram conferidos no aparelho
+O código e os testes dos seis primeiros itens estão prontos. Os quatro primeiros foram conferidos no aparelho
 ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)) e com entrada real no Windows
-([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)). O quinto foi conferido no aparelho
-([VAL-005](../quality/validations/VAL-005-known-computers-on-device.md)). As três conferências deixaram critérios
-atendidos em parte. Falta completá-los e conferir um computador ligado por Wi-Fi e o vídeo em H.264. O que mudou está no
-[histórico de mudanças](../../CHANGELOG.md).
+([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)). O quinto
+([VAL-005](../quality/validations/VAL-005-known-computers-on-device.md)) e o sexto
+([VAL-006](../quality/validations/VAL-006-app-icon-on-device.md)) foram conferidos no aparelho. As três primeiras
+conferências deixaram critérios atendidos em parte. Falta completá-los e conferir um computador ligado por Wi-Fi e o
+vídeo em H.264. O que mudou está no [histórico de mudanças](../../CHANGELOG.md).
 
 - **Correções do app e do host:** gestos, teclado do celular, pausa, Voltar do Android, lint e CI do app, volta à sessão
   depois de uma queda no meio de uma mensagem, imagem na troca de monitor, rolagem horizontal e revogação.
@@ -29,6 +30,7 @@ atendidos em parte. Falta completá-los e conferir um computador ligado por Wi-F
   versão 4: o host e o app são atualizados juntos. Entram também o aviso certo para um mouse que se apresenta como
   teclado ([SPEC-008](../specs/SPEC-008-immersive-mode.md)) e um leitor de QR Code de código aberto no lugar do leitor
   do Google.
+- **Ícone do aplicativo** ([FR-012](requirements.md)): [SPEC-013](../specs/SPEC-013-app-icon.md).
 - **Outras telas novas, no Windows:** janela, bandeja e avisos têm design, e falta especificar o comportamento.
 
 ## Próximo
@@ -50,7 +52,6 @@ Em ordem de prioridade:
 
 ## Depois
 
-- **Antes de publicar uma versão:** desenhar o ícone do app.
 - **Manutenção:** detector de corrida no CI do host, atualização automática das dependências de Go e do app, código sem
   uso, comentários em português e identificadores de documentos no código, e a biblioteca de QR Code do host, cuja
   última versão é de 2020.

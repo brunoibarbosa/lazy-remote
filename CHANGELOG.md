@@ -17,6 +17,8 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
   o leitor explica como permitir (SPEC-002).
 - App: configurações de velocidade do cursor, tema e modo imersivo automático, e lista das licenças de terceiros
   (SPEC-010).
+- App: ícone próprio, um cursor deitado em uma poltrona, também em uma cor só para os ícones temáticos do Android
+  (SPEC-013).
 - Host e app: com a opção `-pin once` do host, o PIN só é pedido na primeira vez de cada celular. O terminal mostra os
   celulares autorizados e permite remover cada um (SPEC-011).
 - Host: o QR Code leva até três endereços do computador, e a tela acompanha a rede quando ela muda, sem trocar o PIN

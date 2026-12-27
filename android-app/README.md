@@ -30,11 +30,10 @@ O Gradle Wrapper está incluído. O APK de debug sai em `app/build/outputs/apk/d
 O job `android` do CI roda esses mesmos comandos e o lint (`:app:lintDebug`). `scripts/verify.sh` cobre só o host
 ([estratégia de testes](../docs/quality/test-strategy.md)).
 
-Qualquer aviso do lint faz o lint falhar. As exceções, só informativas, são a falta do ícone
-(`MissingApplicationIcon`), as versões novas das dependências (`GradleDependency`) e um Android mais novo que o alvo do
-app (`OldTargetApi`), que o lint aponta quando esse Android está instalado na máquina, como no CI. O lint incremental
-não percebe uma mudança feita só no `AndroidManifest.xml`; nesse caso, rode
-`./gradlew :app:lintAnalyzeDebug --rerun :app:lintReportDebug --rerun`.
+Qualquer aviso do lint faz o lint falhar. As exceções, só informativas, são as versões novas das dependências
+(`GradleDependency`) e um Android mais novo que o alvo do app (`OldTargetApi`), que o lint aponta quando esse Android
+está instalado na máquina, como no CI. O lint incremental não percebe uma mudança feita só no `AndroidManifest.xml`;
+nesse caso, rode `./gradlew :app:lintAnalyzeDebug --rerun :app:lintReportDebug --rerun`.
 
 ## Teclado e mouse ligados ao celular
 
@@ -95,6 +94,5 @@ O comportamento está nas [especificações](../docs/specs/). Aqui fica o que aj
 - O host envia JPEG por padrão. O H.264 só é usado quando o host inicia com `-codec h264` e tem `ffmpeg`
   ([RES-003](../docs/knowledge/research/RES-003-video-codec-choice.md)). As telas atuais ainda não foram conferidas com
   ele em um aparelho.
-- O aplicativo ainda não tem ícone próprio.
 - As outras diferenças entre o código e as especificações estão no
   [roadmap](../docs/product/roadmap.md#diferenças-entre-o-código-e-as-especificações).
