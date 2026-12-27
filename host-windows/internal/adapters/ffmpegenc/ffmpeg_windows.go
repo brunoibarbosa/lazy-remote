@@ -1,3 +1,5 @@
+//go:build windows
+
 // Package ffmpegenc encodes H.264 with an external ffmpeg process (ADR-0002,
 // ADR-0009). ffmpeg is optional: the host never distributes it and only uses it
 // when an executable is found. Like every adapter, it is verified by manual
@@ -10,10 +12,14 @@ import (
 	"io"
 	"os/exec"
 	"sync"
+	"syscall"
 
 	"lazy-remote/host-windows/internal/protocol"
 	"lazy-remote/host-windows/internal/video"
 )
+
+// createNoWindow is CREATE_NO_WINDOW of processthreadsapi.h.
+const createNoWindow = 0x08000000
 
 // Encoder implements video.Encoder by piping BGRA frames to ffmpeg and reading
 // the H.264 Annex B packets back.
@@ -105,6 +111,8 @@ func (e *Encoder) start(width, height int) error {
 		"-g", "30", "-bf", "0", "-flush_packets", "1",
 		"-f", "h264", "pipe:1",
 	)
+	// ffmpeg is a console program: Windows would open a terminal for it beside a host that has none.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err

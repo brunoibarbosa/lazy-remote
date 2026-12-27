@@ -388,3 +388,45 @@ func TestWithoutTheNetworkLimit(t *testing.T) {
 	h.refusing(false)
 	h.verify(h.correct, h.ip(), 0, 0)
 }
+
+// SPEC-014 AC-8: turning the limit off ends a refusal going on and forgets the count, so nothing adds up until it is
+// turned on again, from zero. The lockout of an IP holds through both.
+func TestStopLimitingAllPINs(t *testing.T) {
+	h := newNetworkHost(t)
+	locked := h.ip()
+	for range LockoutThreshold {
+		h.verify(h.wrong, locked, protocol.AuthRejectPINInvalid, 0)
+	}
+	h.fail(NetworkLimitFailures - LockoutThreshold)
+	h.refusing(true)
+
+	h.m.StopLimitingAllPINs()
+	h.refusing(false)
+	h.verify(h.wrong, locked, protocol.AuthRejectLockedOut, LockoutDuration)
+	h.fail(2 * NetworkLimitFailures)
+	h.refusing(false)
+
+	h.m.LimitAllPINs()
+	h.verify(h.wrong, locked, protocol.AuthRejectLockedOut, LockoutDuration)
+	h.fail(NetworkLimitFailures - 1)
+	h.refusing(false)
+	h.fail(1)
+	h.refusing(true)
+}
+
+// SPEC-014 AC-8: LimitAllPINs starts from zero every time, also with wrong PINs counted and during a refusal.
+func TestLimitAllPINsStartsFromZero(t *testing.T) {
+	h := newNetworkHost(t)
+	h.fail(NetworkLimitFailures - 1)
+	h.m.LimitAllPINs()
+	h.fail(NetworkLimitFailures - 1)
+	h.refusing(false)
+	h.fail(1)
+	h.refusing(true)
+
+	h.m.LimitAllPINs()
+	h.refusing(false)
+	h.fail(NetworkLimitFailures - 1)
+	h.refusing(false)
+	h.verify(h.correct, h.ip(), 0, 0)
+}

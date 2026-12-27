@@ -62,8 +62,25 @@ comandos e ferramentas estão no [perfil do projeto](project-profile.md).
 - `unsafe` só aparece em `internal/adapters/`, em blocos pequenos, atrás de uma função segura e comentados.
 - Só `cmd/lazyremote-host` importa `internal/adapters/sendinput`. `scripts/check-test-deps.sh` falha se um teste
   depender dele ([RULE-002](../product/rules.md)).
-- No núcleo (`protocol`, `pairing`, `session`, `input` e `video`), o tempo vem da porta `clock.Clock`, para que prazos
-  sejam testados com relógio simulado.
+- Só `internal/adapters/wailsui` importa o Wails, e só ele e `cmd/lazyremote-host` dependem dele: o resto do host não
+  conhece a biblioteca da janela. `scripts/check-test-deps.sh` falha fora disso
+  ([ADR-0016](../architecture/adr/ADR-0016-windows-window.md)).
+- O programa é sempre compilado, executado e conferido pelo `go vet` com `-tags production`, que desliga as ferramentas
+  de depuração da página (ADR-0016). Para distribuir, também com `-trimpath -ldflags "-s -w -H windowsgui"`.
+- No núcleo (`protocol`, `pairing`, `session`, `input`, `video` e `window`), o tempo vem da porta `clock.Clock`, para
+  que prazos sejam testados com relógio simulado.
+
+### Telas da janela do host (HTML, CSS e JavaScript)
+
+- As telas ficam em `host-windows/internal/window/page/` e vão dentro do executável: sem framework, sem `npm` e sem nada
+  baixado no uso ([ADR-0016](../architecture/adr/ADR-0016-windows-window.md)).
+- Sem script nem estilo escrito no meio do HTML: a política de conteúdo (CSP) da página os recusa.
+- Um texto recebido do programa entra na página só como texto (`textContent` ou um atributo), nunca como HTML.
+- Só recursos comuns da web. Mandar uma mensagem ao programa, o que muda de um sistema para outro, fica em uma função
+  só (`post`, em `app.js`).
+- A página não decide nada: desenha o estado que recebe e manda um comando da lista fechada de `internal/window`.
+- Os textos visíveis são os da [SPEC-014](../specs/SPEC-014-windows-window.md), letra por letra. Os fixos ficam na
+  página; os que têm nome, hora ou número chegam prontos no estado.
 
 ### App Android (Kotlin)
 

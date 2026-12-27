@@ -10,16 +10,14 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
-	qrcode "github.com/skip2/go-qrcode"
-
 	"lazy-remote/host-windows/internal/authorized"
 	"lazy-remote/host-windows/internal/clock"
+	"lazy-remote/host-windows/internal/present"
 	"lazy-remote/host-windows/internal/session"
 )
 
@@ -244,10 +242,9 @@ func (c *Console) compose(s session.Snapshot, hasRoomForQR bool) string {
 		}
 		line("")
 		if c.info.SearchUnavailable {
-			line("  Aviso: a porta UDP %d está em uso por outro programa. Se o endereço mudar,\n"+
-				"  o celular não vai achar este computador sozinho.\n", c.info.Port)
+			line("  Aviso: %s\n", strings.ReplaceAll(present.SearchUnavailable(c.info.Port), "\n", "\n  "))
 		}
-		switch qr := qrLines(qrContent(addresses, c.info.Port)); {
+		switch qr := qrLines(present.QRContent(addresses, c.info.Port)); {
 		case qr == "":
 		case hasRoomForQR:
 			b.WriteString(qr)
@@ -263,7 +260,7 @@ func (c *Console) compose(s session.Snapshot, hasRoomForQR bool) string {
 				onlyNew = "      só para um aparelho novo"
 			}
 			line("  PIN:       %s %s      válido por %s%s\n",
-				s.PIN.Digits[:3], s.PIN.Digits[3:], minutes(s.PIN.Remaining), onlyNew)
+				s.PIN.Digits[:3], s.PIN.Digits[3:], present.Countdown(s.PIN.Remaining), onlyNew)
 		}
 		if listing {
 			line("%s", phoneList(s.List.Phones, s.Now))
@@ -274,7 +271,7 @@ func (c *Console) compose(s session.Snapshot, hasRoomForQR bool) string {
 		}
 		line("  Ctrl+C  sair")
 	case session.Active:
-		line("Lazy Remote — sessão ativa com %s (%s)\n", shownName(s.Phone), s.Peer)
+		line("Lazy Remote — sessão ativa com %s (%s)\n", present.Name(s.Phone), s.Peer)
 		video := ""
 		if c.info.Video != nil {
 			video = fmt.Sprintf(" Vídeo: %s.", c.info.Video())
@@ -289,7 +286,7 @@ func (c *Console) compose(s session.Snapshot, hasRoomForQR bool) string {
 		line("  Ctrl+C  sair (encerra a sessão)")
 	case session.AwaitingReconnect:
 		line("Conexão com %s perdida. Aguardando reconexão por %s. R encerra agora.\n",
-			s.Peer, minutes(s.ReconnectRemaining))
+			s.Peer, present.Countdown(s.ReconnectRemaining))
 		if s.PhoneListed {
 			line("  X  encerrar e remover o aparelho (para voltar, só com um PIN)")
 		}
@@ -300,31 +297,10 @@ func (c *Console) compose(s session.Snapshot, hasRoomForQR bool) string {
 
 // warnings are what the user of the computer has to know about the authorized phones and the PIN.
 func warnings(s session.Snapshot) []string {
-	var list []string
-	say := func(format string, args ...any) { list = append(list, fmt.Sprintf(format, args...)) }
-	if s.List != nil {
-		if s.List.Unreadable && s.State == session.Waiting {
-			say("Não foi possível ler os aparelhos autorizados em %s. Todos vão precisar de um PIN. "+
-				"Para começar uma lista nova, apague o arquivo e abra o Lazy Remote de novo.", s.List.Path)
-		}
-		for _, name := range s.List.Unsaved {
-			say("%s foi removido, mas a mudança não foi gravada. Se o Lazy Remote for reaberto, "+
-				"ele volta a entrar sem PIN. Para evitar, apague %s.", shownName(name), s.List.Path)
-		}
-	}
-	switch s.Unlisted {
-	case session.UnlistedFull:
-		say("%s entrou, mas não foi autorizado: a lista já tem %d aparelhos. Remova um para abrir espaço.",
-			shownName(s.Phone), authorized.MaxPhones)
-	case session.UnlistedUnsaved:
-		say("%s entrou, mas a autorização não foi gravada. Ele vai precisar de um PIN na próxima vez.",
-			shownName(s.Phone))
-	}
-	if s.State == session.Waiting && !s.PINsRefusedUntil.IsZero() {
-		say("Muitos PINs errados na rede. Novos PINs são recusados até %s. "+
-			"Os aparelhos autorizados continuam entrando.", s.PINsRefusedUntil.Format("15:04"))
-	}
-	return list
+	w := present.Warn(s)
+	list := append([]string{w.Unreadable}, w.Unsaved...)
+	list = append(list, w.Unlisted, w.Refused)
+	return slices.DeleteFunc(list, func(warning string) bool { return warning == "" })
 }
 
 // nameColumn is the width of the names in the list; a longer name widens it, so that the dates stay aligned.
@@ -338,31 +314,22 @@ func phoneList(phones []authorized.Phone, now time.Time) string {
 	names := make([]string, len(phones))
 	width := nameColumn
 	for i, p := range phones {
-		names[i] = shownName(p.Name)
+		names[i] = present.Name(p.Name)
 		width = max(width, utf8.RuneCountInString(names[i])+2)
 	}
 	var b strings.Builder
 	b.WriteString("  Aparelhos autorizados (entram sem PIN):\n")
 	for i, p := range phones {
-		fmt.Fprintf(&b, "    %d  %-*s%s\n", i+1, width, names[i], lastUse(p.LastUsed, now))
+		fmt.Fprintf(&b, "    %d  %-*s%s\n", i+1, width, names[i], present.LastUse(p.LastUsed, now))
 	}
 	return b.String()
-}
-
-// lastUse says when a phone last started a session, by the calendar of now.
-func lastUse(used, now time.Time) string {
-	used = used.In(now.Location())
-	if used.Format(time.DateOnly) == now.Format(time.DateOnly) {
-		return "usado hoje às " + used.Format("15:04")
-	}
-	return "usado em " + used.Format("02/01")
 }
 
 // removalLine says which keys remove a phone or, after one of them, asks to confirm.
 func removalLine(phones int, asking *authorized.Phone) string {
 	if asking != nil {
 		return fmt.Sprintf("  Remover %s? Para voltar, ele vai precisar de um PIN. S remove; outra tecla cancela.",
-			shownName(asking.Name))
+			present.Name(asking.Name))
 	}
 	keys := "1"
 	if phones > 1 {
@@ -371,41 +338,13 @@ func removalLine(phones int, asking *authorized.Phone) string {
 	return fmt.Sprintf("  %-8s%s", keys, "remover um aparelho")
 }
 
-// shownName is the name of a phone as the terminal may print it. It came from the network, so it is cleaned here too,
-// where it would do harm.
-func shownName(name string) string {
-	if name = authorized.CleanName(name); name == "" {
-		return "Celular sem nome"
-	}
-	return name
-}
-
-// maxQRAddresses is how many of the addresses go in the QR Code (SPEC-002 AC-22).
-const maxQRAddresses = 3
-
-// qrContent is what the QR Code holds, only the addresses (SPEC-002 AC-2): "IP:port" with one; with more, the IPs
-// separated by "/" and the port once at the end. It is empty without an address.
-func qrContent(addresses []netip.Addr, port uint16) string {
-	var ips []string
-	for _, address := range addresses[:min(len(addresses), maxQRAddresses)] {
-		ips = append(ips, address.String())
-	}
-	if ips == nil {
-		return ""
-	}
-	return strings.Join(ips, "/") + ":" + strconv.Itoa(int(port))
-}
-
 // qrLines renders the QR Code of content. It is empty without content or when encoding fails.
 func qrLines(content string) string {
-	if content == "" {
+	matrix := present.QRMatrix(content, true)
+	if matrix == nil {
 		return ""
 	}
-	code, err := qrcode.New(content, qrcode.Medium)
-	if err != nil {
-		return ""
-	}
-	return renderQR(code.Bitmap())
+	return renderQR(matrix)
 }
 
 // Terminal colors that keep the code readable on any theme: black modules on a white background, which includes the
@@ -449,12 +388,6 @@ func renderQR(matrix [][]bool) string {
 		b.WriteString(qrReset + "\n")
 	}
 	return b.String()
-}
-
-// minutes formats a countdown as m:ss.
-func minutes(d time.Duration) string {
-	seconds := int(max(d, 0) / time.Second)
-	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 }
 
 // Commands are what the keys ask of the host.

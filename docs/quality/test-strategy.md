@@ -20,7 +20,8 @@ o domínio ou o ambiente real do usuário** ([safety](../governance/safety.md)).
 
 | Camada | Comando | Ambiente | Tempo esperado | CI |
 |---|---|---|---|---|
-| Host: unidade, contrato e integração | `cd host-windows && go test ./...` | Windows com Go 1.24 ou mais novo | 10 s | Job `verify`, por `scripts/verify.sh` |
+| Host: unidade, contrato e integração | `cd host-windows && go test ./...` | Windows com Go 1.26 ou mais novo | 10 s | Job `verify`, por `scripts/verify.sh` |
+| Host: a janela, sem abri-la: estado e cliques, textos de cada lugar, opções guardadas, início com o Windows, linha de comando e arquivos da página. A janela na tela, o ícone, os avisos, o teclado, o leitor de tela, o tema e o desligamento do Windows ficam para o `VAL` | `cd host-windows && go test ./...` | Windows, com registro, relógio e área de transferência simulados e pasta temporária | No tempo acima | Job `verify` |
 | App: unidade e vetores do protocolo | `cd android-app && ./gradlew :protocol:test :client-core:test` | JDK 17 e Android SDK 35, sem aparelho | 1 min | Job `android` |
 | App: compilação e lint | `cd android-app && ./gradlew :app:assembleDebug :app:lintDebug` | JDK 17 e Android SDK 35, sem aparelho | 1 min | Job `android`, que leva cerca de 5 min sem cache |
 | App: telas de antes da sessão, ligação delas com a conexão e com a sessão, conexão TLS, procura e redes do celular, margens, tela ligada, ponteiro do mouse, leitura do QR Code, luz que o leitor pede à câmera e ícone do aplicativo | `cd android-app && ./gradlew :app:testDebugUnitTest` | JDK 17 e Android SDK 35, sem aparelho; a conexão TLS e a procura são testadas em `127.0.0.1`; a primeira vez baixa cerca de 200 MB | 1 min | Job `android` |

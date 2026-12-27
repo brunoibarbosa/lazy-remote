@@ -53,7 +53,7 @@ func TestRunVideoSendsConfigFramesAndHonoursPause(t *testing.T) {
 	vc := &videoController{}
 	done := make(chan struct{})
 	defer close(done)
-	go srv.runVideo(out, vc, &streamState{}, done)
+	go srv.runVideo(viewer{conn: 1, session: 1}, out, vc, &streamState{}, done)
 
 	if _, ok := readMsg(t, clientConn).(protocol.MonitorList); !ok {
 		t.Fatal("expected MonitorList before StreamConfig")
@@ -142,7 +142,7 @@ func TestRunVideoReusesJPEGForUnchangedFrame(t *testing.T) {
 	done := make(chan struct{})
 	finished := make(chan struct{})
 	go func() {
-		srv.runVideo(out, &videoController{}, &streamState{}, done)
+		srv.runVideo(viewer{conn: 1, session: 1}, out, &videoController{}, &streamState{}, done)
 		close(finished)
 	}()
 
@@ -237,7 +237,7 @@ func TestRunVideoSendsCursorChangesWhilePaused(t *testing.T) {
 	vc.Pause()
 	done := make(chan struct{})
 	defer close(done)
-	go srv.runVideo(out, vc, &streamState{}, done)
+	go srv.runVideo(viewer{conn: 1, session: 1}, out, vc, &streamState{}, done)
 
 	if _, ok := readMsg(t, clientConn).(protocol.MonitorList); !ok {
 		t.Fatal("expected MonitorList before StreamConfig")
@@ -308,7 +308,7 @@ func TestRunVideoAnnouncesProtectedScreen(t *testing.T) {
 	defer out.close(nil)
 	done := make(chan struct{})
 	defer close(done)
-	go srv.runVideo(out, &videoController{}, &streamState{}, done)
+	go srv.runVideo(viewer{conn: 1, session: 1}, out, &videoController{}, &streamState{}, done)
 
 	if _, ok := readMsg(t, clientConn).(protocol.MonitorList); !ok {
 		t.Fatal("expected MonitorList before StreamConfig")
@@ -384,7 +384,7 @@ func TestRunVideoRecoversAfterCaptureFailure(t *testing.T) {
 	defer out.close(nil)
 	done := make(chan struct{})
 	defer close(done)
-	go srv.runVideo(out, &videoController{}, &streamState{}, done)
+	go srv.runVideo(viewer{conn: 1, session: 1}, out, &videoController{}, &streamState{}, done)
 
 	if _, ok := readMsg(t, clientConn).(protocol.MonitorList); !ok {
 		t.Fatal("expected MonitorList before StreamConfig")

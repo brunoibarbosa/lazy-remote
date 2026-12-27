@@ -1,7 +1,8 @@
 #!/bin/sh
 # Generates THIRD_PARTY_NOTICES.md from the dependencies shipped with the product: the ones compiled
-# into the host executable (go-licenses) and the ones packed in the app's release build (Gradle). The
-# app part, with the licence texts, also goes into the app, where the licences screen shows it.
+# into the host executable (go-licenses, plus the code those libraries copy from other projects, listed in
+# host_copies) and the ones packed in the app's release build (Gradle). The app part, with the licence
+# texts, also goes into the app, where the licences screen shows it.
 #
 #   sh scripts/generate-notices.sh
 #
@@ -18,6 +19,67 @@ fail() {
     exit 1
 }
 
+# Code copied from other projects into the libraries of the executable. go-licenses reads modules and their
+# licence files, so it misses most of it. One line per copy: library that carries it | project it comes from
+# | licence | its text in third-party/ | address of the project | where it is in the library.
+host_copies() {
+    cat <<COPIES
+github.com/wailsapp/wails/v3|go-common-file-dialog|MIT|go-common-file-dialog-MIT.txt|\
+https://github.com/harry1453/go-common-file-dialog|internal/go-common-file-dialog
+github.com/wailsapp/wails/v3|go-webview2|MIT|go-webview2-MIT.txt|\
+https://github.com/jchv/go-webview2|internal/webview2/pkg/edge e internal/webview2/internal/w32
+github.com/wailsapp/wails/v3|OpenWebView2Loader|ISC|webviewloader-ISC.txt|\
+https://github.com/jchv/OpenWebView2Loader|internal/webview2/webviewloader, reescrito em Go
+github.com/wailsapp/wails/v3|go-ole|MIT|go-ole-MIT.txt|\
+https://github.com/go-ole/go-ole|pkg/w32/guid.go e internal/webview2/pkg/edge/guid.go
+github.com/wailsapp/wails/v3|ringqueue|MIT|ringqueue-MIT.txt|\
+https://github.com/erikdubbelboer/ringqueue|internal/assetserver/ringqueue.go
+github.com/wailsapp/wails/v3|atotto/clipboard|BSD-3-Clause|clipboard-BSD-3-Clause.txt|\
+https://github.com/atotto/clipboard|pkg/w32/clipboard.go
+github.com/wailsapp/wails/v3|w32|BSD-3-Clause|w32-BSD-3-Clause.txt|\
+https://github.com/AllenDang/w32|pkg/w32
+github.com/wailsapp/wails/v3|winc|MIT|winc-MIT.txt|\
+https://github.com/tadvi/winc|pkg/w32
+github.com/wailsapp/wails/v3|win32-custom-menubar-aero-theme|MIT|win32-custom-menubar-aero-theme-MIT.txt|\
+https://github.com/adzm/win32-custom-menubar-aero-theme|estruturas do menu em pkg/w32/menubar.go
+github.com/wailsapp/wails/v3|Chromium|BSD-3-Clause|chromium-BSD-3-Clause.txt|\
+https://github.com/chromium/chromium|posição das telas em pkg/application/screenmanager.go
+github.com/wailsapp/wails/v3|Electron|MIT|electron-MIT.txt|\
+https://github.com/electron/electron|papéis dos menus em pkg/application/roles.go
+github.com/wailsapp/wails/v3|nanoid|MIT|nanoid-MIT.txt|\
+https://github.com/ai/nanoid|JavaScript embutido, em internal/assetserver/bundledassets
+github.com/wailsapp/wails/v3|is-callable|MIT|is-callable-MIT.txt|\
+https://github.com/inspect-js/is-callable|JavaScript embutido, em internal/assetserver/bundledassets
+github.com/wailsapp/wails/v3|HTMX|BSD-2-Clause|htmx-BSD-2-Clause.txt|\
+https://github.com/bigskysoftware/htmx|JavaScript embutido, em internal/assetserver/bundledassets
+git.sr.ht/~jackmordaunt/go-toast/v2|go-toast/toast|MIT|go-toast-MIT.txt|\
+https://github.com/go-toast/toast|modelos do aviso, em tmpl
+github.com/gen2brain/jpegn|NanoJPEG|MIT|nanojpeg-MIT.txt|\
+https://svn.emphy.de/nanojpeg/trunk/nanojpeg/nanojpeg.c|\
+idct_noasm.go, upsample_noasm.go, rgba_noasm.go e as versões em assembly
+github.com/gen2brain/jpegn|jpegli|BSD-3-Clause|jpegli-BSD-3-Clause.txt|\
+https://github.com/google/jpegli|adaptive.go e adaptive_tables.go
+github.com/gen2brain/jpegn|libjpeg|IJG|libjpeg-IJG.txt|\
+https://www.ijg.org|transformada de fdct_noasm.go e fdct_amd64.s
+COPIES
+}
+
+# The copies above were read in these versions. With another one the script stops: a copy added by it would
+# go into the executable without its notice.
+checked_version() { # $1 = library
+    case $1 in
+        github.com/wailsapp/wails/v3) echo v3.2.0 ;;
+        git.sr.ht/~jackmordaunt/go-toast/v2) echo v2.0.3 ;;
+        github.com/gen2brain/jpegn) echo v0.7.2 ;;
+    esac
+}
+
+copy_note() { # $1 = project; prints the sentence its licence asks the documentation to carry, when it has one
+    case $1 in
+        libjpeg) echo 'This software is based in part on the work of the Independent JPEG Group.' ;;
+    esac
+}
+
 tmp_dir=$(mktemp -d)
 host_pid=
 app_pid=
@@ -25,6 +87,21 @@ trap 'rm -rf "$tmp_dir"' 0
 trap 'kill $host_pid $app_pid 2>/dev/null; exit 1' HUP INT TERM
 
 tab=$(printf '\t')
+
+# Stops before the slow reports: a copy without its text, or a library whose copies were not read.
+host_copies > "$tmp_dir/copies.list"
+last_module=
+while IFS='|' read -r module project _ file _ _; do
+    [ -s "third-party/$file" ] || fail "sem o texto da licença de $project em third-party/$file"
+    [ "$module" != "$last_module" ] || continue
+    last_module=$module
+    version=$(cd host-windows && go list -m -f '{{.Version}}' "$module" < /dev/null) ||
+        fail "sem a versão de $module no go.mod: confira host_copies"
+    checked=$(checked_version "$module")
+    [ "$version" = "$checked" ] || fail "$module está em $version, e o código que ele copia foi conferido em \
+$checked: confira o que essa versão traz de outros projetos, atualize host_copies e third-party/ e só então \
+checked_version"
+done < "$tmp_dir/copies.list"
 
 # Host: one tab separated line per module, then the licence texts, which MIT and BSD require to
 # reproduce.
@@ -39,10 +116,15 @@ cat > "$tmp_dir/host.tpl" <<'TPL'
 ```
 {{end}}
 TPL
+# The report reads the program as it is built. It finds the licence files of two of the copies in Wails by
+# itself; they are left to host_copies, which names the project each one comes from.
+wails=github.com/wailsapp/wails/v3
 (
     cd host-windows
-    go run github.com/google/go-licenses/v2@v2.0.1 report ./cmd/lazyremote-host \
-        --ignore lazy-remote --template "$tmp_dir/host.tpl"
+    GOFLAGS="${GOFLAGS:-} -tags=production" go run github.com/google/go-licenses/v2@v2.0.1 \
+        report ./cmd/lazyremote-host --ignore lazy-remote \
+        --ignore "$wails/internal/go-common-file-dialog" --ignore "$wails/internal/webview2/webviewloader" \
+        --template "$tmp_dir/host.tpl"
 ) > "$tmp_dir/host.out" 2> "$tmp_dir/host.log" &
 host_pid=$!
 
@@ -75,6 +157,38 @@ awk 'texts { print } /^@@texts$/ { texts = 1 }' "$tmp_dir/host.txt" > "$tmp_dir/
 missing=$(awk '/^### / { name = substr($0, 5) } /^@@missing$/ { print name }' "$tmp_dir/host-licences.md")
 [ -z "$missing" ] || fail "sem o texto da licença: $missing"
 
+# go-toast is offered as "Unlicense OR MIT", at the choice of who uses it: the product takes it under MIT.
+# go-licenses reports each of the two, with the same file, so only one row and one text stay.
+toast=git.sr.ht/~jackmordaunt/go-toast/v2
+awk -F "$tab" -v OFS="$tab" -v toast="$toast" '
+    $1 == toast && ($3 == "MIT" || $3 == "Unlicense") { if (seen++) next; $3 = "MIT" }
+    { print }' "$tmp_dir/host-modules.tsv" > "$tmp_dir/host-chosen.tsv"
+awk -v toast="$toast" '
+    /^### / { ours = index($0, "### " toast " ") == 1; skip = ours && seen++ }
+    skip { next }
+    { print }
+    /^### / && ours {
+        print "\nOferecido sob Unlicense OR MIT, à escolha de quem usa: o Lazy Remote o usa sob a licença MIT."
+    }' "$tmp_dir/host-licences.md" > "$tmp_dir/host-chosen.md"
+
+# The copied code joins the table as the library that carries it, with the project in the name.
+: > "$tmp_dir/copies.tsv"
+: > "$tmp_dir/copies.md"
+while IFS='|' read -r module project licence file url where; do
+    version=$(checked_version "$module")
+    printf '%s (código de %s)\t%s\t%s\t%s\n' "$module" "$project" "$version" "$licence" "$url" >> "$tmp_dir/copies.tsv"
+    note=$(copy_note "$project")
+    {
+        printf '\n### %s %s (código de %s)\n\n' "$module" "$version" "$project"
+        printf 'Projeto de origem: <%s>.\nNa biblioteca: %s.\n\n' "$url" "$where"
+        [ -z "$note" ] || printf '%s\n\n' "$note"
+        printf '```text\n'
+        # A licence file may leave its last line open, and awk ends it: the fence needs a line of its own.
+        awk '{ sub(/\r$/, ""); print }' "third-party/$file"
+        printf '```\n'
+    } >> "$tmp_dir/copies.md"
+done < "$tmp_dir/copies.list"
+
 # The Go runtime and standard library are part of the executable, but go-licenses skips them.
 go_root=$(cd host-windows && go env GOROOT)
 go_version=$(cd host-windows && go env GOVERSION)
@@ -82,14 +196,15 @@ go_version=${go_version#go}
 [ -s "$go_root/LICENSE" ] || fail "sem o texto da licença do Go em $go_root"
 {
     printf 'Go (runtime e biblioteca padrão)\t%s\tBSD-3-Clause\thttps://go.dev/LICENSE\n' "$go_version"
-    cat "$tmp_dir/host-modules.tsv"
+    cat "$tmp_dir/host-chosen.tsv" "$tmp_dir/copies.tsv"
 } > "$tmp_dir/host-unsorted.tsv"
-sort -f "$tmp_dir/host-unsorted.tsv" > "$tmp_dir/host.tsv"
+# Byte order puts each library right before the code it copies.
+LC_ALL=C sort -f "$tmp_dir/host-unsorted.tsv" > "$tmp_dir/host.tsv"
 {
     printf '\n### Go %s\n\n```text\n' "$go_version"
     tr -d '\r' < "$go_root/LICENSE"
     printf '```\n'
-    cat "$tmp_dir/host-licences.md"
+    cat "$tmp_dir/host-chosen.md" "$tmp_dir/copies.md"
 } > "$tmp_dir/host-unspaced.md"
 cat -s "$tmp_dir/host-unspaced.md" > "$tmp_dir/host-texts.md"
 

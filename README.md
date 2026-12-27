@@ -7,18 +7,23 @@
 
 Aplicativo Android e agente Windows para controle remoto de desktop na rede local usando mouse via touch e teclado virtual.
 
+Ao abrir o programa no Windows, aparece uma janela com o QR Code, o PIN e os endereços do computador, para o celular
+conectar, e um ícone fica ao lado do relógio.
+
 ## Stack e requisitos
 
-Go (host Windows, go1.24+) e Kotlin com Jetpack Compose (app Android).
+Go (host Windows, go1.26+) e Kotlin com Jetpack Compose (app Android). A janela do Windows usa o Microsoft Edge
+WebView2, que falta em poucos computadores com Windows 10; neles, o programa diz o que falta.
 
 Plataformas: Windows (host) e Android (cliente), inicialmente em rede local (LAN). Licença: MIT.
 
 ## Como começar
 
 ```sh
-# Host Windows (Go 1.24+)
+# Host Windows (Go 1.26+)
 cd host-windows
-go run ./cmd/lazyremote-host     # escuta na porta 47321
+go run -tags production ./cmd/lazyremote-host              # abre a janela; escuta na porta 47321
+go run -tags production ./cmd/lazyremote-host -terminal    # só o terminal, para diagnóstico
 go test ./...
 
 # App Android (JDK 17 + Android SDK 35)
@@ -27,7 +32,7 @@ cd android-app
 ./gradlew :protocol:test :client-core:test :app:testDebugUnitTest
 ```
 
-As opções do host (`-port`, `-codec` e `-pin`) estão em [`host-windows/README.md`](host-windows/README.md#opções-do-executável).
+As opções do host (`-terminal`, `-tray`, `-port`, `-codec` e `-pin`) estão em [`host-windows/README.md`](host-windows/README.md#opções-do-executável).
 
 ## Verificações
 

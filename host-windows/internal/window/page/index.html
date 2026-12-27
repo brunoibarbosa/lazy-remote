@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <!-- The program sends the same policy with these files; here it holds even if that were lost. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self';
+    img-src 'self'; form-action 'none'; base-uri 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Lazy Remote</title>
+  <link rel="stylesheet" href="app.css" />
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main id="app">
+  <div id="banners" aria-live="polite"></div>
+
+  <div id="waiting" hidden>
+    <section class="connect" aria-labelledby="connect-title">
+      <div id="qr-box" class="qr-box">
+        <svg id="qr" class="qr" role="img" aria-label="QR Code para conectar o celular" shape-rendering="crispEdges">
+          <path id="qr-path" />
+        </svg>
+        <div id="no-network" class="no-network" hidden>
+          <svg class="link-off" viewBox="0 0 30 30" aria-hidden="true" focusable="false">
+            <path d="M2.4 2.5 L27 27.2 M11.2 9.3 H8.6 A5.05 5.05 0 0 0 8.6 19.4 H13
+              M17 9.3 H21.6 A5.05 5.05 0 0 1 23.4 19.1 M10.7 14.5 H14.6 M18.2 14.5 H19.4" />
+          </svg>
+          <p>O QR Code aparece quando a rede voltar.</p>
+        </div>
+      </div>
+      <div class="connect-data">
+        <h1 id="connect-title">Conectar um celular</h1>
+        <p class="secondary">Abra o Lazy Remote no celular, leia o QR Code e digite o PIN.</p>
+        <p id="pin" class="pin"></p>
+        <div class="pin-row">
+          <p id="pin-note" class="secondary"></p>
+          <button type="button" id="new-pin" class="link">Gerar outro PIN</button>
+        </div>
+        <ul id="addresses" class="addresses"></ul>
+        <p id="no-address" class="no-address" hidden>Nenhuma rede local encontrada. Confira o cabo ou o Wi-Fi deste
+          computador.</p>
+      </div>
+    </section>
+
+    <section class="pin-section">
+      <div class="option pin-option">
+        <div class="option-text">
+          <span id="pin-every-session-label">Pedir o PIN em toda sessão</span>
+          <span id="pin-every-session-note" class="option-note"></span>
+        </div>
+        <button type="button" id="pin-every-session" class="switch" role="switch" aria-checked="false"
+          aria-labelledby="pin-every-session-label" aria-describedby="pin-every-session-note"
+          data-command="pin-every-session"></button>
+      </div>
+      <div id="phones" class="phones" hidden>
+        <h2 id="phones-title">Aparelhos autorizados</h2>
+        <p id="no-phones" class="no-phones secondary" hidden>Nenhum ainda. O próximo aparelho que usar o PIN entra
+          aqui.</p>
+        <ul id="phone-list" aria-labelledby="phones-title"></ul>
+      </div>
+    </section>
+
+    <section class="options">
+      <div class="option with-note">
+        <div class="option-text">
+          <span id="start-with-windows-label">Iniciar com o Windows</span>
+          <span id="start-with-windows-note" class="option-note">Abre sem a janela, só com o ícone ao lado do
+            relógio.</span>
+        </div>
+        <button type="button" id="start-with-windows" class="switch" role="switch" aria-checked="false"
+          aria-labelledby="start-with-windows-label" aria-describedby="start-with-windows-note"
+          data-command="start-with-windows"></button>
+      </div>
+      <div class="option">
+        <div class="option-text">
+          <span id="notify-connection-label">Avisar quando um aparelho conectar</span>
+        </div>
+        <button type="button" id="notify-connection" class="switch" role="switch" aria-checked="false"
+          aria-labelledby="notify-connection-label" data-command="notify-connection"></button>
+      </div>
+      <div class="option">
+        <div class="option-text">
+          <span id="keep-awake-label">Manter o computador acordado durante a sessão</span>
+        </div>
+        <button type="button" id="keep-awake" class="switch" role="switch" aria-checked="false"
+          aria-labelledby="keep-awake-label" data-command="keep-awake"></button>
+      </div>
+    </section>
+  </div>
+
+  <section id="session" class="panel" aria-labelledby="session-title" hidden>
+    <h1 id="session-title"></h1>
+    <p id="session-detail" class="secondary"></p>
+    <div class="actions">
+      <button type="button" id="end-session" class="button danger">Encerrar sessão</button>
+      <button type="button" id="end-and-remove" class="button" aria-describedby="listed-note">Encerrar e remover o
+        aparelho</button>
+    </div>
+    <p id="listed-note" class="listed-note">Ele pode voltar sem PIN. Se for removido, só volta com um PIN novo.</p>
+  </section>
+
+  <section id="quit" class="panel" role="alertdialog" aria-labelledby="quit-title" aria-describedby="quit-text" hidden>
+    <h1 id="quit-title"></h1>
+    <p id="quit-text" class="secondary"></p>
+    <div class="actions">
+      <button type="button" id="quit-confirm" class="button danger">Encerrar e sair</button>
+      <button type="button" id="quit-cancel" class="button">Cancelar</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
+  <h2 id="ask-title"></h2>
+  <p id="ask-text" class="secondary"></p>
+  <div class="actions">
+    <button type="button" id="ask-confirm" class="button danger">Remover</button>
+    <button type="button" id="ask-cancel" class="button">Cancelar</button>
+  </div>
+</dialog>
+
+<template id="banner-template">
+  <div class="banner">
+    <svg class="alert-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M10 4.5 L16.8 15.8 H3.2 Z M10 8.8 V13 M10 13.9 V14.7" />
+    </svg>
+    <p class="banner-text"></p>
+  </div>
+</template>
+
+<template id="address-template">
+  <li class="address">
+    <span class="address-text"></span>
+    <button type="button" class="link copy">Copiar</button>
+  </li>
+</template>
+
+<template id="phone-template">
+  <li class="phone">
+    <svg class="phone-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <rect x="5.3" y="2.2" width="9.4" height="15.6" rx="1" />
+      <path d="M14.9 6 V8.5" class="side-key" />
+      <circle cx="10" cy="4.7" r="0.6" />
+    </svg>
+    <div class="phone-text">
+      <span class="phone-name"></span>
+      <span class="phone-last-use"></span>
+    </div>
+    <button type="button" class="button remove">Remover</button>
+  </li>
+</template>
+</body>
+</html>

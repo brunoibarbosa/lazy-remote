@@ -67,6 +67,12 @@ type Config struct {
 	Capturer video.Capturer
 	Encoder  video.Encoder
 
+	// OnViewing, when set, is told what the phone of the session with that number sees: as the video of each connection
+	// starts, and at every change (docs/specs/SPEC-014-windows-window.md, "Sessão ativa"). The calls come one at a time
+	// and never repeat what was last told of the same connection, and after the first call of a new connection the older
+	// ones are silent. It is called from the capture loop, so it must return at once.
+	OnViewing func(session uint64, now video.Viewing)
+
 	// TargetFPS is the video cadence; defaults to 30.
 	TargetFPS int
 
@@ -104,6 +110,8 @@ type Server struct {
 	handlers sync.WaitGroup
 
 	held heldInput
+
+	viewing viewingTold
 
 	mu sync.Mutex
 	// released closes when the newest connection has released its input.
@@ -256,7 +264,7 @@ func (s *Server) handleConn(ctx context.Context, raw net.Conn) {
 		Authorized:        auth.Authorized,
 		ComputerName:      s.cfg.ComputerName,
 	})
-	s.runSession(conn, out, auth.Conn, control)
+	s.runSession(conn, out, viewer{conn: auth.Conn, session: auth.Session}, control)
 }
 
 // handshake runs the pre-authentication exchange of SPEC-001: Hello first, then
@@ -371,7 +379,8 @@ func (s *Server) claimInput() func() {
 	return sync.OnceFunc(func() { close(released) })
 }
 
-func (s *Server) runSession(conn net.Conn, out *outbound, id uint64, control <-chan protocol.CloseReason) {
+func (s *Server) runSession(conn net.Conn, out *outbound, who viewer, control <-chan protocol.CloseReason) {
+	id := who.conn
 	release := s.claimInput()
 	defer release()
 
@@ -414,7 +423,7 @@ func (s *Server) runSession(conn net.Conn, out *outbound, id uint64, control <-c
 	start(func() { readLoop(conn, s.cfg.SessionTimeout, msgs, done) })
 	start(func() { heartbeat(s.cfg.Clock, s.cfg.HeartbeatInterval, out, done) })
 	if s.cfg.Capturer != nil {
-		start(func() { s.runVideo(out, vc, stream, done) })
+		start(func() { s.runVideo(who, out, vc, stream, done) })
 	}
 
 	letGo := func() {

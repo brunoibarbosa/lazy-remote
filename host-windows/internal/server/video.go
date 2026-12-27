@@ -91,6 +91,9 @@ type outage struct {
 	sinceUS uint64                  // when the failures in a row began
 }
 
+// captureFailed reports that the client was told of a capture failure, and of nothing about the capture since.
+func (o *outage) captureFailed() bool { return o.told == protocol.VideoStateCaptureFailed }
+
 // failed registers a capture that did not work. It returns the state to announce, or 0.
 func (o *outage) failed(err error, nowUS uint64) protocol.VideoStateCode {
 	state := protocol.VideoStateProtectedScreen
@@ -205,8 +208,8 @@ func resolveSource(layout video.Layout, source uint8) (uint8, bool) {
 // closes. It skips a frame before encoding while paused or while the previous one
 // is still queued. It owns the capture source: it honours MonitorSelect and follows
 // changes of the display layout, announcing MonitorList and, when the captured
-// region changes, a new StreamConfig followed by a keyframe (SPEC-003).
-func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamState, done <-chan struct{}) {
+// region changes, a new StreamConfig followed by a keyframe (SPEC-003). It also tells what the phone sees (SPEC-014).
+func (s *Server) runVideo(who viewer, out *outbound, vc *videoController, stream *streamState, done <-chan struct{}) {
 	var down outage
 	layout, err := s.readLayout()
 	for logged := false; err != nil; {
@@ -219,6 +222,8 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 		if state := down.failed(err, s.cfg.Clock.MonotonicMicros()); state != 0 {
 			out.send(protocol.VideoState{State: state})
 		}
+		// The number of monitors is one of the things that could not be read.
+		s.tellViewing(who, video.Viewing{Paused: vc.isPaused(), Failing: down.captureFailed()})
 		select {
 		case <-done:
 			return
@@ -395,6 +400,10 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 	}
 
 	for {
+		// Every turn, so that no change is missed: tellViewing drops what stayed the same.
+		s.tellViewing(who, video.Viewing{
+			Monitors: len(layout.Monitors), Source: int(source), Paused: vc.isPaused(), Failing: down.captureFailed(),
+		})
 		select {
 		case <-done:
 			return

@@ -1,8 +1,7 @@
 //go:build windows
 
-// Package winconsole prepares the Windows console for the host terminal
-// interface and declares the process DPI awareness. Only cmd/lazyremote-host
-// may import it.
+// Package winconsole prepares the Windows console for the host terminal interface, opens a terminal of its own for a
+// program that has none, and declares the process DPI awareness. Only cmd/lazyremote-host may import it.
 package winconsole
 
 import (

@@ -19,6 +19,9 @@ type Fallback struct {
 	// primary's error, when Secondary starts being used. The next successful
 	// Primary capture ends the episode.
 	OnFallback func(error)
+	// OnRecovery, when set, is called once when Primary captures again after an episode that OnFallback announced. Like
+	// OnFallback, it is called inside Capture: it returns at once and does not call back into the Fallback.
+	OnRecovery func()
 
 	mu      sync.Mutex
 	falling bool
@@ -31,6 +34,9 @@ func (f *Fallback) Capture(region Rect) (RawFrame, error) {
 	defer f.mu.Unlock()
 	frame, err := f.Primary.Capture(region)
 	if err == nil {
+		if f.falling && f.OnRecovery != nil {
+			f.OnRecovery()
+		}
 		f.falling = false
 		return frame, nil
 	}

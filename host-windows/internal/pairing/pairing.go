@@ -30,7 +30,7 @@ const (
 	LockoutDuration = 5 * time.Minute
 
 	// NetworkLimitFailures wrong PINs within NetworkLimitWindow, from any IP, stop every PIN for LockoutDuration. It
-	// only applies after LimitAllPINs.
+	// only applies while LimitAllPINs is in force.
 	NetworkLimitFailures = 20
 	NetworkLimitWindow   = 5 * time.Minute
 
@@ -153,11 +153,27 @@ func (m *Manager) DiscardPIN() {
 }
 
 // LimitAllPINs also adds up the wrong PINs of every IP and, after too many, refuses every PIN for a while. It is for a
-// host where typing the PIN once gives access until the phone is removed.
+// host where typing the PIN once gives access until the phone is removed. The count starts from zero: neither an older
+// wrong PIN nor a refusal going on is kept.
 func (m *Manager) LimitAllPINs() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.limitAll = true
+	m.forgetWrongPINsLocked()
+}
+
+// StopLimitingAllPINs ends that limit, also in the middle of a refusal. The lockout of each IP is not touched.
+func (m *Manager) StopLimitingAllPINs() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.limitAll = false
+	m.forgetWrongPINsLocked()
+}
+
+// forgetWrongPINsLocked empties the count of the whole network and ends the refusal it caused.
+func (m *Manager) forgetWrongPINsLocked() {
+	m.recentWrong = nil
+	m.refusedUntilUS, m.refusedUntil = 0, time.Time{}
 }
 
 // PINsRefusedUntil returns the wall-clock time until which every PIN is refused, or the zero time when PINs are taken.

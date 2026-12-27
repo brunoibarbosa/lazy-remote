@@ -154,3 +154,37 @@ func TestFallbackCursorAndClose(t *testing.T) {
 		t.Fatal("Close did not close both capturers")
 	}
 }
+
+// SPEC-014 AC-26: the window takes its warning away when the normal capture works again: once for each episode that was
+// announced, and never without one.
+func TestFallbackAnnouncesTheRecovery(t *testing.T) {
+	broken := errors.New("dxgi: no output available")
+	protected := video.ErrProtectedScreen
+	cases := []struct {
+		name               string
+		primary, secondary []error
+		want               []string // after each capture: the calls made so far
+	}{
+		{"never failed", []error{nil, nil}, []error{nil}, []string{"", ""}},
+		{"one episode", []error{broken, broken, nil, nil}, []error{nil}, []string{"F", "F", "FR", "FR"}},
+		{"two episodes", []error{broken, nil, broken, nil}, []error{nil}, []string{"F", "FR", "FRF", "FRFR"}},
+		{"protected screen in the episode", []error{broken, protected, nil}, []error{nil}, []string{"F", "F", "FR"}},
+		{"protected screen only", []error{protected, nil}, []error{nil}, []string{"", ""}},
+		{"nothing worked", []error{broken, nil}, []error{broken}, []string{"", ""}},
+	}
+	for _, tc := range cases {
+		calls := ""
+		f := &video.Fallback{
+			Primary:    &fakeCapturer{errs: tc.primary},
+			Secondary:  &fakeCapturer{errs: tc.secondary},
+			OnFallback: func(error) { calls += "F" },
+			OnRecovery: func() { calls += "R" },
+		}
+		for i, want := range tc.want {
+			_, _ = f.Capture(video.Rect{W: 2, H: 2})
+			if calls != want {
+				t.Errorf("%s, capture %d: calls = %q, want %q", tc.name, i+1, calls, want)
+			}
+		}
+	}
+}

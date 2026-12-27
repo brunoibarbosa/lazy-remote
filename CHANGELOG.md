@@ -19,8 +19,8 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
   (SPEC-010).
 - App: ícone próprio, um cursor deitado em uma poltrona, também em uma cor só para os ícones temáticos do Android
   (SPEC-013).
-- Host e app: com a opção `-pin once` do host, o PIN só é pedido na primeira vez de cada celular. O terminal mostra os
-  celulares autorizados e permite remover cada um (SPEC-011).
+- Host e app: o PIN pode ser pedido só na primeira vez de cada celular, por uma chave da janela ou, no terminal, por
+  `-pin once`. O host mostra os celulares autorizados e permite remover cada um (SPEC-011, SPEC-014).
 - Host: o QR Code leva até três endereços do computador, e a tela acompanha a rede quando ela muda, sem trocar o PIN
   (SPEC-002).
 - Host: responde aos celulares que procuram o computador na rede local, em UDP, e manda o nome dele a cada sessão
@@ -37,6 +37,12 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 - O app avisa quando o Windows mostra uma tela protegida, como a que pede a senha (SPEC-003).
 - App: o Voltar do Android pede confirmação durante a sessão e volta um passo nas outras telas (SPEC-002, SPEC-006).
 - App: a tela do celular não apaga durante a sessão (SPEC-003).
+- Host: janela no Windows para conectar um celular, ver quem está controlando, encerrar a sessão, remover aparelhos
+  autorizados e mudar as opções (SPEC-014).
+- Host: ícone ao lado do relógio, com menu, e aviso do Windows quando um aparelho conecta, com botão para encerrar a
+  sessão (SPEC-014).
+- Host: opções para iniciar com o Windows e para manter o computador acordado durante a sessão (SPEC-014).
+- Host: ícone próprio no arquivo do programa, com o mesmo desenho do app (SPEC-014).
 - Licença MIT (`LICENSE`) e aviso de terceiros com os componentes do host e do app.
 
 ### Alterado
@@ -51,6 +57,11 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 - App: o aviso de computador diferente diz o nome do computador esperado. Com um endereço digitado ou lido, dá para
   parear com o novo sem esquecer o de antes (SPEC-002).
 - Protocolo na versão 4: o host e o app precisam ser atualizados juntos (SPEC-001).
+- Host: o programa abre uma janela. O terminal agora pede `-terminal`, abre em uma janela própria e serve ao
+  diagnóstico, e `-pin` só vale com ele (SPEC-014).
+- Host: a janela precisa do Microsoft Edge WebView2, que falta em poucos computadores com Windows 10; sem ele, o
+  programa diz o que falta (SPEC-014).
+- Host: o Go mínimo para compilar subiu de 1.24 para 1.26 (SPEC-014).
 
 ### Corrigido
 
