@@ -24,12 +24,12 @@ programa.
 - **Computador:** o da [VAL-004](VAL-004-real-input-on-windows.md), ligado à rede por cabo. O celular, pelo Wi-Fi.
 - **Host de teste:** o servidor do produto sobre um desktop simulado, que só anota a entrada que recebe. A conexão foi
   pelo cabo USB (`adb reverse`) na maior parte e pelo Wi-Fi nas verificações N2 a N6.
-- **Host do produto:** build do código do commit `dc109db`, na parte com o computador de verdade, pedindo o PIN a cada
-  sessão.
+- **Host do produto:** na parte com o computador de verdade, o build do código do commit `dc109db`. Na última leitura do
+  QR Code, o do `7fa40e6`, com o desenho corrigido. Os dois pediam o PIN a cada sessão.
 - **App:** APK de debug do código `dc109db`, com o protocolo 4. A medida do leitor, a atualização, o computador de
   verdade, o ponto de acesso e o mouse usaram um APK do mesmo código com linhas de registro a mais: o tempo de cada
   quadro do leitor e a rede que o Android informa. A segunda medida do leitor usou outro, que também guarda quadros da
-  câmera e troca o modo de luz.
+  câmera e troca o modo de luz. A conferência final do leitor usou o APK de debug do `7fa40e6`, com a luz corrigida.
 - **Toque, teclado e mouse:** nas verificações automáticas, virtuais, como na VAL-003. Com o computador de verdade, a
   mão do mantenedor. Na parte do mouse, o dele, por Bluetooth.
 - **Rede nas verificações automáticas:** sem VPN, com o ponto de acesso do celular e a internet dele pelo cabo
@@ -55,6 +55,9 @@ programa.
 8. O leitor foi medido de novo, para achar por que falhou no passo 2: o celular guardou quadros da câmera com cinco
    modos de luz e dois desenhos do código, e o mantenedor repetiu as leituras com o melhor modo. Os quadros foram
    apagados.
+9. Com o app e o host já corrigidos, um programa abriu o leitor e conferiu a luz que o app pede à câmera, ao abrir e na
+   volta do segundo plano. Depois o mantenedor leu o QR Code do host do produto, digitou o PIN, abriu a sessão e a
+   encerrou pelo celular.
 
 Os programas da conferência não fazem parte do repositório.
 
@@ -111,6 +114,8 @@ Na segunda, com a luz medida no meio da imagem, um ponto a menos, e o código de
 da letra 16 à 6, em até 0,92 s; inclinado, 5 de 5, em até 0,49 s; e com as cores trocadas, 3 de 3, em até 0,46 s. O
 leitor anterior, à mesma distância, parava na letra 8. Os números estão na
 [RES-009](../../knowledge/research/RES-009-open-source-qr-reader.md#no-aparelho-com-a-luz-e-o-desenho-corrigidos-2026-12-26).
+Por último, com o app e o host já corrigidos, o mantenedor leu uma vez o código do computador de verdade, e a sessão
+abriu. Foram 2,3 s, medidos pela tela: contam desde a tela do leitor abrir, com a abertura da câmera, até a tela do PIN.
 
 **Encerrar em até 1 s (SPEC-006 AC-10).** A [VAL-004](VAL-004-real-input-on-windows.md) mediu as solturas, o fim no
 terminal e a porta fechada; faltava o tempo até o programa sair. Com o host do produto, ele saiu 0,07 s e 0,09 s depois
@@ -152,7 +157,9 @@ Dois defeitos do produto, corrigidos no código depois da segunda medida:
 | Host: em algumas letras do terminal, o desenho do código tinha linhas claras dentro do preto | O preto que segue para a linha de baixo é desenhado com o fundo da célula, sem falha |
 
 A segunda medida pediu a mesma luz em um APK de medida e usou uma janela da conferência com o mesmo desenho: o do host
-corrigido é igual a ele, byte a byte. O app e o host já corrigidos ainda não foram conferidos no aparelho.
+corrigido é igual a ele, byte a byte. Depois, com o app corrigido, a câmera do celular recebeu o pedido ao abrir o
+leitor e, de novo, na volta do segundo plano: um ponto a menos, e a medida em um quarto da largura e da altura, no
+centro.
 
 ### Verificações automáticas
 
@@ -176,7 +183,8 @@ letra. O app não pediu orientação nenhuma.
 - Um só celular e um só computador, que não tem Wi-Fi.
 - Nas verificações automáticas, o host é o de teste, e a entrada é virtual: nada chega ao Windows.
 - O leitor de QR Code só foi conferido com o `conhost`: o Windows Terminal não está instalado.
-- Os tempos do leitor anterior foram medidos pela tela, e os do novo, pelo registro: não se comparam.
+- Os tempos do leitor anterior e o da última leitura foram medidos pela tela, e os outros do leitor novo, pelo registro:
+  uns não se comparam com os outros.
 
 ## Conclusão
 
@@ -186,12 +194,12 @@ registro sem dados sensíveis e, no ambiente real, com a VAL-004, SPEC-006 AC-10
 
 No `conhost`, o leitor de QR Code novo atende os experimentos E1, E3 e E7 da RES-009, medidos na primeira versão, e o E4
 e o E5, refeitos em parte com a luz e o desenho das correções. Com elas não foram medidos o celular deitado e de cabeça
-para baixo nem a letra de falha maior. O leitor novo lê código menor que o anterior. O E2, que compara dois tamanhos de
-quadro, ficou sem resposta.
+para baixo nem a letra de falha maior. As duas correções foram conferidas no aparelho com o app e o host do produto, em
+uma leitura. O leitor novo lê código menor que o anterior. O E2, que compara dois tamanhos de quadro, ficou sem
+resposta.
 
 Ficam pendentes:
 
-- O app e o host com a correção do leitor, no aparelho.
 - Um computador ligado por Wi-Fi, também ao ponto de acesso do celular (SPEC-012 AC-36), e a VPN (E10 da
   [RES-008](../../knowledge/research/RES-008-finding-the-computer-on-the-local-network.md#experimentos)).
 - O Windows Terminal, o vídeo em H.264 (SPEC-003 AC-30 e SPEC-009 AC-13) e a latência medida pelo app (SPEC-004 AC-12,

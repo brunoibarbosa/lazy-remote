@@ -267,7 +267,9 @@ lado, 5 de 5, em até 0,49 s.
 O app passou a pedir essa luz, e o host, a desenhar sem falhas. O CameraX 1.4.1 desfaz os dois pedidos de luz quando o
 app sai da tela (visto no código, em `ExposureControl` e `FocusMeteringControl`); por isso o app os repete a cada
 abertura da câmera. Uma câmera que não aceite um deles continua com a luz que tem. O desenho do host é igual, byte a
-byte, ao da janela medida.
+byte, ao da janela medida. Com os dois já corrigidos, a câmera do celular recebeu o pedido ao abrir o leitor e na volta
+do segundo plano, e o código do computador de verdade foi lido uma vez
+([VAL-005](../../quality/validations/VAL-005-known-computers-on-device.md#leitor-de-qr-code)).
 
 Não medido: letra com falha maior (NSimSun 16) no desenho novo, celular deitado e de cabeça para baixo com a luz nova,
 640×480 com a luz nova, outro celular e o Windows Terminal.
@@ -318,7 +320,7 @@ Feitos em 2026-12-26: E1 a E5 e E7 no aparelho, E6 e E8 no computador. O E4 e o 
 | E5 | Cores do terminal invertidas, e fontes ou altura de linha que deixem falha entre as linhas | Lê em até 2 s | Atende com Consolas, da letra 6 à 16, em até 0,92 s, e com as cores trocadas, em até 0,46 s. A NSimSun 16, de falha maior, não foi refeita |
 | E6 | `sh scripts/generate-notices.sh` no ramo da troca | ZXing como Apache-2.0; somem os 10 componentes, `datatransport` e `firebase` | Atende: ZXing 3.6.0 como Apache-2.0, e nenhum dos outros no aviso |
 | E7 | Ler um código e olhar o registro do celular | Nenhum pedido ao Google e nenhuma linha `TransportRuntime` | Atende, pelo registro |
-| E8 | Gerar o APK e rodar `zipalign -c -P 16 -v 4` | Passa | Passa, no APK de depuração do código `dc109db` |
+| E8 | Gerar o APK e rodar `zipalign -c -P 16 -v 4` | Passa | Passa, nos APKs de depuração dos códigos `dc109db` e `7fa40e6` |
 
 ## Evidências
 
