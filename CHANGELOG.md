@@ -45,7 +45,7 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 - App: a imagem é suavizada ao mudar de tamanho, para o texto pequeno não perder traços (SPEC-003).
 - App: o campo de digitação pede ao teclado do celular que não faça sugestões (SPEC-005).
 - App: o QR Code é lido no próprio celular por uma biblioteca de código aberto, sem usar a internet, no lugar do
-  componente do Google (SPEC-002).
+  componente do Google. O leitor mede a luz no meio da imagem, onde fica o código, e lê códigos menores (SPEC-002).
 - App: o aviso de computador diferente diz o nome do computador esperado. Com um endereço digitado ou lido, dá para
   parear com o novo sem esquecer o de antes (SPEC-002).
 - Protocolo na versão 4: o host e o app precisam ser atualizados juntos (SPEC-001).

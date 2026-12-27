@@ -21,7 +21,8 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Declares an empty activity, where a test puts one screen by itself: without the view model, and so without anything
- * that could reach the network.
+ * that could reach the network. The test also asks for the native graphics mode: in the default one, after the tests of
+ * the whole app, Compose sometimes never gets idle.
  */
 class EmptyActivity : ExternalResource() {
     override fun before() {

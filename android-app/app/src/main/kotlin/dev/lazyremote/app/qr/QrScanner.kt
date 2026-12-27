@@ -11,6 +11,7 @@ import android.util.Log
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -237,6 +238,7 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
     val providerRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
     val consumed = remember { AtomicBoolean(false) }
     val disposed = remember { AtomicBoolean(false) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
 
     DisposableEffect(Unit) {
         val mainThread = ContextCompat.getMainExecutor(context)
@@ -265,7 +267,7 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
                         }
                     }
                 }
-                runCatching {
+                camera = runCatching {
                     provider.unbindAll()
                     provider.bindToLifecycle(
                         lifecycleOwner,
@@ -273,7 +275,7 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
                         preview,
                         analysis,
                     )
-                }
+                }.getOrNull()
             },
             mainThread,
         )
@@ -283,6 +285,7 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
             executor.shutdown()
         }
     }
+    camera?.let { MeasuresLightWhereTheCodeGoes(it) }
 
     AndroidView(
         factory = { previewView },
