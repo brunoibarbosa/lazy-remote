@@ -6,8 +6,9 @@
 
 O código e os testes dos cinco primeiros itens estão prontos. Os quatro primeiros foram conferidos no aparelho
 ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)) e com entrada real no Windows
-([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)), que deixou quatro critérios atendidos em parte.
-Falta completá-los, conferir o quinto item no aparelho e conferir a rede Wi-Fi e o vídeo em H.264. O que mudou está no
+([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)). O quinto foi conferido no aparelho
+([VAL-005](../quality/validations/VAL-005-known-computers-on-device.md)). As três conferências deixaram critérios
+atendidos em parte. Falta completá-los e conferir um computador ligado por Wi-Fi e o vídeo em H.264. O que mudou está no
 [histórico de mudanças](../../CHANGELOG.md).
 
 - **Correções do app e do host:** gestos, teclado do celular, pausa, Voltar do Android, lint e CI do app, volta à sessão

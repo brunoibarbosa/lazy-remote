@@ -1,10 +1,10 @@
 ---
 id: RES-009
 title: Leitor de QR Code de código aberto para o app
-status: In Progress
+status: Done
 created: 2026-12-26
 updated: 2026-12-26
-related: [FR-001, SPEC-002, ADR-0006]
+related: [FR-001, SPEC-002, ADR-0006, VAL-005]
 ---
 
 # RES-009 — Leitor de QR Code de código aberto para o app
@@ -33,12 +33,15 @@ AGP 8.7.3, Kotlin 2.1.0 e CameraX 1.4.1.
 
 ## Método
 
-Feito em 2026-12-26, sem celular, `adb` nem Gradle, e sem instalar nada.
+Feito em 2026-12-26. Os passos 1 a 4, sem celular, `adb` nem Gradle, e sem instalar nada.
 
 1. Páginas oficiais, POMs, código-fonte e bases de falhas (OSV, avisos do GitHub e NVD).
 2. Artefatos do Maven Central e do PyPI baixados para fora do repositório e conferidos ([somas](#evidências)).
 3. [Teste de leitura no computador](#teste-no-computador), fora do repositório, com JDK 25 (sem o 17) e Python 3.13.
 4. Artefatos do ML Kit no cache do Gradle e APK de depuração de 2026-12-24.
+5. Com o leitor já trocado, os experimentos E1 a E5 e E7 [no aparelho](#no-aparelho-com-a-primeira-versão-2026-12-26).
+6. Como E4 e E5 falharam, uma [segunda medida no aparelho](#no-aparelho-com-a-luz-e-o-desenho-corrigidos-2026-12-26),
+   para achar a causa e conferir a correção.
 
 ## Resultados
 
@@ -198,6 +201,77 @@ O ML Kit só roda no Android e não foi medido; não há comparação com o leit
   da biblioteca arm64 e 0,9 MB de modelos; o Google [anuncia cerca de 2,4 MB][mlkit]). Entra um JAR de 630 KB. Com a
   `zxing-cpp` 2.3.0, entrariam 6,2 MB de bibliotecas nativas (1,6 MB em arm64).
 
+### No aparelho, com a primeira versão (2026-12-26)
+
+Medido no celular da [VAL-005](../../quality/validations/VAL-005-known-computers-on-device.md), com um APK de depuração
+do código `dc109db` que anota no registro o tempo de cada quadro. O mantenedor segurou o celular em pé, a uns dois
+palmos de uma janela do `conhost` com o código; o leitor anterior foi medido antes, do mesmo jeito. O tempo de leitura
+conta do primeiro quadro analisado até a leitura.
+
+| Experimento | Medida | Resultado |
+|---|---|---|
+| E1 | Um endereço: 10 de 10, mediana 0,62 s, máximo 1,44 s. Três endereços: 10 de 10, mediana 0,56 s, máximo 0,76 s. Quadro de 1280×720 | atende, só no `conhost` |
+| E2 | Pedidos 1280×720 e 640×480, e cada um foi o entregue. Os dois leram a letra 16 (módulo de 8 px na tela do computador), em 0,54 s e em 0,38 s, e nenhum leu a 12 (6 px) | não separa os tamanhos |
+| E3 | Com um código à vista, que o app recusa para continuar lendo: 414 quadros (390 lidos), mediana 26,2 ms, p95 75,5 ms, máximo 149,5 ms. Sem código: 276 quadros, mediana 75,9 ms, p95 77,9 ms, máximo 80,2 ms | atende (APK de depuração) |
+| E4 | Inclinado (um palmo para o lado; o ângulo não foi medido), 2 de 3, em 0,66 s e 3,1 s. Deitado, 3 de 3, até 0,96 s. De cabeça para baixo, 3 de 3, até 0,77 s | não atende (inclinado) |
+| E5 | Cores trocadas, 3 de 3, até 1,14 s. Falha entre as linhas, com Consolas 14 e com NSimSun 16: 0 de 3 em cada | não atende |
+| E7 | Nenhuma linha `TransportRuntime` do app no registro; com o leitor anterior, 136 | atende |
+
+O E2 não separa os dois tamanhos de quadro: nenhum leu a letra 12, cujo desenho no `conhost` deixa falhas claras entre
+as linhas. O leitor anterior leu até a letra 8 (módulo de 4 px) e não a 6. Os tempos dele foram medidos pela tela, da
+abertura do leitor até o PIN, e não se comparam com os de cima. Só o `conhost` foi testado: o Windows Terminal não está
+instalado no computador.
+
+### No aparelho, com a luz e o desenho corrigidos (2026-12-26)
+
+Dois defeitos se somavam na primeira versão:
+
+- **Luz demais, no app.** Sem pedido, a câmera mede a luz na imagem inteira, quase sempre mais escura que a tela do
+  computador. O branco do código sai estourado e cresce sobre o preto.
+- **Falhas no desenho, no host.** O `renderQR` desenhava o preto com blocos, que em algumas letras não enchem a célula
+  do caractere. Entre duas linhas de texto sobrava uma linha clara, que a luz demais alarga.
+
+Para separar os dois, um APK de medida leu 175 quadros de 1280×720 e guardou o meio de cada um, de 640×640: cinco de
+cada um de sete códigos, em cinco modos de luz, com o mantenedor segurando o celular sempre à mesma distância. As
+imagens foram apagadas depois da análise. "Meio" é medir a luz só em um quarto da largura e da altura, no centro.
+"Ponto" é a compensação de exposição (EV). "Sem falhas" é o desenho em que o preto que segue para a linha de baixo é
+sempre o fundo da célula, que a enche em qualquer letra. Quadros lidos pelo app no celular, de 5:
+
+| Código (Consolas) | Módulo na tela | Luz da câmera | −1 ponto | −2 pontos | Meio | Meio, −1 ponto |
+|---|---|---|---|---|---|---|
+| Desenho anterior, letra 16 | 8 px | 5 | 5 | 4 | 5 | 5 |
+| Desenho anterior, letra 14 | 7 px | 0 | 0 | 0 | 0 | 0 |
+| Desenho anterior, letra 12 | 6 px | 0 | 0 | 4 | 0 | 5 |
+| Sem falhas, letra 14 | 7 px | 2 | 5 | 5 | 5 | 5 |
+| Sem falhas, letra 12 | 6 px | 4 | 3 | 5 | 5 | 5 |
+| Sem falhas, letra 8 | 4 px | 1 | 0 | 4 | 4 | 5 |
+| Desenho anterior, letra 16, cores trocadas | 8 px | 5 | 5 | 5 | 5 | 5 |
+| Pixels estourados no centro do quadro (250 ou mais, de 255) | | 10% a 51% | 2% a 11% | até 0,5% | 2% a 4% | até 0,2% |
+
+Só a luz não resolve a letra 14, e só o desenho não resolve a letra 8. A `zxing-cpp` (2.3.0 e 3.2.2), no computador e
+nas imagens guardadas, também não leu nenhuma do desenho anterior nas letras 14 e 12 com a luz da câmera. No desenho sem
+falhas com essa luz, ela leu mais (letra 8: 4 de 5). Com a luz medida no meio e um ponto a menos, as duas bibliotecas
+leram tudo no desenho sem falhas.
+
+Depois, com essa luz, o leitor foi aberto de novo para cada código. Tempo até ler, uma leitura de cada:
+
+| Letra (módulo na tela) | 16 (8 px) | 14 (7 px) | 12 (6 px) | 10 (5 px) | 8 (4 px) | 6 (3 px) |
+|---|---|---|---|---|---|---|
+| Desenho sem falhas | 0,35 s | 0,65 s | 0,77 s | 0,72 s | 0,63 s | 0,92 s |
+| Desenho anterior | 0,28 s | 3,84 s | 0,59 s | 0,72 s | 0,87 s | 3,33 s |
+
+No desenho sem falhas, os seis tamanhos foram lidos na primeira das seis tentativas. Nele também foram lidos: três
+endereços, 3 de 3, em até 0,64 s; cores trocadas, 3 de 3, em até 0,46 s; e inclinado, com o celular um palmo para o
+lado, 5 de 5, em até 0,49 s.
+
+O app passou a pedir essa luz, e o host, a desenhar sem falhas. O CameraX 1.4.1 desfaz os dois pedidos de luz quando o
+app sai da tela (visto no código, em `ExposureControl` e `FocusMeteringControl`); por isso o app os repete a cada
+abertura da câmera. Uma câmera que não aceite um deles continua com a luz que tem. O desenho do host é igual, byte a
+byte, ao da janela medida.
+
+Não medido: letra com falha maior (NSimSun 16) no desenho novo, celular deitado e de cabeça para baixo com a luz nova,
+640×480 com a luz nova, outro celular e o Windows Terminal.
+
 ## Conclusões
 
 1. Das duas testadas, a `zxing-cpp` é a que mais lê, sobretudo com código pequeno, inclinado ou em contraste baixo.
@@ -206,19 +280,24 @@ O ML Kit só roda no Android e não foi medido; não há comparação com o leit
 3. No computador, a ZXing `core`, com tentativas no app, lê 93,8% dos quadros com 3 px por módulo ou mais, e 34,5% com
    2 px.
 4. Ficam fora a `zxing-android-embedded` (câmera obsoleta, sem versões) e o BoofCV (tamanho e LGPL).
+5. No aparelho, a leitura dependeu mais da luz e do desenho do código que da biblioteca. Com os dois corrigidos, a ZXing
+   lê até a letra 6 (módulo de 3 px), e o leitor anterior parava na 8 (4 px).
 
 ## Recomendação
 
 **Usar a `com.google.zxing:core` 3.6.0.** O leitor é só Java: a imagem não é interpretada por código nativo. Entra sem
 mudar ferramenta, não usa rede, é Apache-2.0, pesa 630 KB e teve versão em 2026-12. O preço é ler menos por quadro que
-a `zxing-cpp`. Como a câmera entrega muitos quadros, espera-se que isso não apareça no uso; falta confirmar (E1). Se
-E1, E4 ou E5 falharem, o caminho é a `zxing-cpp` 3.1.0 ou mais nova, o que pede atualizar CameraX e Kotlin.
+a `zxing-cpp`. Como a câmera entrega muitos quadros, isso não apareceu no uso, com a luz e o desenho corrigidos: E1, E4
+e E5 foram atendidos no aparelho, só no `conhost`, e o que ficou sem medir está
+[acima](#no-aparelho-com-a-luz-e-o-desenho-corrigidos-2026-12-26). A troca pela `zxing-cpp`, que pede atualizar CameraX
+e Kotlin, não é necessária.
 
 O que muda no app, depois de a especificação ser aprovada:
 
 - sai `com.google.mlkit:barcode-scanning:17.3.0`; entra `com.google.zxing:core:3.6.0`;
 - `QrScanner.kt` passa a ler o plano Y, com as tentativas acima, e continua aceitando uma leitura só;
-- a análise passa a pedir 1280×720 com `ResolutionSelector`, se E2 confirmar;
+- a análise passa a pedir 1280×720 com `ResolutionSelector`; o E2 não mostrou diferença, e o tempo por quadro cabe (E3);
+- a luz é medida no meio da imagem, com um ponto a menos, e o host desenha o código sem falhas entre as linhas;
 - nada visual muda, e a função que vai do plano Y ao texto pode ter teste no JVM, sem aparelho;
 - no mesmo trabalho: visão da arquitetura, perfil (pendência e dados do usuário), roadmap e, na versão, o aviso de
   terceiros;
@@ -226,18 +305,20 @@ O que muda no app, depois de a especificação ser aprovada:
 
 ## Experimentos
 
-Nenhum foi executado. Todos são no aparelho ou pedem o build do app.
+Feitos em 2026-12-26: E1 a E5 e E7 no aparelho, E6 e E8 no computador. O E4 e o E5 falharam com a
+[primeira versão](#no-aparelho-com-a-primeira-versão-2026-12-26) e foram refeitos com
+[a luz e o desenho corrigidos](#no-aparelho-com-a-luz-e-o-desenho-corrigidos-2026-12-26).
 
-| Nº | Roteiro | Sucesso |
-|---|---|---|
-| E1 | Protótipo com a ZXing e o app de hoje, no mesmo celular, à distância normal, no Windows Terminal e no `conhost`; 10 leituras de cada, com um endereço e, quando o host permitir, três | Toda leitura da ZXing em até 2 s |
-| E2 | Anotar o tamanho do quadro entregue; comparar 640×480 e 1280×720 na maior distância que lê e no tempo | 1280×720 lê de mais longe, sem ficar lento ao uso |
-| E3 | Medir o tempo por quadro das seis tentativas, com e sem código à vista | p95 abaixo de 100 ms; senão, uma tentativa por quadro, em rodízio |
-| E4 | Ler inclinado (cerca de 30°), com o celular deitado e de cabeça para baixo, e de longe, até parar de ler | Lê em até 2 s nas posições; a distância não fica pior que a de hoje de modo que incomode |
-| E5 | Cores do terminal invertidas, e fontes ou altura de linha que deixem falha entre as linhas | Lê em até 2 s |
-| E6 | `sh scripts/generate-notices.sh` no ramo da troca | ZXing como Apache-2.0; somem os 10 componentes, `datatransport` e `firebase` |
-| E7 | Ler um código e olhar o registro do celular | Nenhum pedido ao Google e nenhuma linha `TransportRuntime` |
-| E8 | Gerar o APK e rodar `zipalign -c -P 16 -v 4` | Passa |
+| Nº | Roteiro | Sucesso | Resultado em 2026-12-26 |
+|---|---|---|---|
+| E1 | Protótipo com a ZXing e o app de hoje, no mesmo celular, à distância normal, no Windows Terminal e no `conhost`; 10 leituras de cada, com um endereço e, quando o host permitir, três | Toda leitura da ZXing em até 2 s | Atende no `conhost`; Windows Terminal não testado |
+| E2 | Anotar o tamanho do quadro entregue; comparar 640×480 e 1280×720 na maior distância que lê e no tempo | 1280×720 lê de mais longe, sem ficar lento ao uso | Não separa os dois tamanhos; não foi refeito com a luz nova. O app pede 1280×720 |
+| E3 | Medir o tempo por quadro das seis tentativas, com e sem código à vista | p95 abaixo de 100 ms; senão, uma tentativa por quadro, em rodízio | Atende |
+| E4 | Ler inclinado (cerca de 30°), com o celular deitado e de cabeça para baixo, e de longe, até parar de ler | Lê em até 2 s nas posições; a distância não fica pior que a de hoje de modo que incomode | Atende: inclinado, 5 de 5 em até 0,49 s; deitado e de cabeça para baixo, 3 de 3 em até 0,96 s, na primeira versão. À mesma distância, lê módulo de 3 px, e o leitor anterior, de 4 px |
+| E5 | Cores do terminal invertidas, e fontes ou altura de linha que deixem falha entre as linhas | Lê em até 2 s | Atende com Consolas, da letra 6 à 16, em até 0,92 s, e com as cores trocadas, em até 0,46 s. A NSimSun 16, de falha maior, não foi refeita |
+| E6 | `sh scripts/generate-notices.sh` no ramo da troca | ZXing como Apache-2.0; somem os 10 componentes, `datatransport` e `firebase` | Atende: ZXing 3.6.0 como Apache-2.0, e nenhum dos outros no aviso |
+| E7 | Ler um código e olhar o registro do celular | Nenhum pedido ao Google e nenhuma linha `TransportRuntime` | Atende, pelo registro |
+| E8 | Gerar o APK e rodar `zipalign -c -P 16 -v 4` | Passa | Passa, no APK de depuração do código `dc109db` |
 
 ## Evidências
 

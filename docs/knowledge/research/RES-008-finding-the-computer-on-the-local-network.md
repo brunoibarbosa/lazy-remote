@@ -4,7 +4,7 @@ title: Como o celular acha o computador na rede local
 status: In Progress
 created: 2026-12-26
 updated: 2026-12-26
-related: [FR-001, FR-010, RULE-002, ADR-0001, ADR-0004, ADR-0014, SPEC-002, SPEC-011]
+related: [FR-001, FR-010, RULE-002, ADR-0001, ADR-0004, ADR-0014, SPEC-002, SPEC-011, SPEC-012, VAL-005]
 ---
 
 # RES-008 — Como o celular acha o computador na rede local
@@ -41,6 +41,9 @@ reconexão espera a rede voltar. O app tem `minSdk` 29 e `targetSdk` 35, e o hos
    - Dois aplicativos de teste perguntavam e conectavam: um declara `CHANGE_NETWORK_STATE`, o outro não.
    - O Wi-Fi sem internet foi simulado: durante o E4, o celular teve endereços inválidos para a conferência da internet.
      Tudo o que mudou foi devolvido e conferido no fim.
+3. Conferência do aplicativo, já com a procura, em 2026-12-26 e no mesmo celular
+   ([VAL-005](../../quality/validations/VAL-005-known-computers-on-device.md)): com o computador e o host de verdade e
+   com o ponto de acesso do celular ligado. O APK usado anota no registro a rede que o Android informa ao aplicativo.
 
 Cada resultado é **documentado** (na fonte, com link), **observado** (neste computador), **confirmado** (no aparelho),
 **deduzido** ou **não confirmado**.
@@ -125,7 +128,9 @@ desde 31/08/2026 ([requisitos][play]); a página não fala do 37.
   aviso da rede padrão, que pode ser a móvel.
 - Com o celular como ponto de acesso do computador, o serviço achado vem sem `Network`: a interface é "a network
   interface that does not have a `Network`" ([`NsdServiceInfo`][nsi]). No Android 15 ou mais novo, o ponto de acesso
-  pode ser uma rede `NET_CAPABILITY_LOCAL_NETWORK` ([`NetworkCapabilities`][caps]). No 13: **não confirmado** (E9).
+  pode ser uma rede `NET_CAPABILITY_LOCAL_NETWORK` ([`NetworkCapabilities`][caps]). No 13, o Android não informa rede
+  para o ponto de acesso, só a interface: confirmado na conferência do aplicativo (E9,
+  [No aparelho](#no-aparelho-confirmado-em-2026-12-26-só-nesse-celular)).
 - O cabo USB que compartilha a internet do celular é um caso igual: o Android 13 não informa rede nenhuma para ele, só a
   interface. Confirmado no aparelho (E9).
 - Por isso, amarrar ao Wi-Fi e esperar a rede não podem ser obrigatórios. Sem `Network`, usar o socket solto, tentar
@@ -248,6 +253,26 @@ números são respostas por perguntas, com espera de 1 s por resposta.
   voltaram a ter resposta em menos de 4 s. O motivo não foi apurado. Uma sessão aberta cairia nessa hora e dependeria da
   volta automática (deduzido).
 
+Na conferência do aplicativo ([VAL-005](../../quality/validations/VAL-005-known-computers-on-device.md)):
+
+- **O endereço do computador deixa de valer (E3).** O pareamento foi pela rede do cabo USB que compartilha a internet do
+  celular. Desligada essa internet pelo cabo, o endereço guardado deixou de existir. Tocado na lista, o aplicativo achou
+  o computador no outro endereço, o da rede do roteador, e conectou em 0,6 s, pedindo só o PIN, porque o host o pedia a
+  cada sessão. O endereço guardado mudou. Uma troca de IP pelo roteador não foi provocada.
+- **Ponto de acesso do celular (E9).** Só o que o Android informa: não havia computador com Wi-Fi para procurar nem
+  conectar por ele.
+
+| Situação | Redes que o Android informa | Interfaces com IPv4 | Interface sem rede informada | O app tem rede local |
+|---|---|---|---|---|
+| Cabo USB compartilhando a internet | 1, Wi-Fi | `wlan0`, `rndis0` | `rndis0`, pelo caminho padrão | sim |
+| Antes do ponto de acesso, sem a internet pelo cabo | 1, Wi-Fi | `wlan0` | nenhuma | sim |
+| Ponto de acesso, com o Wi-Fi desligado | nenhuma | `wlan1` | `wlan1`, pelo caminho padrão | sim |
+| Ponto de acesso, com o Wi-Fi conectado | 1, Wi-Fi | `wlan1`, `wlan0` | `wlan1`, pelo caminho padrão | sim |
+| Depois de desligar o ponto de acesso | 1, Wi-Fi | `wlan0` | nenhuma | sim |
+
+Todas as interfaces eram `/24` e tinham endereço de broadcast. "Pelo caminho padrão" é por onde sairia uma conexão para
+um endereço da faixa daquela interface. Não foi anotado se os dados móveis estavam ligados.
+
 ### Como outros programas fazem
 
 | Programa | Mecanismo | Detalhe |
@@ -304,9 +329,10 @@ tentativa falha, ou quem só repassa os bytes derruba a conexão.
    acesso ou cabo USB).
 4. No Windows, reler as interfaces a cada poucos segundos basta. O nome do computador vem de `os.Hostname()`.
 
-Ficam sem confirmação: o celular como ponto de acesso e o computador ligado por Wi-Fi, porque o computador do mantenedor
-não tem Wi-Fi; o comportamento com VPN ligada; se o `DnsServiceRegister` pede administrador; se o Windows responde a
-`nome.local`; desde que versão o Android resolve `.local`; e o "Nome do dispositivo".
+Ficam sem confirmação: procurar e conectar com o celular como ponto de acesso do computador e com o computador ligado
+por Wi-Fi, porque o computador do mantenedor não tem Wi-Fi; o comportamento com VPN ligada; se o `DnsServiceRegister`
+pede administrador; se o Windows responde a `nome.local`; desde que versão o Android resolve `.local`; e o "Nome do
+dispositivo".
 
 ## Experimentos
 
@@ -317,7 +343,7 @@ Feitos em 2026-12-26, no aparelho e do modo descritos no [método](#método), co
 |---|---|---|
 | E1 | O computador, por cabo e em rede Pública, escuta em UDP e responde; o celular pergunta pelo Wi-Fi, 10 vezes de cada modo | Amarrado ao Wi-Fi, 10 respostas em 10, todas em menos de 0,1 s, onde a conexão também funciona. Rede Particular: só pelo cabo USB (E9). Computador por Wi-Fi: não testado |
 | E2 | O programa já liberado, no mesmo caminho, passa a escutar em UDP | As regras do registro não mudaram |
-| E3 | O celular guarda um endereço que ninguém usa mais e procura; depois, com o Wi-Fi desligado, procura o computador pelo cabo | Achado nas 6 vezes, em menos de 0,1 s, com a impressão digital conferida. Trocar de verdade o IP do computador fica para a conferência do aplicativo |
+| E3 | O celular guarda um endereço que ninguém usa mais e procura; depois, com o Wi-Fi desligado, procura o computador pelo cabo | Achado nas 6 vezes, em menos de 0,1 s, com a impressão digital conferida. Na conferência do aplicativo, o endereço guardado do computador deixou de existir, e o app o achou em outro e conectou em 0,6 s |
 | E4 | Wi-Fi sem internet e dados móveis ligados: perguntar e conectar com o socket solto e amarrado, com e sem `CHANGE_NETWORK_STATE` | Amarrado, conecta com e sem a permissão. Solto, só a pergunta ao broadcast da sub-rede chega: a conexão, a pergunta direta e a de `255.255.255.255` falham. Sem a permissão, a procura amarrada não foi medida inteira, porque o Wi-Fi caiu no meio |
 | E7 | Desligar e religar o Wi-Fi 10 vezes com o aplicativo aberto | A primeira conexão depois de `onLinkPropertiesChanged` funcionou nas 10 vezes, e a procura também |
 | E9 | Cabo USB que compartilha a internet do celular, nas quatro combinações de Wi-Fi e dados móveis | O computador é achado e a conexão abre pelo caminho padrão, desde que a pergunta vá para o broadcast da sub-rede ou saia com o endereço da interface |
@@ -330,7 +356,7 @@ programa de teste em caminho novo gera o aviso do firewall e regras novas, que s
 | E5 | Se A for considerada: `DnsServiceRegister` sem administrador, em rede Pública e com placas virtuais presentes | Registro aceito, visto pelo celular, só com endereços que ele alcança |
 | E6 | Se C for considerada: resolver `nome.local` pela rede Wi-Fi, no Android 13 | Devolve o IPv4 do computador |
 | E8 | Antes de passar ao `targetSdk` 37: Android 17, aparelho ou emulador, com e sem a permissão e pelo seletor | Com a permissão, conecta e procura; sem ela, o app explica o motivo |
-| E9, ponto de acesso | Celular como ponto de acesso, com o computador ligado nele: listar redes e interfaces, perguntar e conectar. Repetir com o Wi-Fi do celular ligado ao mesmo tempo. Precisa de um computador com Wi-Fi | Nos dois casos, a procura acha o computador e a conexão abre pelo caminho padrão, sem amarrar o socket; registrar o que o Android informa e que endereços as interfaces têm |
+| E9, ponto de acesso | Celular como ponto de acesso, com o computador ligado nele: listar redes e interfaces, perguntar e conectar. Repetir com o Wi-Fi do celular ligado ao mesmo tempo. Precisa de um computador com Wi-Fi. O que o Android informa, sem computador, já foi visto ([No aparelho](#no-aparelho-confirmado-em-2026-12-26-só-nesse-celular)) | Nos dois casos, a procura acha o computador e a conexão abre pelo caminho padrão, sem amarrar o socket; registrar o que o Android informa e que endereços as interfaces têm |
 | E10 | Com uma VPN ligada no celular, com e sem permissão para a rede local: conectar e perguntar com o socket amarrado ao Wi-Fi e pelo caminho padrão | Registrar qual dos dois funciona em cada caso e o erro que o Android dá quando não deixa amarrar |
 
 ## Evidências

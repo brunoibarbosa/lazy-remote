@@ -76,6 +76,8 @@ O mouse Bluetooth do mantenedor é assim (E18):
   já com ela ([nome sem repetição]). No 4.14, não entra.
 - **Aparelho:** ao ligar o mouse durante a sessão, o aviso do aplicativo dizia `"Teclado conectado"`.
 - **Deduzido:** a parte de teclado chegou antes da de mouse, e o aplicativo não corrigiu o aviso.
+- **Aparelho:** com o aplicativo corrigido, o único aviso é `"Mouse conectado"`, e o teclado do celular abre com o mouse
+  ligado (E19).
 - **Deduzido:** um `Keyboard` no fim do nome não diz se o aparelho é um teclado, porque pode ser do sistema. Um `Mouse`
   no fim pode ser do fabricante ou do sistema, e o aplicativo não tem como saber qual: um conjunto de teclado e mouse em
   um aparelho só, cuja parte de mouse chega primeiro, pode ter o nome de um mouse.
@@ -149,7 +151,8 @@ aplicativos recentes. Dois detalhes importam para não deixar tecla presa:
   [teclado virtual e físico].
 - No aparelho (E6), com um campo de texto em foco, o Gboard ficou com o aperto das letras e dos números, e só a soltura
   chegou ao aplicativo. Tudo chega, na ordem, quando o aplicativo trata a tecla **antes** do teclado virtual
-  (`dispatchKeyEventPreIme`). O teclado virtual não abre com um teclado físico ligado (E10).
+  (`dispatchKeyEventPreIme`). O teclado virtual não abre com um teclado físico ligado (E10), mas abre com o mouse do
+  E18, que se apresenta como teclado (E19).
 - No aparelho (E14), esse teclado que não abre ainda deixa um botão flutuante e, na base da tela, uma faixa preta sem
   teclas, de 48 dp. O Android informa a faixa como a altura do teclado aberto. Com as teclas à mostra e o celular
   deitado, a altura informada foi de 248 dp.
@@ -226,8 +229,8 @@ O Android informa três coisas sobre cada tecla:
 
 ## Experimentos
 
-Feitos em 2026-12-24, e o E18 em 2026-12-25, no aparelho e do modo descritos no [método](#método). O E18 usou um mouse
-de verdade. Os detalhes estão nos [resultados](#resultados).
+Feitos em 2026-12-24, o E18 em 2026-12-25 e o E19 em 2026-12-26, no aparelho e do modo descritos no
+[método](#método). O E18 e o E19 usaram um mouse de verdade. Os detalhes estão nos [resultados](#resultados).
 
 | Nº | O que foi feito | Resultado |
 |---|---|---|
@@ -248,6 +251,7 @@ de verdade. Os detalhes estão nos [resultados](#resultados).
 | E16 | Na sessão, com o mouse parado sobre o vídeo, um aviso some ou outro aparece | O ponteiro do Android, que estava escondido, aparece nos dois casos e some no movimento seguinte |
 | E17 | No modo paisagem, ligar um mouse com o ponteiro escondido desde o começo, mover, abrir e fechar o teclado do celular e mover de novo | Nenhum movimento chega antes; depois do teclado, todos chegam. Igual nas duas vezes. Com o ponteiro à mostra até o primeiro movimento, só o começo dele sai na direção errada, até cerca de 30 px |
 | E18 | Ligar um mouse Bluetooth com a sessão aberta e ler a lista de aparelhos do Android | Um aparelho só, teclado com letras e mouse, com o nome da parte de teclado. O aviso dizia `"Teclado conectado"` |
+| E19 | Com o aplicativo corrigido, o mesmo mouse ligado com a sessão aberta, e o teclado do celular pedido pelo botão ([VAL-005](../../quality/validations/VAL-005-known-computers-on-device.md)) | O teclado do celular abre, ao contrário do E10. O único aviso é `"Mouse conectado"` |
 
 Ainda não feitos, porque pedem outro aparelho ou outra configuração. Nenhum deles muda o comportamento especificado, que
 já prevê os dois resultados:
@@ -258,7 +262,6 @@ já prevê os dois resultados:
 | E6 | Outros teclados virtuais |
 | E7 | O Android com o teclado em português |
 | E12 | A navegação por botões |
-| E19 | O teclado do celular com um mouse que se apresenta como teclado: pelo E10, pode não abrir |
 
 ## Evidências
 

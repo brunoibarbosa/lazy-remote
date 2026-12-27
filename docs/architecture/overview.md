@@ -11,7 +11,8 @@ dispositivo Android na mesma rede local (LAN), sem infraestrutura externa. O hos
 ([VAL-001](../quality/validations/VAL-001-mvp-device-validation.md),
 [VAL-002](../quality/validations/VAL-002-dxgi-capture-validation.md)). O aplicativo do protocolo 3 foi conferido no
 aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)), e a entrada real, no Windows
-([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)). O que falta está nas
+([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)). O do protocolo 4 também foi conferido no aparelho
+([VAL-005](../quality/validations/VAL-005-known-computers-on-device.md)). O que falta está nas
 [pendências](#pendências-de-confirmação).
 
 ## Componentes
@@ -123,8 +124,10 @@ ambiente do mantenedor passam pelo gate de operação irreversível ([safety](..
 | Procura e conexão com o celular como ponto de acesso, com e sem o Wi-Fi dele ligado, com o computador no Wi-Fi e com uma VPN ligada no celular | [RES-008](../knowledge/research/RES-008-finding-the-computer-on-the-local-network.md#experimentos), experimentos E9 e E10 |
 | Limites de 150 ms e 100 ms da qualidade da conexão, por Wi-Fi | [SPEC-009](../specs/SPEC-009-session-screen.md#qualidade-da-conexão) |
 | As cinco velocidades do cursor no uso, no aparelho; os nomes ficam, e só os multiplicadores mudam | [SPEC-010](../specs/SPEC-010-app-settings.md#velocidade-do-cursor) |
-| Entrada real no Windows, o que ficou em parte: latência medida pelo app (SPEC-004 AC-12, SPEC-005 AC-10 e SPEC-007 AC-17), perda nos movimentos por toque (SPEC-004 AC-12), tempo do `Ctrl`+`C` até o host sair (SPEC-006 AC-10) e um teclado físico (SPEC-007 AC-17) | [VAL-004](../quality/validations/VAL-004-real-input-on-windows.md#conclusão) |
-| App do protocolo 3 com o vídeo em H.264; no aparelho, só o JPEG foi conferido (SPEC-003 AC-30 e SPEC-009 AC-13) | [VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md) |
+| Entrada real no Windows, o que ficou em parte: latência medida pelo app (SPEC-004 AC-12, SPEC-005 AC-10 e SPEC-007 AC-17), perda nos movimentos por toque (SPEC-004 AC-12) e um teclado físico (SPEC-007 AC-17) | [VAL-004](../quality/validations/VAL-004-real-input-on-windows.md#conclusão) |
+| App com o vídeo em H.264; no aparelho, só o JPEG foi conferido (SPEC-003 AC-30 e SPEC-009 AC-13) | [VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md) e [VAL-005](../quality/validations/VAL-005-known-computers-on-device.md) |
+| App do protocolo 4, o que ficou em parte no aparelho, como a lista sem computadores e a leitura do QR Code sem internet | [VAL-005](../quality/validations/VAL-005-known-computers-on-device.md#conclusão) |
+| Leitura do QR Code no Windows Terminal e em outros celulares; só o `conhost` e um celular foram conferidos | [RES-009](../knowledge/research/RES-009-open-source-qr-reader.md) |
 | App em outros aparelhos: outras versões do Android, navegação por botões, outros teclados de tela e bordas reservadas (SPEC-009 AC-25) | [VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md) |
 | Margens do app no Android 15 ou mais novo, que desenha os apps por trás das barras do sistema (sem aparelho para conferir) | [Mudanças do Android 15](https://developer.android.com/about/versions/15/behavior-changes-15) |
 | Custo isolado do TLS na latência (a latência medida já inclui o TLS) | [ADR-0004](adr/ADR-0004-pairing-and-session-security.md) |
