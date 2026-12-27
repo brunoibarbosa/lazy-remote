@@ -4,13 +4,13 @@
 
 ## Agora
 
-O código e os testes dos seis primeiros itens estão prontos. Os quatro primeiros foram conferidos no aparelho
+O código e os testes de todos os itens estão prontos. Os quatro primeiros foram conferidos no aparelho
 ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)) e com entrada real no Windows
 ([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)). O quinto
 ([VAL-005](../quality/validations/VAL-005-known-computers-on-device.md)) e o sexto
 ([VAL-006](../quality/validations/VAL-006-app-icon-on-device.md)) foram conferidos no aparelho. As três primeiras
-conferências deixaram critérios atendidos em parte. Falta completá-los e conferir um computador ligado por Wi-Fi e o
-vídeo em H.264. O que mudou está no [histórico de mudanças](../../CHANGELOG.md).
+conferências deixaram critérios atendidos em parte. Falta completá-los e conferir a janela do Windows, um computador
+ligado por Wi-Fi e o vídeo em H.264. O que mudou está no [histórico de mudanças](../../CHANGELOG.md).
 
 - **Correções do app e do host:** gestos, teclado do celular, pausa, Voltar do Android, lint e CI do app, volta à sessão
   depois de uma queda no meio de uma mensagem, imagem na troca de monitor, rolagem horizontal e revogação.
@@ -31,7 +31,9 @@ vídeo em H.264. O que mudou está no [histórico de mudanças](../../CHANGELOG.
   teclado ([SPEC-008](../specs/SPEC-008-immersive-mode.md)) e um leitor de QR Code de código aberto no lugar do leitor
   do Google.
 - **Ícone do aplicativo** ([FR-012](requirements.md)): [SPEC-013](../specs/SPEC-013-app-icon.md).
-- **Outras telas novas, no Windows:** janela, bandeja e avisos têm design, e falta especificar o comportamento.
+- **Janela do programa do Windows** ([FR-013](requirements.md)), com ícone ao lado do relógio e avisos:
+  [SPEC-014](../specs/SPEC-014-windows-window.md) e
+  [ADR-0016](../architecture/adr/ADR-0016-windows-window.md).
 
 ## Próximo
 
@@ -40,8 +42,7 @@ Em ordem de prioridade:
 - **Diferenças entre o código e as especificações**, na [tabela abaixo](#diferenças-entre-o-código-e-as-especificações).
 - **Medição de desempenho:** corrigir a base de tempo da latência de vídeo, hoje menor que a real, calcular a latência e
   a perda de entrada no app e repetir a medição por Wi-Fi ([NFR-001](requirements.md)).
-- **Proteção do host:** limitar a memória que um aparelho sem PIN consegue ocupar, impedir que o computador suspenda
-  durante a sessão e gravar um log sem dados pessoais.
+- **Proteção do host:** limitar a memória que um aparelho sem PIN consegue ocupar e gravar um log sem dados pessoais.
 - **Vídeo adaptável:** bitrate dinâmico, descarte por fila, codificação só das regiões alteradas, escala automática
   quando a rede aperta e alvo de fps adaptativo (45–60) conforme a decodificação medida no aparelho.
 - **Conexão:** avisar o computador também quando o cancelamento em "Conectando" cruza com a resposta dele, o que hoje o

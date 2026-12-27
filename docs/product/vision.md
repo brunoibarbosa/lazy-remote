@@ -31,7 +31,8 @@ requisitos. -->
 
 ## Escopo
 
-- Agente/servidor no Windows (Go) para captura de tela, autenticação local e injeção de eventos de mouse e teclado.
+- Agente/servidor no Windows (Go) para captura de tela, autenticação local e injeção de eventos de mouse e teclado, com
+  janela, ícone ao lado do relógio e avisos.
 - Aplicativo Android (Kotlin + Jetpack Compose) para conexão na LAN, exibição do stream da tela, gestos de mouse, teclado virtual com barra de teclas especiais e uso de um teclado e um mouse ligados ao celular.
 
 ## Fora do escopo

@@ -7,7 +7,9 @@ em adr/. -->
 
 O **Lazy Remote** é um sistema cliente-servidor para controle remoto de um computador Windows a partir de um
 dispositivo Android na mesma rede local (LAN), sem infraestrutura externa. O host (`host-windows/`) e o aplicativo
-(`android-app/`) estão implementados. A versão 0.1.0 e a captura DXGI foram conferidas em computador e aparelho reais
+(`android-app/`) estão implementados. No Windows, o host tem uma janela, um ícone ao lado do relógio e avisos
+([SPEC-014](../specs/SPEC-014-windows-window.md)); o terminal fica para diagnóstico. A versão 0.1.0 e a captura DXGI
+foram conferidas em computador e aparelho reais
 ([VAL-001](../quality/validations/VAL-001-mvp-device-validation.md),
 [VAL-002](../quality/validations/VAL-002-dxgi-capture-validation.md)). O aplicativo do protocolo 3 foi conferido no
 aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)), e a entrada real, no Windows
@@ -19,13 +21,15 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
 
 | Componente | Responsabilidade | Depende de |
 |---|---|---|
-| `host-windows/` (Go, um processo, sem CGO) | Servidor TCP/TLS na LAN, pareamento por PIN, celulares autorizados, sessão e revogação, captura e codificação da tela, injeção de mouse e teclado | APIs do Windows por `syscall` (DXGI, GDI, `SendInput`); `ffmpeg`, só com a opção `-codec h264` |
+| `host-windows/` (Go, um processo, sem CGO) | Servidor TCP/TLS na LAN, pareamento por PIN, celulares autorizados, sessão e revogação, captura e codificação da tela, injeção de mouse e teclado, e a janela, o ícone ao lado do relógio e os avisos | APIs do Windows por `syscall` (DXGI, GDI, `SendInput`, registro); Wails 3 e WebView2, na janela; `ffmpeg`, só com a opção `-codec h264` |
 | ↳ núcleo (`internal/protocol`, `pairing`, `session`, `input`, `video`, `lan`, `clock`) | Regras e cálculos; define as portas `Capturer`, `Encoder`, `Injector`, `Clock`; codifica JPEG em Go puro (`jpegn`) | Nada do Windows ([ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md)) |
-| ↳ adaptadores (`internal/server`, `search`, `security`, `authorized`, `options`, `console` e `adapters/*`) | Rede, resposta à procura dos celulares, nome e interfaces de rede do computador, certificado do host, lista de celulares autorizados em arquivo, opções de linha de comando, interface no terminal, monitores, captura DXGI/GDI, H.264 pelo processo `ffmpeg`, `SendInput` | Núcleo e sistema operacional |
+| ↳ janela (`internal/window`, `window/page`, `present`, `settings`, `startup`, `noticekeys`, `icon`) | O que a janela, o ícone, o menu e os avisos mostram e o que cada clique faz; as telas em HTML, CSS e JavaScript; o que o terminal e a janela dizem igual; as opções guardadas, o início com o Windows, a limpeza de uma chave dos avisos e o desenho do ícone | Núcleo; nada do Windows nem do Wails ([ADR-0016](adr/ADR-0016-windows-window.md)) |
+| ↳ adaptadores (`internal/server`, `search`, `security`, `authorized`, `options`, `console` e `adapters/*`) | Rede, resposta à procura dos celulares, nome e interfaces de rede do computador, certificado do host, lista de celulares autorizados em arquivo, opções de linha de comando, interface no terminal, monitores, captura DXGI/GDI, H.264 pelo processo `ffmpeg`, `SendInput`, janela, ícone e avisos pelo Wails (só `adapters/wailsui`), registro do usuário, pedido para manter o computador acordado, mensagens do Windows e janela de terminal | Núcleo, janela e sistema operacional |
+| WebView2 (Microsoft Edge, instalado no Windows e atualizado pela Microsoft) | Mostra a janela, em processos próprios, e guarda os arquivos de trabalho dele em `%LOCALAPPDATA%\LazyRemote\WebView2` | A página que vai dentro do programa |
 | `android-app/` (Kotlin + Jetpack Compose) | Procura dos computadores conhecidos, conexão e pareamento, decodificação e exibição do vídeo, gestos, teclado virtual, teclado e mouse ligados ao celular, modo imersivo, configurações e reconexão | Android SDK (`MediaCodec`, `SurfaceView`, câmera, Android Keystore) |
 | ↳ `:protocol` e `:client-core` (Kotlin/JVM) | Mensagens do protocolo e da procura; computadores conhecidos e situação de cada um, caminho da primeira tela até a sessão, escolha da conexão que segue e da rede por onde sai, reconexão; disposição e avisos da tela da sessão, gestos, conversão de coordenadas, teclado e mouse ligados ao celular e configurações | Nada do Android ([ADR-0006](adr/ADR-0006-android-client-architecture.md)) |
 | ↳ `:app` (Android) | Interface Compose e adaptadores Android (socket TLS, procura em UDP, redes do celular, decodificador, câmera com CameraX e ZXing, teclas e mouse, chaves no Android Keystore, preferências) | `:protocol`, `:client-core`, Android SDK |
-| Especificações e contrato de protocolo ([SPEC-001](../specs/SPEC-001-session-protocol.md) a [SPEC-013](../specs/SPEC-013-app-icon.md); estado em cada documento) | Formato exato dos quadros e mensagens de controle, vídeo, entrada e tempo, e comportamento funcional do produto | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0003](adr/ADR-0003-input-event-protocol.md), [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md), [ADR-0014](adr/ADR-0014-authorized-phones.md) |
+| Especificações e contrato de protocolo ([SPEC-001](../specs/SPEC-001-session-protocol.md) a [SPEC-014](../specs/SPEC-014-windows-window.md); estado em cada documento) | Formato exato dos quadros e mensagens de controle, vídeo, entrada e tempo, e comportamento funcional do produto | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0003](adr/ADR-0003-input-event-protocol.md), [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md), [ADR-0014](adr/ADR-0014-authorized-phones.md) |
 
 ## Fronteiras e contratos
 
@@ -43,9 +47,9 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
 - **Pareamento:** PIN de 6 dígitos de uso único e validade de 10 min, bloqueio de 5 min por IP após 5 falhas, token
   de sessão em memória para reconexão, certificado do host fixado no cliente após o primeiro pareamento, uma sessão
   ativa por vez. ([ADR-0004](adr/ADR-0004-pairing-and-session-security.md))
-- **Celular autorizado:** com a opção `-pin once` do host, o celular que acerta o PIN entra na lista do computador e
-  depois começa a sessão sem PIN. Ele é reconhecido por uma chave do Android Keystore, apresentada como certificado do
-  cliente no TLS. ([ADR-0014](adr/ADR-0014-authorized-phones.md))
+- **Celular autorizado:** com o PIN só na primeira vez (chave da janela, ou `-pin once` no terminal), o celular que
+  acerta o PIN entra na lista do computador e depois começa a sessão sem PIN. Ele é reconhecido por uma chave do Android
+  Keystore, apresentada como certificado do cliente no TLS. ([ADR-0014](adr/ADR-0014-authorized-phones.md))
 - **Vídeo:** `Capturer` (DXGI Desktop Duplication por saída, com GDI como alternativa para a região) → `Encoder` (JPEG
   em Go puro com SIMD, padrão e sempre disponível; H.264 via `ffmpeg`, só com a opção `-codec h264` ao iniciar o host).
   A região capturada é uma fonte selecionável: o desktop virtual inteiro (composto) ou um monitor.
@@ -55,9 +59,17 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
   teclado ligado ao celular vão pela posição, e o Windows aplica o idioma dele; `Injector` como única saída para
   `SendInput`. ([ADR-0003](adr/ADR-0003-input-event-protocol.md),
   [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md))
+- **Janela:** o que a janela, o ícone, o menu e os avisos mostram é calculado em Go (`internal/window`), sem Windows e
+  sem Wails. Só `adapters/wailsui` importa o Wails: ele entrega o estado à página e recebe dela uma lista fechada de
+  comandos, só da própria página. A página não decide nada sobre PIN, sessão ou autorização, não carrega nada de fora do
+  programa e não recebe nenhuma permissão do navegador. A janela não abre nenhuma porta.
+  ([ADR-0016](adr/ADR-0016-windows-window.md), [SPEC-014](../specs/SPEC-014-windows-window.md#segurança))
+- **Terminal:** com `-terminal`, o mesmo programa funciona só em uma janela de terminal, sem a janela do programa, o
+  ícone e os avisos, para diagnóstico. ([ADR-0016](adr/ADR-0016-windows-window.md))
 - **Isolamento de testes:** só o executável do host importa o adaptador real de `SendInput`; uma verificação em
-  `scripts/verify.sh` impede que testes dependam dele. ([ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md),
-  [RULE-002](../product/rules.md))
+  `scripts/verify.sh` impede que testes dependam dele. A mesma verificação impede que o Wails saia do adaptador dele e
+  que um teste use a pasta ou o registro do usuário. ([ADR-0005](adr/ADR-0005-host-boundaries-and-packages.md),
+  [ADR-0016](adr/ADR-0016-windows-window.md), [RULE-002](../product/rules.md))
 
 ## Fluxo de dados
 
@@ -102,6 +114,7 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
 | [ADR-0013](adr/ADR-0013-app-preferences.md) | Escolhas do usuário no aplicativo guardadas em `SharedPreferences`, em arquivo próprio e fora das cópias de segurança | Accepted |
 | [ADR-0014](adr/ADR-0014-authorized-phones.md) | O computador escolhe entre PIN em toda sessão e só na primeira vez; o celular autorizado é reconhecido por uma chave do Android Keystore, apresentada no TLS (acrescenta uma segunda forma de começar uma sessão ao ADR-0004) | Accepted |
 | [ADR-0015](adr/ADR-0015-computer-identity-and-search.md) | O computador é reconhecido pela impressão digital do certificado, e não pelo endereço; o app o procura na rede local por UDP; o QR Code leva até três endereços; protocolo na versão 4 com o nome do computador (altera pontos dos ADRs 0001, 0004, 0006, 0007 e 0014) | Accepted |
+| [ADR-0016](adr/ADR-0016-windows-window.md) | Janela do programa do Windows em HTML, com o Wails 3 e o WebView2, no mesmo programa em Go; o terminal fica para diagnóstico (a regra 7 do ADR-0005 passa a valer só para ele) | Accepted |
 
 O mantenedor confirmou, ao aceitar o [ADR-0004](adr/ADR-0004-pairing-and-session-security.md), o risco de interposição
 ativa no primeiro pareamento (modelo TOFU) e a restrição de uma sessão ativa por vez. O texto do ADR ainda diz "a
@@ -131,14 +144,25 @@ ambiente do mantenedor passam pelo gate de operação irreversível ([safety](..
 | App em outros aparelhos: outras versões do Android, navegação por botões, outros teclados de tela e bordas reservadas (SPEC-009 AC-25) | [VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md) |
 | Margens do app no Android 15 ou mais novo, que desenha os apps por trás das barras do sistema (sem aparelho para conferir) | [Mudanças do Android 15](https://developer.android.com/about/versions/15/behavior-changes-15) |
 | Custo isolado do TLS na latência (a latência medida já inclui o TLS) | [ADR-0004](adr/ADR-0004-pairing-and-session-security.md) |
-| Aviso do firewall do Windows na primeira execução do host | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md) |
+| Aviso do firewall do Windows na primeira execução do host e quando o executável muda de nome ou de pasta | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0016](adr/ADR-0016-windows-window.md) |
 | Efeito de `KEY_LOW_LATENCY` na decodificação H.264 do aparelho | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
 | Banda dos quadros H.264 repetidos com a tela parada | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
+| Janela no computador: avisos com botão, clique e menu do ícone, nome sem emojis no aviso e a chave do registro que os avisos dividem com outros programas | [ADR-0016](adr/ADR-0016-windows-window.md), por `VAL` |
+| Fim em ordem quando o Windows desliga ou o usuário sai dele, também com a janela fechada | [ADR-0016](adr/ADR-0016-windows-window.md), com o pedido simulado e por `VAL` |
+| Arquivo ou endereço arrastado para a janela | [ADR-0016](adr/ADR-0016-windows-window.md), por `VAL` |
+| Computador sem o WebView2 (falta simulada), outra escala de tela e Windows 11 | [ADR-0016](adr/ADR-0016-windows-window.md), por teste e por `VAL` quando houver onde |
+| Código de `pkg/w32`, do Wails, sem o texto da licença: decisão do mantenedor antes da versão | [RES-010](../knowledge/research/RES-010-windows-window-toolkit.md#bibliotecas-e-licenças) |
+| Tecla Windows, `Alt`+`Tab`, mouse e teclado pela janela, vídeo pela rede e janela grande, antes do papel de controlador | [ADR-0016](adr/ADR-0016-windows-window.md) |
 
 ## Restrições
 
-- Host Go compatível com `CGO_ENABLED=0` no Windows.
+- Host Go compatível com `CGO_ENABLED=0` no Windows. O Go mínimo é o de `host-windows/go.mod`, hoje 1.26, que o Wails
+  pede.
+- A janela usa o Wails 3.2.0, com a versão fixa no `go.mod`, sem a ferramenta de linha de comando dele, e o programa é
+  compilado sempre com `-tags production` ([ADR-0016](adr/ADR-0016-windows-window.md)).
+- A janela precisa do Microsoft Edge WebView2, que falta em poucos computadores com Windows 10. Sem ele, uma mensagem
+  diz o que falta e o programa não abre; com `-terminal`, ele funciona.
 - Aplicativo com `minSdk` 29, a primeira versão do Android com TLS 1.3 nativo.
-- Nenhum teste automatizado chama `SendInput` real, abre rede real ou captura a tela do usuário
-  ([RULE-002](../product/rules.md)).
+- Nenhum teste automatizado chama `SendInput` real, abre rede real, captura a tela, abre janela ou aviso, nem usa o
+  registro ou a pasta de configuração do usuário ([RULE-002](../product/rules.md)).
 - `ffmpeg` nunca é obrigatório nem distribuído com o host.

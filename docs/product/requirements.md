@@ -379,6 +379,35 @@ mostra um desenho genérico no lugar.
 
 - O desenho, as camadas e as cores estão na [SPEC-013](../specs/SPEC-013-app-icon.md).
 
+### FR-013 — Janela do programa do Windows
+
+#### Requisito
+
+O programa do Windows deve ter uma janela para conectar um celular, acompanhar e encerrar a sessão, cuidar dos aparelhos
+autorizados e escolher as opções. Fora da janela, um ícone ao lado do relógio e um aviso do Windows dizem se há alguém
+controlando o computador.
+
+#### Motivação
+
+Atende ao objetivo O4 da visão. O terminal depende da fonte e do tamanho para mostrar o QR Code, some no meio das outras
+janelas e pede teclas que ninguém conhece. Quem deixa o computador ligado precisa saber, de relance, se há uma sessão.
+
+#### Critérios de verificação
+
+- Sem abrir um terminal, o usuário vê o PIN e o QR Code, encerra a sessão, remove um aparelho e muda as opções.
+- Com a janela fechada, o programa continua pronto para conectar, e o ícone diz se há uma sessão.
+- O usuário é avisado quando um aparelho conecta, e pode encerrar a sessão pelo aviso.
+- O programa pode abrir junto com o Windows, se o usuário escolher.
+- As escolhas continuam valendo depois de fechar e abrir o programa.
+
+#### Observações
+
+- O mantenedor decidiu em 2026-12-27 que a janela entra na versão 0.2.0 e aprovou as telas no mesmo dia.
+- O terminal continua, para diagnóstico.
+- A tecnologia da janela está no [ADR-0016](../architecture/adr/ADR-0016-windows-window.md), e o comportamento, na
+  [SPEC-014](../specs/SPEC-014-windows-window.md).
+- O programa do Windows como controlador de outros aparelhos fica para depois ([roadmap](roadmap.md#depois)).
+
 ## Requisitos não funcionais
 
 ### NFR-001 — Responsividade e latência interativa na rede local
