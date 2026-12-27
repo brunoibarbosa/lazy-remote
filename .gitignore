@@ -19,6 +19,7 @@ desktop.ini
 # /build/
 /dist/
 host-windows/dist/
+host-windows/*.exe
 
 # Android
 android-app/.gradle/
