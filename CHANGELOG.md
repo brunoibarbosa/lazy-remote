@@ -60,6 +60,8 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 - Conexão que cai no meio de uma mensagem não encerra mais a sessão: o app reconecta sem pedir outro PIN (SPEC-001).
 - Host: ao trocar de monitor, a imagem do monitor anterior não aparece mais como se fosse a do escolhido, e a última
   mudança da tela sempre chega ao celular (SPEC-003).
+- Host: o QR Code do terminal não tem mais linhas claras dentro do preto, que em algumas letras atrapalhavam a leitura
+  (SPEC-002).
 - Host: a rolagem horizontal usa o código certo do Windows (SPEC-004).
 - Host: um clique não cai em outro lugar quando o movimento que vem antes dele é recusado, e soltar um botão ou tecla
   que a sessão não pressionou não tem efeito (SPEC-004, SPEC-005).

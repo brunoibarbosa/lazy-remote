@@ -408,32 +408,43 @@ func qrLines(content string) string {
 	return renderQR(code.Bitmap())
 }
 
-// Terminal colors that keep the code readable on any theme: black modules on a
-// white background, which includes the quiet zone of the bitmap.
+// Terminal colors that keep the code readable on any theme: black modules on a white background, which includes the
+// quiet zone of the bitmap. The second pair draws the same with the colors changed over.
 const (
-	qrColors = "\x1b[30;47m"
-	qrReset  = "\x1b[0m"
-	qrIndent = "  "
+	qrColors   = "\x1b[30;47m"
+	qrInverted = "\x1b[37;40m"
+	qrReset    = "\x1b[0m"
+	qrIndent   = "  "
 )
 
-// renderQR draws two matrix rows per text line with half blocks.
+// renderQR draws two matrix rows per text line with half blocks. In some fonts a block doesn't reach the end of its
+// character cell, but the background does. So where black goes on into the next line it is always background: a block
+// would leave a white line across the code, which a camera with too much light makes wider.
 func renderQR(matrix [][]bool) string {
+	black := func(y, x int) bool { return y >= 0 && y < len(matrix) && matrix[y][x] }
 	var b strings.Builder
 	for y := 0; y < len(matrix); y += 2 {
-		b.WriteString(qrIndent + qrColors)
+		b.WriteString(qrIndent)
+		colors := ""
 		for x := range matrix[y] {
-			top := matrix[y][x]
-			bottom := y+1 < len(matrix) && matrix[y+1][x]
-			switch {
+			want, block := qrColors, " "
+			switch top, bottom := matrix[y][x], black(y+1, x); {
 			case top && bottom:
-				b.WriteString("█")
+				want = qrInverted
+			case top && black(y-1, x):
+				want, block = qrInverted, "▄"
 			case top:
-				b.WriteString("▀")
+				block = "▀"
+			case bottom && black(y+2, x):
+				want, block = qrInverted, "▀"
 			case bottom:
-				b.WriteString("▄")
-			default:
-				b.WriteString(" ")
+				block = "▄"
 			}
+			if want != colors {
+				b.WriteString(want)
+				colors = want
+			}
+			b.WriteString(block)
 		}
 		b.WriteString(qrReset + "\n")
 	}

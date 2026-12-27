@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	qrcode "github.com/skip2/go-qrcode"
 
@@ -144,27 +145,56 @@ func TestReadCommandsRevokesWithoutEnter(t *testing.T) {
 	}
 }
 
+// qrCell is one character of the QR Code: a block drawn with ink over the background of its cell.
+type qrCell struct {
+	block    rune
+	inverted bool
+}
+
+// top and bottom say whether each half of the cell is black.
+func (c qrCell) top() bool    { return (c.block == '▀') != c.inverted }
+func (c qrCell) bottom() bool { return (c.block == '▄') != c.inverted }
+
+// qrCells reads the characters of the QR Code drawn on screen, each with its colors.
+func qrCells(t *testing.T, lines []string) [][]qrCell {
+	t.Helper()
+	var cells [][]qrCell
+	for _, line := range lines {
+		line, indented := strings.CutPrefix(line, qrIndent)
+		line, closed := strings.CutSuffix(line, qrReset)
+		if !indented || !closed {
+			t.Fatalf("QR line without its margin or with its colors left on: %q", line)
+		}
+		var row []qrCell
+		inverted := false
+		for line != "" {
+			if rest, ok := strings.CutPrefix(line, qrColors); ok {
+				line, inverted = rest, false
+				continue
+			}
+			if rest, ok := strings.CutPrefix(line, qrInverted); ok {
+				line, inverted = rest, true
+				continue
+			}
+			block, size := utf8.DecodeRuneInString(line)
+			if !strings.ContainsRune("▀▄ ", block) {
+				t.Fatalf("unexpected rune %q in QR line", block)
+			}
+			row, line = append(row, qrCell{block, inverted}), line[size:]
+		}
+		cells = append(cells, row)
+	}
+	return cells
+}
+
 // decodeQR rebuilds the module matrix from the half blocks drawn on screen.
 func decodeQR(t *testing.T, lines []string) [][]bool {
 	t.Helper()
 	var matrix [][]bool
-	for _, line := range lines {
-		line = strings.TrimPrefix(line, qrIndent+qrColors)
-		line = strings.TrimSuffix(line, qrReset)
+	for _, row := range qrCells(t, lines) {
 		var top, bottom []bool
-		for _, r := range line {
-			switch r {
-			case '█':
-				top, bottom = append(top, true), append(bottom, true)
-			case '▀':
-				top, bottom = append(top, true), append(bottom, false)
-			case '▄':
-				top, bottom = append(top, false), append(bottom, true)
-			case ' ':
-				top, bottom = append(top, false), append(bottom, false)
-			default:
-				t.Fatalf("unexpected rune %q in QR line", r)
-			}
+		for _, cell := range row {
+			top, bottom = append(top, cell.top()), append(bottom, cell.bottom())
 		}
 		matrix = append(matrix, top, bottom)
 	}
@@ -194,6 +224,30 @@ func holdsQR(t *testing.T, screen, content string) bool {
 		t.Fatalf("qrcode.New: %v", err)
 	}
 	return lines != nil && matrixEqual(decodeQR(t, lines), code.Bitmap())
+}
+
+// SPEC-002 AC-2 and AC-22: a camera has to read the code in the fonts whose blocks don't fill the character cell. Black
+// that goes on from one line of text to the next is the background of both cells, with nothing to show between them.
+func TestQRCodeHasNoWhiteLineInsideTheBlack(t *testing.T) {
+	for _, content := range []string{"192.168.0.10:47321", "192.168.100.100/172.16.100.100/10.100.100.100:47321"} {
+		lines := strings.Split(strings.TrimSuffix(qrLines(content), "\n"), "\n")
+		cells, crossed := qrCells(t, lines), 0
+		for y := range cells[:len(cells)-1] {
+			for x, above := range cells[y] {
+				below := cells[y+1][x]
+				if !above.bottom() || !below.top() {
+					continue
+				}
+				crossed++
+				if !above.inverted || !below.inverted {
+					t.Errorf("%s: line %d, column %d: black drawn as a block at the edge of the cell", content, y, x)
+				}
+			}
+		}
+		if crossed == 0 {
+			t.Errorf("%s: no black crosses two lines, so this test saw nothing", content)
+		}
+	}
 }
 
 // SPEC-002 AC-2 and AC-22: the QR Code holds only the addresses, without the PIN: "IP:port" with one, and with more the
