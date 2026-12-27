@@ -52,6 +52,9 @@ Em ordem de prioridade:
 
 ## Depois
 
+- **O programa do Windows também como controlador:** controlar outros computadores e celulares a partir dele, como o
+  aplicativo do celular controla o computador hoje. Para ser controlado, o celular precisa mostrar a própria tela e
+  receber toques e teclas de outro aparelho.
 - **Manutenção:** detector de corrida no CI do host, atualização automática das dependências de Go e do app, código sem
   uso, comentários em português e identificadores de documentos no código, e a biblioteca de QR Code do host, cuja
   última versão é de 2020.

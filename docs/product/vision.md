@@ -11,6 +11,8 @@ Controlar rapidamente um computador Windows à distância dentro de casa (para u
 
 O **Lazy Remote** permite visualizar e controlar um computador Windows pelo celular Android na rede local com baixa latência, oferecendo interação natural por toque (trackpad virtual e toque direto) e teclado virtual completo. Com um teclado e um mouse ligados ao celular, ele serve de tela, sem os botões do aplicativo à vista.
 
+Mais adiante, os papéis deixam de ser fixos: o programa do Windows também vai controlar outros computadores e celulares, e o celular também vai poder ser controlado.
+
 ## Objetivos
 
 <!-- Resultados que o produto busca. Cada objetivo recebe um identificador local (O1, O2...) para ser citado pelos
@@ -36,6 +38,7 @@ requisitos. -->
 
 - Acesso pela internet aberta / servidor de relay na nuvem (na etapa inicial; foco exclusivo em LAN).
 - Suporte a Linux ou macOS como host (na etapa inicial; foco exclusivo em Windows).
+- Controlar outros computadores e celulares a partir do Windows (na etapa inicial; planejado no [roadmap](roadmap.md#depois)).
 - Recursos avançados ainda não decididos (áudio remoto, transferência de arquivos, sessão como Serviço do Windows para UAC) — pendentes de especificação futura.
 
 ## Restrições
