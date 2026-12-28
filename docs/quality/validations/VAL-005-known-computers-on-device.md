@@ -3,7 +3,7 @@ id: VAL-005
 title: App do protocolo 4 conferido no aparelho
 type: real-environment
 created: 2026-12-26
-updated: 2026-12-26
+updated: 2026-12-27
 related: [SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-008, SPEC-009, SPEC-010, SPEC-011, SPEC-012, RES-005, RES-008, RES-009, VAL-003, VAL-004]
 ---
 
@@ -58,6 +58,8 @@ programa.
 9. Com o app e o host já corrigidos, um programa abriu o leitor e conferiu a luz que o app pede à câmera, ao abrir e na
    volta do segundo plano. Depois o mantenedor leu o QR Code do host do produto, digitou o PIN, abriu a sessão e a
    encerrou pelo celular.
+10. No uso do app, o mantenedor conferiu o nome do computador dele na lista, a lista sem computadores e o TalkBack com a
+    situação mudando. Ele confirmou os três em 2026-12-27.
 
 Os programas da conferência não fazem parte do repositório.
 
@@ -75,7 +77,7 @@ observação diz o que viu e, quando é o caso, o que ficou de fora.
 |---|---|---|
 | SPEC-012 AC-6 | parcial | Um desconhecido no endereço de um conhecido não recebe nada, e o PIN fica preso a quem respondeu (N7, N8). Dois desconhecidos no primeiro pareamento não foram conferidos no aparelho |
 | SPEC-012 AC-7 | parcial | O computador guardado pela versão anterior continuou na lista depois da atualização, e o toque nele abriu a sessão sem PIN. Juntar entradas repetidas não foi conferido no aparelho |
-| SPEC-012 AC-9 | parcial | O nome que o host de teste manda aparece na lista e nas telas (N1). O que o Windows dá ao computador de verdade não foi conferido na tela |
+| SPEC-012 AC-9 | aprovado | O nome que o host de teste manda aparece na lista e nas telas (N1), e o que o Windows dá ao computador do mantenedor, na lista |
 | SPEC-012 AC-10 | parcial | Sem nome, a lista e as outras telas mostram o endereço (N13). Caracteres invisíveis e nomes iguais não foram conferidos no aparelho |
 | SPEC-012 AC-11 | aprovado | O nome na lista, no PIN, em `"Conectando"`, no fim, em `"Esquecer … ?"`, em `"Opções de …"` e no aviso (N1, N7, N14, N17). Sem nome, o endereço (N13) |
 | SPEC-012 AC-13 | aprovado | Host de teste: sem o túnel do cabo, achado pela rede, sem aviso nem PIN, e depois pelo endereço aprendido (N4). Computador de verdade: sem a internet pelo cabo, achado no outro endereço e conectado em 0,6 s, pedindo só o PIN |
@@ -86,8 +88,8 @@ observação diz o que viu e, quando é o caso, o que ficou de fora.
 | SPEC-012 AC-19 | parcial | `"Procurando…"` por uns 2 s e `"Disponível"`. `"Fora da rede"` 8,0 s depois de o computador parar de responder e 9,6 s depois de desligado; de volta a `"Disponível"` em 0,6 s e em 4,8 s (N2). Sem rede local na lista, não foi conferido |
 | SPEC-012 AC-20 | parcial | `"visto hoje às …"`, com a hora do celular (N2). `"visto ontem"` e as datas não foram conferidos |
 | SPEC-012 AC-21 | parcial | `"Não respondeu"` com o cartão de erro, que some ao sair da lista e voltar (S2) |
-| SPEC-012 AC-23 | parcial | Nome, situação, `"Conectar"` (menos em `"Fora da rede"`) e os três pontos, com `"Esquecer computador"` e a confirmação; tocar na linha conecta (N1, N2, N13). O estado sem computadores não apareceu: a lista nunca ficou vazia |
-| SPEC-012 AC-24 | parcial | O nome e a situação da linha chegam a um leitor de tela (lidos sem ligar o TalkBack); com a letra em 2, `"Conectar"` passa para baixo (N14). A situação mudando sozinha durante a leitura não foi conferida |
+| SPEC-012 AC-23 | aprovado | Nome, situação, `"Conectar"` (menos em `"Fora da rede"`) e os três pontos, com `"Esquecer computador"` e a confirmação; tocar na linha conecta (N1, N2, N13). O mantenedor conferiu a lista sem computadores |
+| SPEC-012 AC-24 | aprovado | O nome e a situação da linha chegam a um leitor de tela; com a letra em 2, `"Conectar"` passa para baixo (N14). O mantenedor conferiu o TalkBack com a situação mudando sozinha |
 | SPEC-012 AC-30 | parcial | Uma rodada de perguntas a cada 5,0 s com a lista à vista; nenhuma em `"Digitar endereço"`, no leitor de QR Code, nas configurações, em segundo plano e na sessão; na volta à lista, na hora (N3). Os tempos dentro de uma tentativa e a pergunta na volta da rede não foram medidos |
 | SPEC-012 AC-31 | parcial | Fora de uma tentativa, só pergunta com a lista à vista e o app em primeiro plano (N3). Sem rede local e sem computador conhecido, não foi conferido |
 | SPEC-012 AC-35 | parcial | Conectou pelo Wi-Fi e pelo cabo USB que compartilha a internet (N4, computador de verdade). Com o Wi-Fi desligado na sessão, mostrou `"Conexão perdida. Esperando a rede voltar…"`, sem tentativas, e a sessão voltou 6,2 s depois de ele ser ligado (N6). O Wi-Fi sem internet não foi conferido com o app |
@@ -105,7 +107,9 @@ observação diz o que viu e, quando é o caso, o que ficou de fora.
 | SPEC-006 AC-10 | aprovado | Com a VAL-004, como explicado abaixo |
 | SPEC-008 AC-5, AC-11 | aprovado | O modo imersivo continua durante as tentativas, e o primeiro Voltar sai dele (N18; de novo em I3 e I5) |
 | SPEC-008 AC-20 | parcial | Ligado com a sessão aberta, o mouse do mantenedor, que o Android apresenta como teclado, gerou um aviso só, `"Mouse conectado"`. O teclado do celular abre com ele ligado. Outros nomes de aparelho não foram conferidos no aparelho |
+| SPEC-009 AC-27 | aprovado | Sem rede local, `"Esperando a rede voltar…"`, sem tentativa (N6). Com ela, a tentativa numerada (N18) |
 | SPEC-011 AC-15 | aprovado | Sem PIN depois de fechar o app à força (N9) e de reiniciar o host de teste (na atualização). O reinício do celular está na VAL-003 |
+| SPEC-011 AC-18 | parcial | Com o computador em outro endereço, a lista conecta sem PIN e sem aviso (N4). `"Conectar de novo"` nesse caso e a lista de celulares do computador não foram conferidos |
 
 **Leitor de QR Code.** Na primeira medida, à distância normal, o leitor novo leu 20 de 20 vezes, em no máximo 1,4 s, e o
 tempo por quadro ficou abaixo de 100 ms no p95. Inclinado e com letra que deixa falha entre as linhas, não atendeu o
@@ -188,9 +192,9 @@ letra. O app não pediu orientação nenhuma.
 
 ## Conclusão
 
-Ficam **aprovados** SPEC-012 AC-11, AC-13 e AC-40, SPEC-002 AC-20 e AC-31, SPEC-008 AC-5 e AC-11, SPEC-011 AC-15, o
-registro sem dados sensíveis e, no ambiente real, com a VAL-004, SPEC-006 AC-10. Os demais da primeira tabela ficam
-**atendidos em parte**.
+Ficam **aprovados** SPEC-012 AC-9, AC-11, AC-13, AC-23, AC-24 e AC-40, SPEC-002 AC-20 e AC-31, SPEC-008 AC-5 e AC-11,
+SPEC-009 AC-27, SPEC-011 AC-15, o registro sem dados sensíveis e, no ambiente real, com a VAL-004, SPEC-006 AC-10. Os
+demais da primeira tabela ficam **atendidos em parte**.
 
 No `conhost`, o leitor de QR Code novo atende os experimentos E1, E3 e E7 da RES-009, medidos na primeira versão, e o E4
 e o E5, refeitos em parte com a luz e o desenho das correções. Com elas não foram medidos o celular deitado e de cabeça
@@ -204,7 +208,9 @@ Ficam pendentes:
   [RES-008](../../knowledge/research/RES-008-finding-the-computer-on-the-local-network.md#experimentos)).
 - O Windows Terminal, o vídeo em H.264 (SPEC-003 AC-30 e SPEC-009 AC-13) e a latência medida pelo app (SPEC-004 AC-12,
   SPEC-005 AC-10 e SPEC-007 AC-17).
-- No aparelho: o nome que o Windows dá ao computador (SPEC-012 AC-9), a lista sem computadores (SPEC-012 AC-23), a
-  leitura do QR Code sem internet (SPEC-002 AC-26), a situação mudando com o TalkBack ligado (SPEC-012 AC-24) e o Voltar
-  no PIN depois do QR Code e no fim de uma reconexão (SPEC-002 AC-18).
+- No aparelho: a leitura do QR Code sem internet (SPEC-002 AC-26), o Voltar no PIN depois do QR Code e no fim de uma
+  reconexão (SPEC-002 AC-18), `"Conectar de novo"` com o computador em outro endereço e a lista de celulares do
+  computador (SPEC-011 AC-18), dois desconhecidos no primeiro pareamento (SPEC-012 AC-6) e o Wi-Fi sem internet
+  (SPEC-012 AC-35).
+- Outros mouses que se apresentam como teclado (SPEC-008 AC-20).
 - O que a VAL-003 e a VAL-004 deixaram pendente e esta conferência não tocou.

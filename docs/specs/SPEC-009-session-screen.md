@@ -1,9 +1,9 @@
 ---
 id: SPEC-009
 title: Tela da sessão nos modos retrato e paisagem
-status: Approved
+status: Implemented
 created: 2026-12-23
-updated: 2026-12-26
+updated: 2026-12-27
 related: [FR-002, FR-003, FR-004, FR-005, FR-008, NFR-001, RULE-002, ADR-0006, ADR-0011, SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-008]
 superseded_by:
 ---

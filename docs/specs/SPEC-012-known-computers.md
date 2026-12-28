@@ -1,9 +1,9 @@
 ---
 id: SPEC-012
 title: Computadores conhecidos e procura na rede
-status: Approved
+status: Implemented
 created: 2026-12-26
-updated: 2026-12-26
+updated: 2026-12-27
 related: [FR-001, FR-010, FR-011, RULE-001, RULE-002, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0014, ADR-0015, RES-006, RES-008, SPEC-001, SPEC-002, SPEC-006, SPEC-010, SPEC-011]
 superseded_by:
 ---

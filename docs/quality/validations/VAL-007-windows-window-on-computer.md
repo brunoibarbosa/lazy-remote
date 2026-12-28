@@ -63,8 +63,9 @@ Os programas da conferência não fazem parte do repositório.
 | SPEC-014 AC-24 | aprovado | Conexão com o PIN do terminal, `Ctrl`+`C`, fechar no `X` e a recusa de `-pin` sem `-terminal`. Na cópia, uma falha ao iniciar e outra depois ficaram à vista até uma tecla |
 | SPEC-014 AC-28 | aprovado | A janela encolheu na sessão, voltou ao tamanho de antes e não apareceu quando estava fechada |
 
-Com o programa aberto e os avisos já usados, a chave do registro que a biblioteca dos avisos divide com outros programas
-não apontava para ele ([RES-010](../../knowledge/research/RES-010-windows-window-toolkit.md#avisos-do-windows)).
+Fora dos critérios, o clique com o botão esquerdo no ícone abriu a janela. Com o programa aberto e os avisos já usados,
+a chave do registro que a biblioteca dos avisos divide com outros programas não apontava para ele
+([RES-010](../../knowledge/research/RES-010-windows-window-toolkit.md#avisos-do-windows)).
 
 ## Defeitos encontrados
 
