@@ -8,9 +8,10 @@ O código e os testes de todos os itens estão prontos. Os quatro primeiros fora
 ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)) e com entrada real no Windows
 ([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)). O quinto
 ([VAL-005](../quality/validations/VAL-005-known-computers-on-device.md)) e o sexto
-([VAL-006](../quality/validations/VAL-006-app-icon-on-device.md)) foram conferidos no aparelho. As três primeiras
-conferências deixaram critérios atendidos em parte. Falta completá-los e conferir a janela do Windows, um computador
-ligado por Wi-Fi e o vídeo em H.264. O que mudou está no [histórico de mudanças](../../CHANGELOG.md).
+([VAL-006](../quality/validations/VAL-006-app-icon-on-device.md)) foram conferidos no aparelho, e o sétimo, no
+computador ([VAL-007](../quality/validations/VAL-007-windows-window-on-computer.md)). As três primeiras conferências
+deixaram critérios atendidos em parte. Falta completá-los e conferir um computador ligado por Wi-Fi e o vídeo em H.264.
+O que mudou está no [histórico de mudanças](../../CHANGELOG.md).
 
 - **Correções do app e do host:** gestos, teclado do celular, pausa, Voltar do Android, lint e CI do app, volta à sessão
   depois de uma queda no meio de uma mensagem, imagem na troca de monitor, rolagem horizontal e revogação.

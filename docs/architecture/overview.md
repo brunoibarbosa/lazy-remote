@@ -14,7 +14,8 @@ foram conferidas em computador e aparelho reais
 [VAL-002](../quality/validations/VAL-002-dxgi-capture-validation.md)). O aplicativo do protocolo 3 foi conferido no
 aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md)), e a entrada real, no Windows
 ([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md)). O do protocolo 4 também foi conferido no aparelho
-([VAL-005](../quality/validations/VAL-005-known-computers-on-device.md)). O que falta está nas
+([VAL-005](../quality/validations/VAL-005-known-computers-on-device.md)), e a janela do host, no computador
+([VAL-007](../quality/validations/VAL-007-windows-window-on-computer.md)). O que falta está nas
 [pendências](#pendências-de-confirmação).
 
 ## Componentes
@@ -147,10 +148,8 @@ ambiente do mantenedor passam pelo gate de operação irreversível ([safety](..
 | Aviso do firewall do Windows na primeira execução do host e quando o executável muda de nome ou de pasta | [ADR-0001](adr/ADR-0001-transport-and-session-protocol.md), [ADR-0016](adr/ADR-0016-windows-window.md) |
 | Efeito de `KEY_LOW_LATENCY` na decodificação H.264 do aparelho | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
 | Banda dos quadros H.264 repetidos com a tela parada | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
-| Janela no computador: avisos com botão, clique e menu do ícone, nome sem emojis no aviso e a chave do registro que os avisos dividem com outros programas | [ADR-0016](adr/ADR-0016-windows-window.md), por `VAL` |
-| Fim em ordem quando o Windows desliga ou o usuário sai dele, também com a janela fechada | [ADR-0016](adr/ADR-0016-windows-window.md), com o pedido simulado e por `VAL` |
-| Arquivo ou endereço arrastado para a janela | [ADR-0016](adr/ADR-0016-windows-window.md), por `VAL` |
-| Computador sem o WebView2 (falta simulada), outra escala de tela e Windows 11 | [ADR-0016](adr/ADR-0016-windows-window.md), por teste e por `VAL` quando houver onde |
+| Clique com o botão esquerdo no ícone ao lado do relógio, que abre a janela | [ADR-0016](adr/ADR-0016-windows-window.md), por `VAL` |
+| Janela em outra escala de tela e no Windows 11 | [ADR-0016](adr/ADR-0016-windows-window.md), por `VAL` quando houver onde |
 | Código de `pkg/w32`, do Wails, sem o texto da licença: decisão do mantenedor antes da versão | [RES-010](../knowledge/research/RES-010-windows-window-toolkit.md#bibliotecas-e-licenças) |
 | Tecla Windows, `Alt`+`Tab`, mouse e teclado pela janela, vídeo pela rede e janela grande, antes do papel de controlador | [ADR-0016](adr/ADR-0016-windows-window.md) |
 

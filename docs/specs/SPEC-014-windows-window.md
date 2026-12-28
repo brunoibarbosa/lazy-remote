@@ -1,7 +1,7 @@
 ---
 id: SPEC-014
 title: Janela do programa do Windows
-status: Approved
+status: Implemented
 created: 2026-12-27
 updated: 2026-12-27
 related: [FR-013, FR-001, FR-005, FR-010, RULE-001, RULE-002, ADR-0005, ADR-0014, ADR-0016, RES-010, SPEC-002, SPEC-003, SPEC-006, SPEC-010, SPEC-011, SPEC-012, SPEC-013]
