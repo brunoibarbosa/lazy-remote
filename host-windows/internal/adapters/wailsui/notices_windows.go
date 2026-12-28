@@ -21,6 +21,9 @@ const refKey = "ref"
 // waitingNotices is how many notices may wait for the one being shown. They only pile up while Windows doesn't answer.
 const waitingNotices = 8
 
+// threadTries is how many threads are tried for the notices.
+const threadTries = 32
+
 // notify shows a notice. The notices only start with the first one: starting them writes in the registry.
 func (u *UI) notify(notice window.Notice) {
 	if !u.noticesTried {
@@ -43,20 +46,50 @@ func (u *UI) startNotices() {
 	if err := service.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
 		log.Printf("window: the notices of Windows did not start: %s", private(err.Error()))
 	} else {
-		u.notices = make(chan window.Notice, waitingNotices)
-		go showNotices(service, u.notices)
+		notices := make(chan window.Notice, waitingNotices)
+		u.notices = notices
+		go func() {
+			if !onFreeThread(func() { showNotices(service, notices) }) {
+				log.Print("window: the notices of Windows did not start: every thread has COM started")
+				for range notices { // so that they don't pile up, as if Windows were only slow
+				}
+			}
+		}()
 	}
 	if u.config.OnNoticesReady != nil {
 		u.config.OnNoticesReady()
 	}
 }
 
-// showNotices shows the notices one at a time, until the program ends. Two at once would meet in the library: the second
-// one doesn't wait for the runtime of Windows that the first one starts, and both write the same file, with their icon.
-// That runtime starts in the thread of the first notice, in a way that the main thread can't take: this one is kept for
-// it.
+// onFreeThread starts work in a thread where nothing started COM yet, which stays only for it, and reports whether it
+// found one. The library starts the runtime of Windows in the thread of its first notice. In one where a driver, or a
+// program that enters all the others, had started COM, it loses that notice, and the second one can end the program.
+func onFreeThread(work func()) bool {
+	found, release := make(chan bool), make(chan struct{})
+	defer close(release) // until here, the threads that did not serve are held, so that each try gets another one
+	for range threadTries {
+		go func() {
+			runtime.LockOSThread()
+			if comStarted() {
+				found <- false
+				<-release
+				runtime.UnlockOSThread()
+				return
+			}
+			found <- true
+			work()
+		}()
+		if <-found {
+			return true
+		}
+	}
+	return false
+}
+
+// showNotices shows the notices one at a time, until the program ends. Two at once would meet in the library: the
+// second one doesn't wait for the runtime of Windows that the first one starts, and both write the same file, with
+// their icon.
 func showNotices(service *notifications.NotificationService, notices <-chan window.Notice) {
-	runtime.LockOSThread()
 	for notice := range notices {
 		send(service, notice)
 	}

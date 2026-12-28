@@ -12,6 +12,7 @@ import (
 var (
 	user32 = syscall.NewLazyDLL("user32.dll")
 	shcore = syscall.NewLazyDLL("shcore.dll")
+	ole32  = syscall.NewLazyDLL("ole32.dll")
 
 	procAdjustWindowRectExForDpi = user32.NewProc("AdjustWindowRectExForDpi")
 	procAllowSetForegroundWindow = user32.NewProc("AllowSetForegroundWindow")
@@ -38,6 +39,7 @@ var (
 	procShowWindow               = user32.NewProc("ShowWindow")
 	procShowWindowAsync          = user32.NewProc("ShowWindowAsync")
 	procGetDpiForMonitor         = shcore.NewProc("GetDpiForMonitor")
+	procCoGetApartmentType       = ole32.NewProc("CoGetApartmentType")
 )
 
 const (
@@ -81,6 +83,7 @@ const (
 	iconResourceVersion      = 0x00030000
 	baseDPI                  = 96
 	mdtEffectiveDPI          = 0
+	apartmentImplicitMTA     = 1
 	singleInstanceNamePrefix = "wails-app-" // as Wails names the window that a second start looks for
 )
 
@@ -131,6 +134,13 @@ func screenFrom(monitor uintptr) screen {
 		dpiX = baseDPI
 	}
 	return screen{bounds: info.monitor, work: info.work, dpi: int(dpiX)}
+}
+
+// comStarted reports whether COM was started in this thread, and not only in another one of the program.
+func comStarted() bool {
+	var kind, qualifier int32
+	result, _, _ := procCoGetApartmentType.Call(uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&qualifier)))
+	return int32(result) >= 0 && qualifier != apartmentImplicitMTA
 }
 
 func monitorOf(r rect, otherwise uintptr) uintptr {

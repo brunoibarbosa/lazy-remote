@@ -30,8 +30,9 @@ em quadros de até 1920×1080: no modo com todas as telas, dois monitores 1920×
 Em 2026-12-27: leitura de páginas (a documentação do Wails, no repositório dele, porque o site respondeu 403); um
 programa de teste em Go com o Wails 3, fora do repositório, compilado só com `go build` e `CGO_ENABLED=0`; e mais dois,
 em uma área de trabalho oculta: um com os pacotes do host, para um terminal próprio, e um com o Wails, para a segurança
-da página. Para comparar memória e abertura, também uma janela simples em Compose. O que não se podia executar, como os
-avisos, foi lido no código. Nenhum teste enviou mouse ou teclado ao Windows, leu teclas nem capturou a tela.
+da página. Para comparar memória e abertura, também uma janela simples em Compose. O que não se podia executar foi lido
+no código. Nenhum desses testes enviou mouse ou teclado ao Windows, leu teclas nem capturou a tela. No mesmo dia, com o
+programa pronto, foram mostrados avisos com um nome de teste, e o que eles deixaram no Windows foi apagado.
 
 ## Resultados
 
@@ -219,7 +220,8 @@ tratador só pode voltar depois do fim em ordem, porque o Windows encerra o proc
 
 ### Avisos do Windows
 
-**Deduzido** (código; nada executado): o serviço de avisos grava só no registro do usuário (`HKCU`), sem administrador.
+**Deduzido** (código) e, depois, **observado**: o serviço de avisos grava só no registro do usuário (`HKCU`), sem
+administrador.
 
 | Quando | Chave e valor |
 |---|---|
@@ -239,6 +241,14 @@ se conferiu o que chega no lugar do `%1`.
 Dois avisos ao mesmo tempo se atrapalham: o segundo não espera a parte do Windows que o primeiro está iniciando
 (`initialize`, em `bind_windows.go`), e os dois gravam o mesmo ícone em `%TEMP%`. O programa precisa mandar um de cada
 vez.
+
+O primeiro aviso também depende da _thread_ de onde sai. A `go-toast` inicia ali a parte do Windows que mostra os avisos
+(`RoInitialize`), toma por erro qualquer resposta diferente de zero e não tenta de novo. **Observado** com avisos de
+teste, em uma _thread_ onde o COM já estava iniciado: o primeiro aviso se perdeu, e o segundo apareceu, com o COM do
+tipo MTA, ou derrubou o programa (`0xC0000005`), com o do tipo STA. Um driver, ou um programa que entra nos outros, pode
+deixar uma _thread_ assim. No computador do teste isso não aconteceu: nenhuma das observadas antes, durante e depois de
+uma sessão estava com o COM iniciado. O programa precisa mandar os avisos de uma _thread_ livre, o que o
+`CoGetApartmentType` responde, e guardá-la só para eles.
 
 Um aviso com emoji falha. O `go-ole` v1.3.0 diz ao Windows o tamanho do texto em caracteres (`NewHString`, em
 `winrt.go`), mas um emoji ocupa duas unidades de UTF-16: o XML do aviso chega sem o fim e é recusado. Há um
@@ -298,6 +308,8 @@ Do código do Wails, salvo a marca:
   tecla de atalho.
 - Conferir o WebView2 antes de `app.Run()` e avisar, ou cair no terminal. Destruir a janela ao fechar.
 - Não perguntar nada em `ShouldQuit` quando quem pede o fim é o Windows.
+- Mandar os avisos um de cada vez, de uma _thread_ em que nada iniciou o COM ([acima](#avisos-do-windows),
+  **observado**).
 - Não depender da ordem das mensagens da página: cada uma roda em uma goroutine própria (`application.go`, linha 756),
   e duas seguidas podem chegar trocadas.
 - Tratar a falha do WebView2 ao começar: o Wails só a escreve no log e acaba com o processo, sem chamar a função de
@@ -326,8 +338,8 @@ De outras fontes:
   e Alt+Tab, mas não Ctrl+Alt+Del nem Win+L.
 - O clique no ícone e o menu dele; arrastar um arquivo ou endereço para a janela; leitor de tela, foco e tema nela; o
   início junto com o Windows; o pedido para manter o computador acordado.
-- Computador sem o WebView2 de verdade, placa de vídeo integrada, outra escala de DPI, Windows 11, avisos em execução,
-  `TrySend` e `Stream` com a janela na tela.
+- Computador sem o WebView2 de verdade, placa de vídeo integrada, outra escala de DPI, Windows 11, `TrySend` e `Stream`
+  com a janela na tela.
 - Início a frio, sessão longa (vazamento de memória) e conexões de rede do próprio WebView2. O Chromium vem restringindo
   páginas que acessam o próprio computador (conhecimento geral); funcionou nesta versão.
 - Terminal próprio no Windows 11 e no Windows Terminal, `Ctrl`+`C` de um teclado real, sair do Windows e desligar.
@@ -335,7 +347,7 @@ De outras fontes:
 ## Conclusões
 
 1. Com o Wails 3, o programa em Go, sem CGO, tem janela e ícone ao lado do relógio. O código dele fica em um processo,
-   mas o WebView2 abre outros seis. Os avisos estão no Wails, mas não foram executados.
+   mas o WebView2 abre outros seis. Os avisos do Wails funcionam, com os cuidados acima.
 2. Para o vídeo de outro aparelho: no computador do teste, JPEG 1920×1080 a 60 por segundo passou o limite, e H.264
    passou com folga. JPEG 3840×1080, que o produto não envia hoje, não chega a 60 com `createImageBitmap`.
 3. O resultado permite decidir a tecnologia da janela, no
