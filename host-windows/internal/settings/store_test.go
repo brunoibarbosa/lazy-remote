@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const goodFile = `{"version":1,"pin_every_session":false,"notify_connection":false,"keep_awake":false,` +
@@ -223,6 +224,31 @@ func TestSaveWhenTheFolderCannotBeMade(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), filepath.Dir(dir)) {
 			t.Fatalf("%s: the error has the path: %v", name, err)
 		}
+	}
+}
+
+// SPEC-014 AC-7: a program that reads the file for a moment, like an antivirus, doesn't lose what the user chose.
+func TestOptionIsWrittenAfterAnotherProgramReadsTheFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	put(t, path, goodFile)
+	store, values := open(t, dir)
+	reader, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	replace := store.replace
+	store.replace = func(newPath, path string) error {
+		time.AfterFunc(20*time.Millisecond, func() { reader.Close() }) // so the first try finds the file open
+		return replace(newPath, path)
+	}
+	values.KeepAwake = true
+	if err := store.Save(values); err != nil {
+		t.Fatalf("Save while the file is being read: %v", err)
+	}
+	if _, got := open(t, dir); got != values {
+		t.Fatalf("after reopening %+v, want %+v", got, values)
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"lazy-remote/host-windows/internal/replace"
 )
 
 // fileName is the list inside the configuration folder. It is a JSON document with "version" and "phones", each with
@@ -53,7 +55,7 @@ func Open(dir string) (*List, error) {
 			// On disk before it takes the place of the old list: a power cut must not leave an empty file.
 			return f.Sync()
 		},
-		replace: os.Rename,
+		replace: replace.File,
 	}
 	phones, err := store.load()
 	if err != nil {

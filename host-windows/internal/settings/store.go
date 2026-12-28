@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"lazy-remote/host-windows/internal/replace"
 )
 
 // fileName is the options inside the configuration folder. It is a JSON document with "version",
@@ -62,7 +64,7 @@ func Open(dir string) (*Store, Settings, error) {
 			// On disk before it takes the place of the old file: a power cut must not leave an empty one.
 			return f.Sync()
 		},
-		replace: os.Rename,
+		replace: replace.File,
 	}
 	values, err := store.load()
 	if err != nil {

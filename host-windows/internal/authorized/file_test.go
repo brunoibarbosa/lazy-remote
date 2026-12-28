@@ -123,6 +123,32 @@ func TestFileHoldsOnlyWhatTheListNeeds(t *testing.T) {
 	}
 }
 
+// SPEC-011 AC-8: a program that reads the list for a moment, like an antivirus, doesn't keep a new phone out of it.
+func TestListIsWrittenAfterAnotherProgramReadsIt(t *testing.T) {
+	dir := t.TempDir()
+	list := open(t, dir)
+	if err := list.Authorize(Key{1}, "a", at(1)); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := os.Open(list.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	store := list.store.(*FileStore)
+	replace := store.replace
+	store.replace = func(newPath, path string) error {
+		time.AfterFunc(20*time.Millisecond, func() { reader.Close() }) // so the first try finds the file open
+		return replace(newPath, path)
+	}
+	if err := list.Authorize(Key{2}, "b", at(2)); err != nil {
+		t.Fatalf("Authorize while the list is being read: %v", err)
+	}
+	if got := open(t, dir).Phones(); !sameEntries(got, list.Phones()) || len(got) != 2 {
+		t.Fatalf("after restarting: %+v, want %+v", got, list.Phones())
+	}
+}
+
 // SPEC-011 AC-8: a write that stops halfway, or before the new file takes the place of the old one, leaves the previous
 // list whole.
 func TestInterruptedWriteKeepsThePreviousList(t *testing.T) {
