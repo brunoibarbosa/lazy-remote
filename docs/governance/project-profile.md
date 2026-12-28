@@ -22,13 +22,20 @@
 | Build | `cd host-windows && go build -tags production ./...` e `cd android-app && ./gradlew :app:assembleDebug` |
 | Build do host para distribuir | `cd host-windows && go build -tags production -trimpath -ldflags "-s -w -H windowsgui" ./cmd/lazyremote-host` |
 | Execução local | `cd host-windows && go run -tags production ./cmd/lazyremote-host`, com `-terminal` no fim para o terminal (Android: instalar o APK em um aparelho) |
-| Ícone e nome do executável | `cd host-windows && go run ./cmd/generate-resources`, depois de mudar o ícone ou o nome; o `.syso` gerado é versionado |
+| Ícone, nome e versão do executável | `cd host-windows && go run ./cmd/generate-resources`, depois de mudar o ícone, o nome ou a versão; o `.syso` gerado é versionado |
+| Arquivos de uma versão | `sh scripts/package-release.sh <arquivo da chave>` (no Windows, pelo Git Bash; gera `dist/`) |
 | Formatação | `test -z "$(gofmt -l host-windows)"` (o app não tem formatador configurado) |
 | Lint | `cd host-windows && go vet -tags production ./...` e `cd android-app && ./gradlew :app:lintDebug` |
 | Testes | `cd host-windows && go test ./...` e `cd android-app && ./gradlew :protocol:test :client-core:test :app:testDebugUnitTest` |
 | Teste focado | `cd host-windows && go test ./internal/protocol` ou `cd android-app && ./gradlew :client-core:test --tests "*"` |
 | Aviso de terceiros | `sh scripts/generate-notices.sh` (no Windows, pelo Git Bash; gera `THIRD_PARTY_NOTICES.md`) |
 | Verificação completa | `sh scripts/verify.sh` (só o host; o app é verificado pelos comandos acima e pelo job `android` do CI) |
+
+O número de uma versão fica em três lugares: `versionName` em `android-app/app/build.gradle.kts`, `programVersion` em
+`host-windows/internal/icon/syso/syso.go` e o título da versão no `CHANGELOG.md`. A cada versão, o `versionCode` do app
+também sobe e o `.syso` é gerado de novo. O script dos arquivos de uma versão parte de um commit, sem nada pendente,
+precisa do Go, do JDK 17 (`JAVA_HOME`) e do Android SDK (`ANDROID_HOME`) e pede a senha do arquivo da chave
+([ADR-0017](../architecture/adr/ADR-0017-release-distribution.md)).
 
 Os comandos do app exigem JDK 17 e Android SDK 35. O Gradle 8.11.1 do projeto não roda com o JDK 25.
 

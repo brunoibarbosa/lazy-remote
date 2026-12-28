@@ -86,8 +86,8 @@ func walk(t *testing.T, section []byte, relocated map[uint32]bool) map[[2]uint32
 }
 
 // SPEC-014 AC-23: Windows finds the icon under the number 3, with every image of the .ico file, and the name of the
-// program.
-func TestObjectHoldsTheIconAndTheName(t *testing.T) {
+// program. Its version goes along, as text and as numbers.
+func TestObjectHoldsTheIconTheNameAndTheVersion(t *testing.T) {
 	ico := icon.ICO()
 	object, err := pe.NewFile(bytes.NewReader(Build(ico)))
 	if err != nil {
@@ -128,12 +128,46 @@ func TestObjectHoldsTheIconAndTheName(t *testing.T) {
 
 	version := resources[[2]uint32{16, 1}]
 	for key, want := range map[string]string{
-		"FileDescription": "Lazy Remote", "ProductName": "Lazy Remote", "FileVersion": "0.0.0.0",
+		"FileDescription": "Lazy Remote", "ProductName": "Lazy Remote",
+		"FileVersion": programVersion, "ProductVersion": programVersion,
 	} {
 		found := bytes.Index(version, utf16z(key))
 		value := (found + len(utf16z(key)) + 3) &^ 3 // the value starts at the next multiple of 4
 		if found < 0 || !bytes.HasPrefix(version[value:], utf16z(want)) {
 			t.Errorf("%s is not %q", key, want)
 		}
+	}
+	fixed := bytes.Index(version, le.AppendUint32(nil, 0xFEEF04BD)) // the signature of VS_FIXEDFILEINFO
+	if fixed < 0 {
+		t.Fatal("no VS_FIXEDFILEINFO")
+	}
+	high, low := fixedVersion(programVersion)
+	for at, want := range map[int]uint32{8: high, 12: low, 16: high, 20: low} { // of the file, then of the product
+		if got := le.Uint32(version[fixed+at:]); got != want {
+			t.Errorf("VS_FIXEDFILEINFO at %d is %#08x, want %#08x", at, got, want)
+		}
+	}
+}
+
+// VS_FIXEDFILEINFO holds x.y.z.0 in two numbers, the first part of each in the high word.
+func TestFixedVersion(t *testing.T) {
+	for text, want := range map[string][2]uint32{
+		"0.1.0":         {0x00000001, 0},
+		"2.3.4":         {0x00020003, 0x00040000},
+		"65535.10.1234": {0xFFFF000A, 0x04D20000},
+	} {
+		if high, low := fixedVersion(text); high != want[0] || low != want[1] {
+			t.Errorf("fixedVersion(%q) = %#08x, %#08x, want %#08x, %#08x", text, high, low, want[0], want[1])
+		}
+	}
+	for _, text := range []string{"", "1.2", "1.2.3.4", "1.2.x", "1.2.65536"} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("fixedVersion(%q) did not panic", text)
+				}
+			}()
+			fixedVersion(text)
+		}()
 	}
 }

@@ -43,6 +43,9 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
   sessão (SPEC-014).
 - Host: opções para iniciar com o Windows e para manter o computador acordado durante a sessão (SPEC-014).
 - Host: ícone próprio no arquivo do programa, com o mesmo desenho do app (SPEC-014).
+- Host: os detalhes do arquivo do programa mostram a versão (ADR-0017).
+- Versões com arquivos prontos para instalar: o app assinado e um ZIP com o programa do Windows e as licenças
+  (ADR-0017).
 - Licença MIT (`LICENSE`) e aviso de terceiros com os componentes do host e do app.
 
 ### Alterado

@@ -1,6 +1,6 @@
-// Command generate-resources writes the resources of the executable of the host, its icon and its name, to
+// Command generate-resources writes the resources of the executable of the host, its icon, its name and its version, to
 // cmd/lazyremote-host/rsrc_windows_amd64.syso, which go build links into it. The file is versioned: run this again
-// after changing the icon or the name, from any folder of host-windows:
+// after changing the icon, the name or the version, from any folder of host-windows:
 //
 //	go run ./cmd/generate-resources
 package main

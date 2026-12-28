@@ -116,6 +116,7 @@ aparelho ([VAL-003](../quality/validations/VAL-003-protocol-3-app-on-device.md))
 | [ADR-0014](adr/ADR-0014-authorized-phones.md) | O computador escolhe entre PIN em toda sessão e só na primeira vez; o celular autorizado é reconhecido por uma chave do Android Keystore, apresentada no TLS (acrescenta uma segunda forma de começar uma sessão ao ADR-0004) | Accepted |
 | [ADR-0015](adr/ADR-0015-computer-identity-and-search.md) | O computador é reconhecido pela impressão digital do certificado, e não pelo endereço; o app o procura na rede local por UDP; o QR Code leva até três endereços; protocolo na versão 4 com o nome do computador (altera pontos dos ADRs 0001, 0004, 0006, 0007 e 0014) | Accepted |
 | [ADR-0016](adr/ADR-0016-windows-window.md) | Janela do programa do Windows em HTML, com o Wails 3 e o WebView2, no mesmo programa em Go; o terminal fica para diagnóstico (a regra 7 do ADR-0005 passa a valer só para ele) | Accepted |
+| [ADR-0017](adr/ADR-0017-release-distribution.md) | Versões na página do GitHub: o APK, assinado com a chave que só o mantenedor tem, e um ZIP com o programa do Windows, sem assinatura, a licença e o aviso de terceiros | Accepted |
 
 O mantenedor confirmou, ao aceitar o [ADR-0004](adr/ADR-0004-pairing-and-session-security.md), o risco de interposição
 ativa no primeiro pareamento (modelo TOFU) e a restrição de uma sessão ativa por vez. O texto do ADR ainda diz "a

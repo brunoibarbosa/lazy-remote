@@ -13,7 +13,7 @@ diagnóstico. Abrir de novo, sem `-terminal`, só traz para a frente a janela qu
 ```text
 host-windows/
   cmd/lazyremote-host/        Ponto de entrada e composição do executável
-  cmd/generate-resources/     Gera o .syso com o ícone e o nome do programa
+  cmd/generate-resources/     Gera o .syso com o ícone, o nome e a versão do programa
   internal/
     protocol/                 Enquadramento binário, mensagens, filtro LAN e escritor prioritário
     clock/                    Porta de relógio monotônico e temporizadores
@@ -94,6 +94,6 @@ go run -tags production ./cmd/lazyremote-host
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -ldflags "-s -w -H windowsgui" \
   ./cmd/lazyremote-host
 
-# Depois de mudar o ícone ou o nome do programa: gera de novo o .syso, que é versionado
+# Depois de mudar o ícone, o nome ou a versão do programa: gera de novo o .syso, que é versionado
 go run ./cmd/generate-resources
 ```

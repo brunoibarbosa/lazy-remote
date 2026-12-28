@@ -1,11 +1,15 @@
 // Package syso writes the resources of the executable of the host as an object file that the linker of Go takes in:
 // the icon of the program and the name that Windows shows for it, as in the Task Manager and in the notice of the
-// firewall (docs/specs/SPEC-014-windows-window.md, "Ícone do programa"). The formats are those that Microsoft
-// documents for PE and COFF files, for their resources and for VS_VERSIONINFO.
+// firewall (docs/specs/SPEC-014-windows-window.md, "Ícone do programa"), and its version, which the details of the file
+// show. The formats are those that Microsoft documents for PE and COFF files, for their resources and for
+// VS_VERSIONINFO.
 package syso
 
 import (
 	"encoding/binary"
+	"fmt"
+	"strconv"
+	"strings"
 	"unicode/utf16"
 )
 
@@ -17,6 +21,10 @@ const (
 	// name is what Windows calls the program.
 	name = "Lazy Remote"
 )
+
+// programVersion is the version of the program, the same as versionName of the app and the newest version of
+// CHANGELOG.md. scripts/package-release.sh reads this very line and stops when the three differ.
+const programVersion = "0.1.0"
 
 // The types of resources.
 const (
@@ -36,8 +44,8 @@ type kind struct {
 	resources []resource
 }
 
-// Build returns the object for windows/amd64 with the images of an .ico file as the icon of the program, and its name.
-// The same file gives the same bytes: there is no date in it.
+// Build returns the object for windows/amd64 with the images of an .ico file as the icon of the program, its name and
+// its version. The same file gives the same bytes: there is no date in it.
 func Build(ico []byte) []byte {
 	images, group := split(ico)
 	section, addresses := tree([]kind{
@@ -166,12 +174,36 @@ func object(section []byte, addresses []uint32) []byte {
 	return le.AppendUint32(file, 4) // an empty table of long names: only its own size
 }
 
-// version returns the VS_VERSIONINFO resource with the name of the program, and no version number yet.
+// fixedVersion returns the version x.y.z as the two numbers that VS_FIXEDFILEINFO holds it in: x and y, then z and
+// zero, the first of each pair in the high word. It panics on a text of another shape: the program only gives it
+// programVersion, a constant that the tests build with.
+func fixedVersion(text string) (high, low uint32) {
+	parts := strings.Split(text, ".")
+	if len(parts) != 3 {
+		panic(fmt.Sprintf("syso: version %q is not x.y.z", text))
+	}
+	var numbers [3]uint32
+	for i, part := range parts {
+		number, err := strconv.ParseUint(part, 10, 16)
+		if err != nil {
+			panic(fmt.Sprintf("syso: version %q: %v", text, err))
+		}
+		numbers[i] = uint32(number)
+	}
+	return numbers[0]<<16 | numbers[1], numbers[2] << 16
+}
+
+// version returns the VS_VERSIONINFO resource with the name and the version of the program.
 func version() []byte {
-	// VS_FIXEDFILEINFO has to be there: the numbers of the file and of the product stay zero.
+	// The product has the version of the file: the program is the whole product on Windows.
+	high, low := fixedVersion(programVersion)
 	fixed := make([]byte, 52)
-	le.PutUint32(fixed, 0xFEEF04BD)      // signature
-	le.PutUint32(fixed[4:], 0x00010000)  // version of the structure
+	le.PutUint32(fixed, 0xFEEF04BD)     // signature
+	le.PutUint32(fixed[4:], 0x00010000) // version of the structure
+	le.PutUint32(fixed[8:], high)       // of the file
+	le.PutUint32(fixed[12:], low)
+	le.PutUint32(fixed[16:], high) // of the product
+	le.PutUint32(fixed[20:], low)
 	le.PutUint32(fixed[24:], 0x3F)       // which flags are valid; none is set
 	le.PutUint32(fixed[32:], 0x00040004) // for Windows NT
 	le.PutUint32(fixed[36:], 1)          // an application
@@ -188,8 +220,9 @@ func version() []byte {
 			block(language, true, 0, nil,
 				text("FileDescription", name),
 				// Without this one, the reader of .NET, which PowerShell uses, shows none of the others.
-				text("FileVersion", "0.0.0.0"),
-				text("ProductName", name))),
+				text("FileVersion", programVersion),
+				text("ProductName", name),
+				text("ProductVersion", programVersion))),
 		block("VarFileInfo", true, 0, nil,
 			block("Translation", false, len(translation), translation)))
 }

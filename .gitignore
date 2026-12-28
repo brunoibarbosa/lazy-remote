@@ -12,6 +12,10 @@ desktop.ini
 .env
 .env.*
 !.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
 
 # Saída de build (descomente o que se aplica)
 # /target/
