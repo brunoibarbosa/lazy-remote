@@ -6,6 +6,8 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Adicionado
 
 - App: um teclado e um mouse ligados ao celular controlam o computador, com o idioma de teclado do Windows (SPEC-007).
@@ -59,7 +61,7 @@ Todas as mudanças relevantes do projeto são registradas aqui. O formato segue
   componente do Google. O leitor mede a luz no meio da imagem, onde fica o código, e lê códigos menores (SPEC-002).
 - App: o aviso de computador diferente diz o nome do computador esperado. Com um endereço digitado ou lido, dá para
   parear com o novo sem esquecer o de antes (SPEC-002).
-- Protocolo na versão 4: o host e o app precisam ser atualizados juntos (SPEC-001).
+- Protocolo na versão 4, incompatível com a versão 0.1.0: o host e o app precisam ser atualizados juntos (SPEC-001).
 - Host: o programa abre uma janela. O terminal agora pede `-terminal`, abre em uma janela própria e serve ao
   diagnóstico, e `-pin` só vale com ele (SPEC-014).
 - Host: a janela precisa do Microsoft Edge WebView2, que falta em poucos computadores com Windows 10; sem ele, o

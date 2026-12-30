@@ -17,6 +17,26 @@ WebView2, que falta em poucos computadores com Windows 10; neles, o programa diz
 
 Plataformas: Windows (host) e Android (cliente), inicialmente em rede local (LAN). Licença: MIT.
 
+## Como instalar
+
+Cada versão na página de versões do repositório no GitHub traz o aplicativo (APK), um ZIP com o programa do Windows
+(EXE), a licença e o aviso de terceiros, e o SHA-256 do APK e do ZIP, para conferir o que foi baixado. Não há aviso de
+versão nova: é preciso buscar cada uma ali.
+
+Nesta atualização, o aplicativo e o programa do Windows precisam ser da mesma versão: a 0.2.0 não conversa com a 0.1.0.
+
+**No celular.** Instale o APK. Como ele não vem de uma loja, o Android mostra avisos na instalação. Quem tem o
+aplicativo de teste, compilado do código, precisa desinstalá-lo antes e parear de novo.
+
+**No computador.** Extraia o ZIP e abra o EXE, que não pede instalador nem administrador.
+
+- O programa não é assinado. Na primeira abertura, o Windows diz que protegeu o computador; para abrir, escolha
+  executar assim mesmo. Isso se repete a cada versão.
+- No Windows 11 com o Smart App Control ligado, o programa não abre, e não há como liberar só ele: é preciso desligar o
+  Smart App Control.
+- O firewall e o início com o Windows guardam o lugar do EXE. Se mudar o arquivo de pasta, autorize-o e ligue a opção
+  de novo.
+
 ## Como começar
 
 ```sh

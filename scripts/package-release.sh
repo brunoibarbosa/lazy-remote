@@ -14,7 +14,7 @@ set -eu
 # The SHA-256 fingerprint of the certificate of the key, as keytool shows it. It is public, it goes inside every APK.
 # Android only installs an update signed by the same certificate, so a version signed by another key would never
 # install over the app.
-certificate=
+certificate=6C:D4:18:71:BA:99:1A:9D:3D:1B:97:A4:BB:64:A2:57:64:BC:23:E8:F0:8B:42:59:E9:C2:84:5F:C7:1D:7F:BB
 
 fail() {
     printf 'package-release: %s\n' "$1" >&2

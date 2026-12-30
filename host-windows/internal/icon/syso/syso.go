@@ -24,7 +24,7 @@ const (
 
 // programVersion is the version of the program, the same as versionName of the app and the newest version of
 // CHANGELOG.md. scripts/package-release.sh reads this very line and stops when the three differ.
-const programVersion = "0.1.0"
+const programVersion = "0.2.0"
 
 // The types of resources.
 const (
