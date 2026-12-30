@@ -194,6 +194,18 @@ func (h tlsHost) end(p *peer) {
 	waitForState(h.t, h.sessions, session.Waiting)
 }
 
+// endedBy runs end, which ends the session of the phone from the host and only returns with the list on the disk, while
+// the phone hears the goodbye. It cannot come after: the connection is in memory and holds nothing, and the host only
+// waits closeWriteTimeout for its last message to be read, less than a slow disk takes.
+func (p *peer) endedBy(end func() bool) bool {
+	p.t.Helper()
+	ended := make(chan bool, 1)
+	go func() { ended <- end() }()
+	p.expect(protocol.Close{Reason: protocol.CloseEndedByHost})
+	p.expectEOF()
+	return <-ended
+}
+
 func (h tlsHost) listed() []authorized.Phone {
 	h.t.Helper()
 	list, err := authorized.Open(h.dir)
@@ -399,10 +411,16 @@ func TestSamePhoneReplacesItsSessionOverTLS(t *testing.T) {
 	h.refused(nil, protocol.AuthorizedRequest{}, protocol.AuthRejectSessionBusy)
 
 	next := h.dial(&cert)
-	replaced := next.authenticate(protocol.AuthorizedRequest{})
+	next.hello()
+	next.send(protocol.AuthorizedRequest{})
+	// The old connection is read first, for the reason in endedBy: the answer to the new one waits for the disk.
 	old.expect(protocol.Close{Reason: protocol.CloseReplaced})
 	old.expectEOF()
 	old.waitDone()
+	replaced, ok := next.read().(protocol.SessionAccepted)
+	if !ok {
+		t.Fatal("the new connection was not accepted")
+	}
 	if replaced.Token == accepted.Token || !released(h.inj) {
 		t.Fatalf("token reused or keys held: %+v", h.inj.Snapshot())
 	}
@@ -430,11 +448,9 @@ func TestRemovingThePhoneOfTheSession(t *testing.T) {
 	accepted := p.authenticate(protocol.AuthorizedRequest{})
 	p.hold()
 	start := time.Now()
-	if !h.sessions.RemoveSessionPhone() {
+	if !p.endedBy(h.sessions.RemoveSessionPhone) {
 		t.Fatal("X had no effect")
 	}
-	p.expect(protocol.Close{Reason: protocol.CloseEndedByHost})
-	p.expectEOF()
 	p.waitDone()
 	if elapsed := time.Since(start); elapsed >= time.Second {
 		t.Fatalf("the session took %s to end", elapsed)

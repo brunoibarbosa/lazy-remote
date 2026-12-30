@@ -342,11 +342,9 @@ func TestWindowOrdersOverTLS(t *testing.T) {
 	if h.sessions.EndAndRemove(number-1) || len(h.listed()) != 1 {
 		t.Fatal("the number of an earlier session removed the phone")
 	}
-	if !h.sessions.EndAndRemove(number) {
+	if !p.endedBy(func() bool { return h.sessions.EndAndRemove(number) }) {
 		t.Fatal("EndAndRemove refused the session going on")
 	}
-	p.expect(protocol.Close{Reason: protocol.CloseEndedByHost})
-	p.expectEOF()
 	p.waitDone()
 	if left := h.listed(); len(left) != 0 {
 		t.Fatalf("list = %+v", left)
