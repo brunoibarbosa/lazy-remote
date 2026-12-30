@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "name": "question",
+      "type": "SearchQuestion",
+      "hex": "4c5a525101000102030405060708090a0b0c0d0e0f00000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "fields": {
+        "nonce": "000102030405060708090a0b0c0d0e0f"
+      }
+    },
+    {
+      "name": "question_with_filled_padding",
+      "type": "SearchQuestion",
+      "hex": "4c5a525101f0f1f2f3f4f5f6f7f8f9fafbfcfdfeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "fields": {
+        "nonce": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "read_only": true
+    },
+    {
+      "name": "answer",
+      "type": "SearchAnswer",
+      "hex": "4c5a524101000102030405060708090a0b0c0d0e0fb8d9c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "fields": {
+        "nonce": "000102030405060708090a0b0c0d0e0f",
+        "port": 47321,
+        "fingerprint": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "question_empty",
+      "type": "SearchQuestion",
+      "hex": "",
+      "note": "An empty datagram"
+    },
+    {
+      "name": "question_one_byte_short",
+      "type": "SearchQuestion",
+      "hex": "4c5a525101000102030405060708090a0b0c0d0e0f000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": "63 bytes; a question has exactly 64"
+    },
+    {
+      "name": "question_one_byte_long",
+      "type": "SearchQuestion",
+      "hex": "4c5a525101000102030405060708090a0b0c0d0e0f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": "65 bytes; a question has exactly 64"
+    },
+    {
+      "name": "question_other_magic",
+      "type": "SearchQuestion",
+      "hex": "4c5a524101000102030405060708090a0b0c0d0e0f00000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": "The magic of the answer on a 64-byte datagram"
+    },
+    {
+      "name": "question_other_version",
+      "type": "SearchQuestion",
+      "hex": "4c5a525102000102030405060708090a0b0c0d0e0f00000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": "Search version 2"
+    },
+    {
+      "name": "answer_empty",
+      "type": "SearchAnswer",
+      "hex": "",
+      "note": "An empty datagram"
+    },
+    {
+      "name": "answer_one_byte_short",
+      "type": "SearchAnswer",
+      "hex": "4c5a524101000102030405060708090a0b0c0d0e0fb8d9c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcddde",
+      "note": "54 bytes; an answer has exactly 55"
+    },
+    {
+      "name": "answer_one_byte_long",
+      "type": "SearchAnswer",
+      "hex": "4c5a524101000102030405060708090a0b0c0d0e0fb8d9c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf00",
+      "note": "56 bytes; an answer has exactly 55"
+    },
+    {
+      "name": "answer_other_magic",
+      "type": "SearchAnswer",
+      "hex": "4c5a525101000102030405060708090a0b0c0d0e0fb8d9c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "note": "The magic of the question on a 55-byte datagram"
+    },
+    {
+      "name": "answer_other_version",
+      "type": "SearchAnswer",
+      "hex": "4c5a524102000102030405060708090a0b0c0d0e0fb8d9c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "note": "Search version 2"
+    },
+    {
+      "name": "answer_port_zero",
+      "type": "SearchAnswer",
+      "hex": "4c5a524101000102030405060708090a0b0c0d0e0f0000c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "note": "Port 0; the port of the host is from 1 to 65535"
+    }
+  ]
+}

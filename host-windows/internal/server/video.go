@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"errors"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"lazy-remote/host-windows/internal/protocol"
@@ -77,6 +79,57 @@ func (v *videoController) take() (paused, keyframe bool) {
 // cursorInterval is how often the cursor is polled between video frames and
 // while the video is paused (SPEC-003): slow enough not to compete with video.
 const cursorInterval = 100 * time.Millisecond
+
+// captureFailureNotice is how long the capture may fail before the client is told. The DXGI capturer tries again once per
+// second, so a failure that its next attempt solves never shows up.
+const captureFailureNotice = 2 * time.Second
+
+// outage follows a capture that stopped working, and what the client was told about it.
+type outage struct {
+	told    protocol.VideoStateCode // the protected screen, the capture failure, or 0
+	failing bool                    // for a reason other than the protected screen
+	sinceUS uint64                  // when the failures in a row began
+}
+
+// captureFailed reports that the client was told of a capture failure, and of nothing about the capture since.
+func (o *outage) captureFailed() bool { return o.told == protocol.VideoStateCaptureFailed }
+
+// failed registers a capture that did not work. It returns the state to announce, or 0.
+func (o *outage) failed(err error, nowUS uint64) protocol.VideoStateCode {
+	state := protocol.VideoStateProtectedScreen
+	if errors.Is(err, video.ErrProtectedScreen) {
+		o.failing = false
+	} else {
+		if !o.failing {
+			o.failing, o.sinceUS = true, nowUS
+		}
+		if nowUS-o.sinceUS < uint64(captureFailureNotice/time.Microsecond) {
+			return 0
+		}
+		state = protocol.VideoStateCaptureFailed
+	}
+	if o.told == state {
+		return 0
+	}
+	o.told = state
+	return state
+}
+
+// recovered registers a capture that worked. It reports whether the client was told otherwise.
+func (o *outage) recovered() bool {
+	told := o.told != 0
+	*o = outage{}
+	return told
+}
+
+// resumed starts over after a pause, which replaced what the client was told. A failure it knew about is announced
+// again without another wait.
+func (o *outage) resumed() {
+	if o.told != protocol.VideoStateCaptureFailed {
+		o.failing = false
+	}
+	o.told = 0
+}
 
 // announce publishes a new StreamConfig for the region the source selects. The
 // MonitorList that describes the same layout goes first (SPEC-001, "Sequência").
@@ -155,16 +208,22 @@ func resolveSource(layout video.Layout, source uint8) (uint8, bool) {
 // closes. It skips a frame before encoding while paused or while the previous one
 // is still queued. It owns the capture source: it honours MonitorSelect and follows
 // changes of the display layout, announcing MonitorList and, when the captured
-// region changes, a new StreamConfig followed by a keyframe (SPEC-003).
-func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamState, done <-chan struct{}) {
+// region changes, a new StreamConfig followed by a keyframe (SPEC-003). It also tells what the phone sees (SPEC-014).
+func (s *Server) runVideo(who viewer, out *outbound, vc *videoController, stream *streamState, done <-chan struct{}) {
+	var down outage
 	layout, err := s.readLayout()
 	for logged := false; err != nil; {
-		// No geometry, no MonitorList and no StreamConfig: the client keeps loading, like
-		// any other capture failure (SPEC-003 "Erros"). Retry instead of ending silently.
+		// No geometry, no MonitorList and no StreamConfig: a capture failure like any other
+		// (SPEC-003 "Erros"). Retry instead of ending silently.
 		if !logged {
 			log.Printf("server: display layout unavailable, video not started: %v", err)
 			logged = true
 		}
+		if state := down.failed(err, s.cfg.Clock.MonotonicMicros()); state != 0 {
+			out.send(protocol.VideoState{State: state})
+		}
+		// The number of monitors is one of the things that could not be read.
+		s.tellViewing(who, video.Viewing{Paused: vc.isPaused(), Failing: down.captureFailed()})
 		select {
 		case <-done:
 			return
@@ -188,14 +247,112 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 	defer timer.Stop()
 	cursorTimer := s.cfg.Clock.NewTimer(cursorInterval)
 	defer cursorTimer.Stop()
-	protected := false
+
+	// jpegShortcut is true when the encoder can reuse the last payload, so an
+	// unchanged capture needs neither scaling nor pixel comparison.
+	jpegShortcut := s.cfg.Encoder.Codec() == protocol.CodecJPEG
+
+	// Encode runs in its own goroutine so capturing the next frame overlaps the
+	// (slower) encoding of the current one. The single-slot channel keeps at most one
+	// frame waiting: a new capture is dropped instead of queueing (SPEC-003, "Ritmo e
+	// descarte"). The item carries a snapshot of the stream config, because the
+	// capture loop may announce a new StreamConfig while it is being encoded.
+	type encodeItem struct {
+		frame    video.RawFrame
+		force    bool
+		configID uint32
+	}
+	encCh := make(chan encodeItem, 1)
+	var encWG sync.WaitGroup
+	// encNeedKeyframe asks the capture loop for a forced frame, because only that loop can
+	// get fresh pixels. The encoder sets it when a frame is lost in its hands.
+	var encNeedKeyframe atomic.Bool
+	encWG.Add(1)
+	go func() {
+		defer encWG.Done()
+		frameErrLogged := false
+		// Every JPEG frame is independent, so an identical frame can reuse the previous
+		// payload instead of paying a full encode; an H.264 frame cannot, because it
+		// would break the reference chain.
+		jpegCodec := s.cfg.Encoder.Codec() == protocol.CodecJPEG
+		var last video.RawFrame
+		var lastData []byte
+		var lastConfig uint32
+		sameFrame := func(item encodeItem) bool {
+			f := item.frame
+			// Another monitor may have the same size: its image is never reused.
+			if lastData == nil || item.configID != lastConfig ||
+				f.Width != last.Width || f.Height != last.Height || f.Stride != last.Stride {
+				return false
+			}
+			if !f.Changed {
+				return true // the capturer reported no change (DXGI dirty tracking)
+			}
+			return bytes.Equal(f.Pixels, last.Pixels)
+		}
+		for item := range encCh {
+			if jpegCodec && !item.force && sameFrame(item) {
+				if _, err := out.queue.EnqueueVideo(protocol.VideoFrame{
+					ConfigID:  item.configID,
+					CaptureUS: item.frame.CaptureUS,
+					Keyframe:  true,
+					Data:      lastData,
+				}); err == nil {
+					continue
+				}
+			}
+			if len(item.frame.Pixels) == 0 {
+				continue // unchanged frame with nothing to reuse: the capture loop will send the pixels
+			}
+			data, keyframe, err := s.cfg.Encoder.Encode(item.frame, item.force)
+			if err != nil {
+				encNeedKeyframe.Store(true)
+				if !frameErrLogged {
+					log.Printf("server: video encoding failed: %v", err)
+					frameErrLogged = true
+				}
+				continue
+			}
+			accepted, err := out.queue.EnqueueVideo(protocol.VideoFrame{
+				ConfigID:  item.configID,
+				CaptureUS: item.frame.CaptureUS,
+				Keyframe:  keyframe,
+				Data:      data,
+			})
+			if err != nil {
+				if errors.Is(err, protocol.ErrWriterClosed) {
+					return
+				}
+				encNeedKeyframe.Store(true)
+				if !frameErrLogged {
+					log.Printf("server: video frame dropped: %v", err)
+					frameErrLogged = true
+				}
+				continue
+			}
+			if !accepted && item.force {
+				// Backpressure kept the previous frame: request the keyframe again.
+				encNeedKeyframe.Store(true)
+			}
+			frameErrLogged = false
+			if jpegCodec {
+				last, lastData, lastConfig = item.frame, data, item.configID
+			}
+		}
+	}()
+	defer func() {
+		close(encCh)
+		encWG.Wait()
+	}()
+
 	wasPaused := false
-	needKeyframe := false
-	// A repeated capture, encode or enqueue failure would otherwise stall the video in
-	// silence: the client keeps loading and the terminal shows nothing. Log the first
-	// failure of each streak and reset when a frame gets through (SPEC-003 "Erros").
+	needKeyframe := true // the encoder may carry on from another connection, and the screen may be still
+	// owed marks a change that was captured but never reached the encoder. The capturer reports a
+	// change only once, so it is remembered until a frame with the current pixels gets through.
+	owed := false
+	// Only the first failure in a row is logged, and the log starts over when a frame gets
+	// through (SPEC-003 "Erros").
 	captureErrLogged := false
-	frameErrLogged := false
 	var lastCursor protocol.CursorPosition
 	cursorSent := false
 
@@ -243,6 +400,10 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 	}
 
 	for {
+		// Every turn, so that no change is missed: tellViewing drops what stayed the same.
+		s.tellViewing(who, video.Viewing{
+			Monitors: len(layout.Monitors), Source: int(source), Paused: vc.isPaused(), Failing: down.captureFailed(),
+		})
 		select {
 		case <-done:
 			return
@@ -257,8 +418,8 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 				if paused {
 					out.send(protocol.VideoState{State: protocol.VideoStatePaused})
 				} else {
-					// The capture error below announces a protected screen again.
-					protected = false
+					// What the capture finds below is announced again.
+					down.resumed()
 					out.send(protocol.VideoState{State: protocol.VideoStateStreaming})
 				}
 			}
@@ -295,58 +456,55 @@ func (s *Server) runVideo(out *outbound, vc *videoController, stream *streamStat
 				continue
 			}
 			_, force := vc.take()
-			force = force || needKeyframe
+			force = force || needKeyframe || encNeedKeyframe.Swap(false)
 			frame, err := s.cfg.Capturer.Capture(g.region)
 			if err != nil {
-				if errors.Is(err, video.ErrProtectedScreen) {
-					if !protected {
-						protected = true
-						out.send(protocol.VideoState{State: protocol.VideoStateProtectedScreen})
-					}
-				} else if !captureErrLogged {
+				// Keep a requested keyframe for the next capture that succeeds.
+				needKeyframe = force
+				state := down.failed(err, s.cfg.Clock.MonotonicMicros())
+				if state == protocol.VideoStateProtectedScreen {
+					log.Printf("server: protected screen (%v); video not sent until it ends", err)
+				} else if down.failing && !captureErrLogged {
 					log.Printf("server: capture failed, video not sent: %v", err)
 					captureErrLogged = true
+				}
+				if state != 0 {
+					out.send(protocol.VideoState{State: state})
 				}
 				continue
 			}
 			captureErrLogged = false
-			if protected {
-				protected = false
+			if down.recovered() {
 				force = true
 				out.send(protocol.VideoState{State: protocol.VideoStateStreaming})
 			}
-			scaled, err := video.Scale(frame, g.frameW, g.frameH)
-			if err != nil {
-				continue
-			}
-			data, keyframe, err := s.cfg.Encoder.Encode(scaled, force)
-			if err != nil {
-				// The frame, and any forced keyframe, will be retried on the next tick.
-				needKeyframe = true
-				if !frameErrLogged {
-					log.Printf("server: video encoding failed: %v", err)
-					frameErrLogged = true
+			item := encodeItem{force: force, configID: g.configID}
+			changed := frame.Changed || owed
+			if changed || force || !jpegShortcut {
+				scaled, err := video.Scale(frame, g.frameW, g.frameH)
+				if err != nil {
+					needKeyframe, owed = force, changed
+					continue
 				}
-				continue
-			}
-			if _, err := out.queue.EnqueueVideo(protocol.VideoFrame{
-				ConfigID:  g.configID,
-				CaptureUS: frame.CaptureUS,
-				Keyframe:  keyframe,
-				Data:      data,
-			}); err != nil {
-				if errors.Is(err, protocol.ErrWriterClosed) {
-					return
+				scaled.Changed = changed
+				item.frame = scaled
+			} else {
+				// Nothing changed on screen and the encoder can reuse the last JPEG:
+				// skip scaling and the pixel comparison. The frame keeps the current
+				// geometry and capture time so the client's latency stays honest.
+				item.frame = video.RawFrame{
+					Width: g.frameW, Height: g.frameH, Stride: g.frameW * 4,
+					CaptureUS: frame.CaptureUS,
 				}
-				needKeyframe = true
-				if !frameErrLogged {
-					log.Printf("server: video frame dropped: %v", err)
-					frameErrLogged = true
-				}
-				continue
 			}
-			frameErrLogged = false
-			needKeyframe = false
+			select {
+			case encCh <- item:
+				needKeyframe, owed = false, false
+			default:
+				// The encoder is still busy with the previous frame: drop this one before
+				// encoding, and keep what it carried for the next capture.
+				needKeyframe, owed = force, changed
+			}
 			sendCursor()
 		}
 	}

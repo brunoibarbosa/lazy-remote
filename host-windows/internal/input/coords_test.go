@@ -56,7 +56,7 @@ func TestVirtualDeskNormalize(t *testing.T) {
 	}
 }
 
-// SPEC-003 AC-20 and SPEC-004: frame pixel -> virtual desktop pixel -> normalized value,
+// SPEC-003 AC-20 and SPEC-004 AC-17: frame pixel -> virtual desktop pixel -> normalized value,
 // exact to well under 1 px for the composite and for each monitor, with a negative origin.
 func TestFrameToNormalizedVirtualDesktop(t *testing.T) {
 	// Virtual desktop of two 1920x1080 monitors, the second one to the left of the primary.

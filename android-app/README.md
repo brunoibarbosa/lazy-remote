@@ -1,101 +1,98 @@
 # Lazy Remote — aplicativo Android
 
-Cliente Android do Lazy Remote (Kotlin + Jetpack Compose). Consome o host Windows de
-`host-windows/` pelo protocolo da [SPEC-001](../docs/specs/SPEC-001-session-protocol.md).
+Cliente Android do Lazy Remote (Kotlin + Jetpack Compose). Consome o host Windows de `host-windows/` pelo protocolo da
+[SPEC-001](../docs/specs/SPEC-001-session-protocol.md). O aplicativo e o host precisam ter a mesma versão do protocolo,
+hoje a 4: os dois são atualizados juntos.
 
 ## Módulos
 
 | Módulo | Tipo | Conteúdo |
 |---|---|---|
-| `:protocol` | Kotlin/JVM | Contrato binário da `SPEC-001` (quadros e mensagens). |
-| `:client-core` | Kotlin/JVM | Máquina de estados (`ADR-0007`), política de reconexão, coordenadas, zoom/pan do vídeo e reconhecimento de dois dedos, seleção de telas (`ADR-0008`), teclas e modificadores (`SPEC-005`), captura do IME, fila de entrada. |
-| `:app` | Android | Telas Compose, câmera/QR, decodificação de vídeo e adaptadores Android. |
+| `:protocol` | Kotlin/JVM | Contrato binário: quadros e mensagens da SPEC-001 e mensagens da procura da SPEC-012 |
+| `:client-core` | Kotlin/JVM | O que se decide sem o Android: o caminho da primeira tela até a sessão e a volta depois de uma queda, a procura e a escolha da conexão, computadores conhecidos e chave do celular; disposição, avisos, gestos, zoom e seta da tela da sessão; teclado virtual, teclas especiais, teclado e mouse ligados ao celular; modo imersivo e configurações |
+| `:app` | Android | Telas Compose e adaptadores do Android: conexão TLS, procura em UDP, redes do celular, decodificação do vídeo, câmera, teclas e mouse, Android Keystore e preferências |
 
-Toda a lógica testável sem aparelho fica em `:client-core`, que não depende do Android SDK.
-Os testes são JVM e nunca abrem rede real nem enviam entrada real (RULE-002).
+Toda a lógica testável sem aparelho fica em `:client-core`, que não depende do Android SDK. Os testes são JVM e nunca
+abrem rede real nem enviam entrada real ([RULE-002](../docs/product/rules.md)).
 
 ## Como abrir
 
-1. Instale o JDK 17 e o Android SDK (platform 35 e build-tools).
+1. Instale o JDK 17 e o Android SDK (platform 35 e build-tools). O Gradle 8.11.1 do projeto não aceita o JDK 25.
 2. Abra a pasta `android-app/` no Android Studio ou aponte o SDK em `local.properties`.
 3. Rode os testes JVM e gere o APK:
 
 ```sh
-./gradlew :protocol:test :client-core:test :app:assembleDebug
+./gradlew :protocol:test :client-core:test :app:testDebugUnitTest :app:assembleDebug
 ```
 
-O Gradle Wrapper está incluído (Gradle 8.11.1). O APK de debug sai em
-`app/build/outputs/apk/debug/app-debug.apk`.
+O Gradle Wrapper está incluído. O APK de debug sai em `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Estado atual
+O job `android` do CI roda esses mesmos comandos e o lint (`:app:lintDebug`). `scripts/verify.sh` cobre só o host
+([estratégia de testes](../docs/quality/test-strategy.md)).
 
-- `:protocol`: contrato e testes JVM escritos.
-- `:client-core`: máquina de estados, `ReconnectPolicy` (5 tentativas, esperas de
-  0,5/1/2/4/7 s, 3 s por tentativa, teto de 30 s), fila de entrada, tabela fechada de teclas,
-  estado dos modificadores (o segundo toque em `Win` solta a tecla e abre o Menu Iniciar;
-  travar `Win` é só pelo toque longo), redutor do fluxo de vídeo (primeiro quadro-chave de
-  cada configuração e confirmação de que o quadro foi exibido), captura de texto do IME com
-  blocos UTF-8 de até 1024 bytes, geometria do modo Toque Direto (retângulo útil, zoom
-  1×–4×, pan limitado, cursor→tela), seleção de telas (`ScreenSelection`: lista de monitores,
-  fonte efetiva, troca em andamento, tela desconectada, aviso de composto e escala do trackpad
-  pelo desktop virtual), desambiguação de dois dedos (`TwoFingerGesture`: pinça, deslocamento
-  paralelo ou toque) e testes JVM.
-- `:app`: telas de Conectar, PIN, Conectando, Sessão e Sessão encerrada; leitura de QR Code
-  com CameraX + ML Kit aceitando somente `IP:porta`; conexão TLS 1.3 com fixação de
-  impressão digital por endereço e aviso de computador diferente; vídeo H.264/JPEG em thread
-  de decodificação com apenas o quadro mais recente; cursor desenhado sobre o vídeo; barra de
-  teclas especiais com `Ctrl`/`Alt`/`Shift`/`Win` (one-shot e travado), `Esc`, `Tab`, `Del`,
-  `Backspace`, `Enter`, setas, espaço e `F1`–`F12`, com o toque longo de 350 ms de `SPEC-005`
-  e aviso de `Ctrl+Alt+Del`; modos Trackpad e Toque Direto com toque→quadro, duplo toque que
-  reaproveita o ponto (SPEC-004), pinça 1×–4× nos **dois** modos de controle (nenhum evento de
-  entrada durante a pinça), pan com dois dedos no Toque Direto, rolagem com dois dedos no
-  Trackpad (a visualização ampliada acompanha o cursor), botão `"100%"` e deslocamento
-  automático de borda; seletor de telas na barra (só com mais de um monitor, desabilitado na
-  pausa e na reconexão), selo da fonte, estado "Trocando de tela…", aviso de que o composto é
-  visão geral e aviso de tela desconectada (o arrastar é solto antes de `MonitorSelect`); faixa de reconexão com contagem; diálogo de encerramento;
-  tela final por motivo com as ações de `SPEC-006`.
-- Escritas no socket saem de uma thread própria (`lazy-remote-send`): eventos de entrada
-  nascem na thread da interface e não podem bloquear nem violar a política de rede do Android.
-  A fila única preserva a ordem dos `seq`. A tela muda para `Ended` antes de o `Close` ser
-  enfileirado; ele tem 200 ms para sair antes de o socket ser fechado à força.
-- O estado da sessão fica na thread principal. Reconexão (`Reconnector`), cancelamento de
-  I/O bloqueante e despedida com prazo ficam em `:client-core`.
-- `Close(replaced)` não tem texto especificado: o cliente o trata como queda.
-- `:protocol` testa os vetores de `testdata/protocol/`, os mesmos do host Go.
-- `android-app/app/src/main/res/values/strings.xml` concentra os textos visíveis em pt-BR.
-- O host Windows está em `host-windows/` e é verificado por `scripts/verify.sh`.
+Qualquer aviso do lint faz o lint falhar. As exceções, só informativas, são as versões novas das dependências
+(`GradleDependency`) e um Android mais novo que o alvo do app (`OldTargetApi`), que o lint aponta quando esse Android
+está instalado na máquina, como no CI. O lint incremental não percebe uma mudança feita só no `AndroidManifest.xml`;
+nesse caso, rode `./gradlew :app:lintAnalyzeDebug --rerun :app:lintReportDebug --rerun`.
+
+## Teclado e mouse ligados ao celular
+
+Durante a sessão, as teclas e o mouse vão para o computador, com o idioma de teclado do Windows
+([SPEC-007](../docs/specs/SPEC-007-physical-keyboard-and-mouse.md)). `Ctrl`+`Alt`+`Shift`+`Enter` entra no modo
+imersivo, que mostra só a tela do computador, e sai dele ([SPEC-008](../docs/specs/SPEC-008-immersive-mode.md)).
+
+O Android guarda algumas teclas para si, e elas não chegam ao aplicativo:
+
+| No celular | Use no lugar |
+|---|---|
+| `Win` | `Ctrl`+`Esc`, que abre o Menu Iniciar |
+| `Alt`+`Tab` | `Ctrl`+`Alt`+`Tab`; as setas e o `Enter` escolhem a janela |
+| `Win` com outra tecla | `Win` na barra de teclas especiais e, depois, a outra tecla no teclado |
+| `Ctrl`+Espaço, do Android 10 ao 12 | `Ctrl` na barra de teclas especiais e, depois, o Espaço no teclado |
+| PrintScreen, do Android 10 ao 12 | A Ferramenta de Captura do Windows |
+| Menu, em celulares Xiaomi | `Shift`+`F10` |
+
+O modo imersivo não tem a barra de teclas especiais: para usá-la, saia dele. Outros fabricantes podem guardar outras
+combinações.
+
+## Como o código funciona
+
+O comportamento está nas [especificações](../docs/specs/). Aqui fica o que ajuda a ler o código:
+
+- O estado pertence à thread principal, e as decisões ficam em `:client-core`. `ConnectFlow` leva da tela inicial até a
+  sessão, à volta depois de uma queda e ao fim, e diz em `ConnectView` o que mostrar, sem textos. `SessionController` e
+  `SessionInput` decidem a tela da sessão.
+- Em `:app`, `SessionViewModel` cria as peças e conta ao `ConnectFlow` o que acontece no celular: as redes e o
+  aplicativo à vista ou em segundo plano. `SessionWire` cuida da conexão da sessão: lê, escreve e envia o `Ping`.
+  `LiveSession` cuida da tela da sessão.
+- Conectar tenta todos os endereços ao mesmo tempo (`ConnectionRace`), e segue a primeira conexão em que o computador
+  certo prova quem é. A chave do celular só sai por ela: `TlsDialer` pergunta à corrida, no meio do TLS, se a conexão
+  segue, antes de apresentar a chave.
+- Um Wi-Fi sem internet só recebe a conexão que estiver presa a ele. `PhoneNetworks` acompanha as redes do celular,
+  `LocalNetworks` escolhe a de cada endereço, e `TlsDialer` e `SearchSocket` prendem a ela o socket.
+- A chave de cada computador nasce, troca e some por uma fila única (`KeyQueue`), na ordem em que foi pedido.
+- Só uma thread escreve na rede (`lazy-remote-send`). Os eventos nascem na thread da interface, que o Android proíbe de
+  usar a rede, e a fila mantém a ordem dos `seq`.
+- Só uma thread decodifica e desenha o vídeo (`lazy-remote-video`), sempre com o quadro mais recente. O Android tira a
+  superfície do aplicativo a qualquer momento, e um desenho pela metade deixaria o vídeo preto.
+- Ao encerrar, a tela muda antes de o `Close` sair, e ele tem 200 ms para isso.
+- `Close(replaced)` não tem texto especificado: o aplicativo o trata como queda.
+- `:protocol` confere os vetores de `testdata/protocol/`, os mesmos do host.
+- `app/src/main/res/values/strings.xml` concentra os textos visíveis, em pt-BR.
 
 ## Limitações e pendências conhecidas
 
-- Compilado e testado em 2026-12-11 com JDK 17, Android SDK 35 e Gradle 8.11.1
-  (`./gradlew :protocol:test :client-core:test :app:assembleDebug`). O APK de debug é gerado
-  em `app/build/outputs/apk/debug/`. Nada foi executado em aparelho real.
-- O QR Code depende de câmera e do ML Kit; sem câmera o usuário digita o endereço.
-- O caminho H.264 existe no cliente, mas o host em `host-windows/` só implementa JPEG hoje;
-  esse caminho (`MediaCodec`, `csd`/Annex B) nunca foi exercitado.
-- O protocolo atual não sinaliza "sem captura": a tela mostra carregamento/recuperação, e o
-  estado "Não foi possível capturar a tela do computador" de `SPEC-003` fica pendente de um
-  sinal definido na `SPEC-001`; o cliente não o deduz por tempo.
-- Os limiares de gesto (350 ms, 8/10/12/24 dp), a direção da rolagem e o pan com dois dedos
-  são propostas de `SPEC-004` ainda em aprovação; a sensibilidade do trackpad é uma constante
-  local (`1.6`) multiplicada pela escala do desktop virtual (1×–3×, faixa a definir na
-  validação).
-- O seletor de telas, o selo da fonte, o estado "Trocando de tela…" e o aviso de composto
-  seguem o design aprovado pelo mantenedor em 2026-12-11 (seção Interface da `SPEC-003`); a
-  conferência contra o design (PLAN-001/T11) e a vista em aparelho continuam pendentes.
-- Ao trocar de tela o cliente confia em `MonitorList`/`StreamConfig` do host: se o host
-  recusar a seleção (índice obsoleto ou pausa), o aviso "Trocando de tela…" some ao chegar a
-  lista com a fonte antiga. Com o monitor exibido removido, a tela volta ao composto e mostra
-  "A tela selecionada foi desconectada…".
-- O alternador de modo usa só o rótulo: o ícone distinto do design aprovado depende de um
-  pacote de ícones que não foi adicionado.
-- Ciclo de vida (proposta de `SPEC-006`, ainda sem decisão do mantenedor): em `onStop` o
-  app solta botões e modificadores, envia `VideoPause` e libera o `MediaCodec` quando a
-  superfície some; em `onStart` retoma com `VideoResume` e `KeyframeRequest`; em `onDestroy`
-  (activity finalizando) envia `Close(ended_by_client)` com prazo. Nada disso foi compilado
-  nem exercitado em aparelho (`VAL`); a lógica fica no `SessionViewModel`, sem teste.
-- Um stream cortado no meio de um quadro é tratado como queda, não como `protocol_error`.
-- A lógica do `SessionViewModel` não tem testes: só o que está em `:client-core` e
-  `:protocol` é testável sem Android.
-- Precisão de 5 px, zoom no aparelho, IME real, `MediaCodec` e TLS contra o host exigem
-  validação manual (`VAL`), conforme as especificações.
+- Os testes em aparelho usaram só um, um Redmi Note 11 com Android 13
+  ([VAL-001](../docs/quality/validations/VAL-001-mvp-device-validation.md),
+  [VAL-002](../docs/quality/validations/VAL-002-dxgi-capture-validation.md) e
+  [VAL-003](../docs/quality/validations/VAL-003-protocol-3-app-on-device.md)). As medições de fps e latência foram
+  feitas por USB; falta repetir em Wi-Fi.
+- O efeito do mouse e do teclado no Windows ainda exige validação manual (`VAL`).
+- Em `:app`, não têm teste automático o vídeo, a câmera, as chaves no Android Keystore e a maior parte da tela da
+  sessão, que são conferidos em aparelho (`VAL`). As regras da tela da sessão são testadas em `:client-core`.
+- O QR Code depende da câmera; sem ela, o usuário digita o endereço.
+- O host envia JPEG por padrão. O H.264 só é usado quando o host inicia com `-codec h264` e tem `ffmpeg`
+  ([RES-003](../docs/knowledge/research/RES-003-video-codec-choice.md)). As telas atuais ainda não foram conferidas com
+  ele em um aparelho.
+- As outras diferenças entre o código e as especificações estão no
+  [roadmap](../docs/product/roadmap.md#diferenças-entre-o-código-e-as-especificações).

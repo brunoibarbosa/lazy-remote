@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * SPEC-001 AC-1 e AC-2 com os mesmos vetores do host Go (`testdata/protocol/`). Os arquivos
+ * SPEC-001 AC-1, AC-2, AC-18 e AC-20 com os mesmos vetores do host Go (`testdata/protocol/`). Os arquivos
  * são fixos e nunca regerados a partir deste código.
  */
 class VectorsTest {
@@ -45,14 +45,17 @@ class VectorsTest {
                 Role.fromCode(int("role")),
                 f.getValue("codecs").jsonArray.map { Codec.fromCode(it.jsonPrimitive.int) },
             )
-            "PairRequest" -> PairRequest(f.text("pin"))
+            "PairRequest" -> PairRequest(f.text("pin"), f.text("phone_name"))
             "ResumeRequest" -> ResumeRequest(hex(f.text("token")))
             "SessionAccepted" -> SessionAccepted(
                 hex(f.text("token")),
                 int("heartbeat_ms"),
                 int("timeout_ms"),
                 long("reconnect_window_ms"),
+                flag("authorized"),
+                f.text("computer_name"),
             )
+            "AuthorizedRequest" -> AuthorizedRequest
             "AuthRejected" -> AuthRejected(AuthRejectReason.fromCode(int("reason")), long("retry_after_ms"))
             "Close" -> Close(CloseReason.fromCode(int("reason")))
             "Ping" -> Ping(long("sent_us"))
@@ -99,6 +102,7 @@ class VectorsTest {
             "Key" -> KeyEvent(long("seq"), int("key"), int("pressed") == 1)
             "Text" -> Text(long("seq"), f.text("text"))
             "ReleaseAll" -> ReleaseAll(long("seq"))
+            "KeyPosition" -> KeyPosition(long("seq"), int("position"), int("pressed") == 1)
             "InputAck" -> InputAck(long("last_seq"), long("applied_us"))
             "InputRejected" -> InputRejected(long("seq"), InputRejectReason.fromCode(int("reason")))
             else -> fail("tipo de vetor desconhecido: $type")
@@ -116,7 +120,7 @@ class VectorsTest {
             assertContentEquals(bytes, encode(message), name)
             assertEquals(message, FrameReader(ByteArrayInputStream(bytes)).read(), name)
         }
-        assertEquals(26, types.size, "há um vetor para cada tipo de mensagem")
+        assertEquals(28, types.size, "há um vetor para cada tipo de mensagem")
     }
 
     @Test
@@ -126,10 +130,14 @@ class VectorsTest {
             val error = runCatching {
                 FrameReader(ByteArrayInputStream(hex(vector.text("hex")))).read()
             }.exceptionOrNull()
-            // Payload cortado pelo fim do stream é `EOFException`: o cliente o trata como queda.
-            val rejected = error is ProtocolException ||
-                (name == "truncated_payload" && error is EOFException)
-            assertTrue(rejected, "$name deveria ser recusado, obtido: $error")
+            // Quadro cortado pelo fim do stream é queda da conexão, nunca violação do host.
+            val lostLink = error is TruncatedFrameException || error is EOFException
+            val expected = if (vector.text("error") == "truncated_stream") {
+                lostLink
+            } else {
+                error is ProtocolException && !lostLink
+            }
+            assertTrue(expected, "$name deveria ser recusado como ${vector.text("error")}, obtido: $error")
         }
     }
 }

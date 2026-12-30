@@ -9,8 +9,8 @@ Transformar especificações aprovadas em código e testes que cumprem os crité
 Pode escrever em:
 
 - código-fonte, testes, dados de teste e arquivos de build do projeto;
-- `docs/quality/` (estratégia de testes e relatórios de validação);
-- `CHANGELOG.md` e o aviso de terceiros do projeto, quando houver;
+- `docs/quality/` (estratégia de testes e relatórios de verificação);
+- `CHANGELOG.md` e `THIRD_PARTY_NOTICES.md`;
 - seções técnicas de documentos afetados pela implementação, quando precisam refletir o código.
 
 ## Proibições

@@ -27,9 +27,13 @@ func TestRoundTripOverPipe(t *testing.T) {
 		protocol.Hello{Version: protocol.Version, Role: protocol.RoleHost, Codecs: []protocol.Codec{}},
 		protocol.Hello{Version: protocol.Version, Role: protocol.RoleClient, Codecs: []protocol.Codec{protocol.CodecH264, protocol.CodecJPEG}},
 		protocol.PairRequest{PIN: pin},
+		protocol.PairRequest{PIN: pin, PhoneName: strings.Repeat("a", protocol.MaxPhoneNameBytes)},
+		protocol.AuthorizedRequest{},
 		protocol.ResumeRequest{Token: token},
-		protocol.SessionAccepted{Token: token, HeartbeatMS: 1000, TimeoutMS: 3000, ReconnectWindowMS: 30000},
+		protocol.SessionAccepted{Token: token, HeartbeatMS: 1000, TimeoutMS: 3000, ReconnectWindowMS: 30000, Authorized: true},
+		protocol.SessionAccepted{Token: token, ComputerName: "NOTEBOOK-SALÃO"},
 		protocol.AuthRejected{Reason: protocol.AuthRejectPINInvalid, RetryAfterMS: 0},
+		protocol.AuthRejected{Reason: protocol.AuthRejectPINRequired},
 		protocol.Close{Reason: protocol.CloseReplaced},
 		protocol.Ping{SentUS: 0},
 		protocol.Pong{EchoUS: 123, ResponderUS: 456},
@@ -39,6 +43,7 @@ func TestRoundTripOverPipe(t *testing.T) {
 		protocol.KeyframeRequest{},
 		protocol.CursorPosition{ConfigID: 2, X: -100, Y: 2048, Visible: false},
 		protocol.VideoState{State: protocol.VideoStatePaused},
+		protocol.VideoState{State: protocol.VideoStateCaptureFailed},
 		protocol.VideoPause{},
 		protocol.VideoResume{},
 		protocol.MonitorList{VirtualX: -2560, VirtualY: -300, VirtualW: 4480, VirtualH: 1440, Source: 3, Monitors: []protocol.MonitorInfo{
@@ -57,6 +62,7 @@ func TestRoundTripOverPipe(t *testing.T) {
 		protocol.ReleaseAll{Seq: 8},
 		protocol.InputAck{LastSeq: 8, AppliedUS: 55555},
 		protocol.InputRejected{Seq: 8, Reason: protocol.InputRejectStaleConfig},
+		protocol.KeyPosition{Seq: 9, Position: 0xE05D, Pressed: protocol.StatePressed},
 	}
 
 	c1, c2 := net.Pipe()
@@ -92,15 +98,16 @@ func TestRoundTripOverPipe(t *testing.T) {
 	}
 }
 
-// TestPreAuthAllowedMessages verifies SPEC-001 AC-4: only PairRequest, ResumeRequest,
+// TestPreAuthAllowedMessages verifies SPEC-001 AC-4: only PairRequest, ResumeRequest, AuthorizedRequest,
 // Ping, Pong, and Close are permitted before SessionAccepted.
 func TestPreAuthAllowedMessages(t *testing.T) {
 	allowed := map[protocol.MessageType]bool{
-		protocol.MsgPairRequest:   true,
-		protocol.MsgResumeRequest: true,
-		protocol.MsgPing:          true,
-		protocol.MsgPong:          true,
-		protocol.MsgClose:         true,
+		protocol.MsgPairRequest:       true,
+		protocol.MsgResumeRequest:     true,
+		protocol.MsgAuthorizedRequest: true,
+		protocol.MsgPing:              true,
+		protocol.MsgPong:              true,
+		protocol.MsgClose:             true,
 	}
 
 	allTypes := []protocol.MessageType{
@@ -110,6 +117,7 @@ func TestPreAuthAllowedMessages(t *testing.T) {
 		protocol.MsgSessionAccepted,
 		protocol.MsgAuthRejected,
 		protocol.MsgClose,
+		protocol.MsgAuthorizedRequest,
 		protocol.MsgPing,
 		protocol.MsgPong,
 		protocol.MsgStreamConfig,
@@ -128,6 +136,7 @@ func TestPreAuthAllowedMessages(t *testing.T) {
 		protocol.MsgReleaseAll,
 		protocol.MsgInputAck,
 		protocol.MsgInputRejected,
+		protocol.MsgKeyPosition,
 	}
 
 	for _, mt := range allTypes {
@@ -257,7 +266,7 @@ func TestInputOutOfDomainDecodesForInputRejected(t *testing.T) {
 	}
 }
 
-// TestIsAllowedLANAddr verifies SPEC-001 AC-14: private and local IPv4/IPv6 ranges
+// TestIsAllowedLANAddr verifies SPEC-001 AC-14 and SPEC-002 AC-8: private and local IPv4/IPv6 ranges
 // are accepted and public or invalid addresses are rejected.
 func TestIsAllowedLANAddr(t *testing.T) {
 	cases := []struct {
@@ -331,5 +340,33 @@ func TestMonitorSelectIsNotInput(t *testing.T) {
 	}
 	if protocol.IsPreAuthAllowed(protocol.MsgMonitorSelect) || protocol.IsPreAuthAllowed(protocol.MsgMonitorList) {
 		t.Fatal("monitor messages must not be accepted before SessionAccepted")
+	}
+}
+
+// SPEC-001 AC-2: a name the client could not send is refused before it reaches the wire, too.
+func TestPairRequestNameIsCheckedWhenEncoding(t *testing.T) {
+	pin := [protocol.PINLength]byte{'4', '8', '2', '9', '1', '3'}
+	for name, want := range map[string]error{
+		strings.Repeat("a", protocol.MaxPhoneNameBytes+1):       protocol.ErrInvalidFieldValue,
+		strings.Repeat("é", protocol.MaxPhoneNameBytes/2) + "a": protocol.ErrInvalidFieldValue, // 33 characters, 65 bytes
+		"\xff\xfe": protocol.ErrInvalidUTF8,
+	} {
+		if _, err := protocol.EncodeMessage(protocol.PairRequest{PIN: pin, PhoneName: name}); !errors.Is(err, want) {
+			t.Errorf("EncodeMessage(name of %d bytes) err = %v, want %v", len(name), err, want)
+		}
+	}
+}
+
+// SPEC-001 AC-20: a computer name the client would refuse never reaches the wire.
+func TestComputerNameIsCheckedWhenEncoding(t *testing.T) {
+	for name, want := range map[string]error{
+		strings.Repeat("a", protocol.MaxComputerNameBytes+1): protocol.ErrInvalidFieldValue,
+		// 33 characters, 65 bytes
+		strings.Repeat("é", protocol.MaxComputerNameBytes/2) + "a": protocol.ErrInvalidFieldValue,
+		"\xff\xfe": protocol.ErrInvalidUTF8,
+	} {
+		if _, err := protocol.EncodeMessage(protocol.SessionAccepted{ComputerName: name}); !errors.Is(err, want) {
+			t.Errorf("EncodeMessage(computer name of %d bytes) err = %v, want %v", len(name), err, want)
+		}
 	}
 }

@@ -2,7 +2,6 @@ package server
 
 import (
 	"errors"
-	"sync"
 	"testing"
 	"time"
 
@@ -31,17 +30,12 @@ var (
 	}
 )
 
-// recordingEncoder reports a keyframe exactly when one was forced, and records the flags.
-type recordingEncoder struct {
+// forcedEncoder reports a keyframe exactly when one was forced.
+type forcedEncoder struct {
 	fakes.FakeEncoder
-	mu     sync.Mutex
-	forced []bool
 }
 
-func (e *recordingEncoder) Encode(_ video.RawFrame, force bool) ([]byte, bool, error) {
-	e.mu.Lock()
-	e.forced = append(e.forced, force)
-	e.mu.Unlock()
+func (*forcedEncoder) Encode(_ video.RawFrame, force bool) ([]byte, bool, error) {
 	return []byte{1}, force, nil
 }
 
@@ -51,14 +45,14 @@ type multiHost struct {
 	displays *fakes.FakeDisplays
 	capturer *fakes.FakeCapturer
 	clock    *fakes.FakeClock
-	encoder  *recordingEncoder
+	encoder  *forcedEncoder
 }
 
 func newMultiHost(t *testing.T, layout video.Layout) multiHost {
 	t.Helper()
 	h, _ := newVideoHost(t, layout.Virtual.W, layout.Virtual.H, 64, 64)
 	displays := fakes.NewFakeDisplays(layout)
-	enc := &recordingEncoder{FakeEncoder: fakes.FakeEncoder{CodecID: protocol.CodecJPEG}}
+	enc := &forcedEncoder{FakeEncoder: fakes.FakeEncoder{CodecID: protocol.CodecJPEG}}
 	h.srv.cfg.Displays = displays
 	h.srv.cfg.Encoder = enc
 	return multiHost{
@@ -70,11 +64,32 @@ func newMultiHost(t *testing.T, layout video.Layout) multiHost {
 	}
 }
 
-// tick lets the capture loop register its timer, then fires one layout interval (a frame
-// tick that also re-reads the display layout).
+// tick fires one layout interval: a frame tick that also re-reads the display layout. The pause lets the work of the
+// previous tick end.
 func (m multiHost) tick() {
-	time.Sleep(20 * time.Millisecond)
+	settle(m.clock)
 	m.clock.Advance(layoutInterval)
+}
+
+// settle waits until the capture loop has armed its timer, and then a little more for the encoder. A timer armed only
+// after the clock moves would never fire.
+func settle(c *fakes.FakeClock) {
+	for deadline := time.Now().Add(2 * time.Second); !c.Due(frameInterval) && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+}
+
+// nextFrame reads up to the next frame of a configuration. The clock goes on meanwhile, because the host captures
+// nothing while an older frame waits to be sent.
+func (m multiHost) nextFrame(p *peer, config uint32) protocol.VideoFrame {
+	p.t.Helper()
+	stop := pumpClock(m.clock, frameInterval)
+	defer stop()
+	return p.readUntil(func(msg protocol.Message) bool {
+		f, ok := msg.(protocol.VideoFrame)
+		return ok && f.ConfigID == config
+	}).(protocol.VideoFrame)
 }
 
 // readUntil reads and discards cursor, video and video-state traffic until pick accepts a message.
@@ -143,6 +158,8 @@ func TestMonitorSelectSwitchesRegionAndForcesKeyframe(t *testing.T) {
 	p := connect(t, m.srv)
 	p.authenticate(m.pin)
 	first := p.nextStreamConfig()
+	m.tick()
+	m.nextFrame(p, first.ConfigID) // the keyframe that starts the stream
 
 	p.send(protocol.MonitorSelect{Source: 2})
 	m.tick()
@@ -157,11 +174,7 @@ func TestMonitorSelectSwitchesRegionAndForcesKeyframe(t *testing.T) {
 	}
 
 	// The frame of the new configuration is a keyframe, captured from monitor 2.
-	frame := p.readUntil(func(msg protocol.Message) bool {
-		f, ok := msg.(protocol.VideoFrame)
-		return ok && f.ConfigID == config.ConfigID
-	}).(protocol.VideoFrame)
-	if !frame.Keyframe {
+	if frame := m.nextFrame(p, config.ConfigID); !frame.Keyframe {
 		t.Fatal("first frame after MonitorSelect is not a keyframe")
 	}
 	regions := m.capturer.Regions()
@@ -178,7 +191,37 @@ func TestMonitorSelectSwitchesRegionAndForcesKeyframe(t *testing.T) {
 	}
 }
 
-// SPEC-001 AC-17, SPEC-003 AC-19: same source is inert; an unknown index resends the list only.
+// SPEC-003 AC-11: nothing was sent behind the protected screen, so the video comes back with a keyframe.
+func TestVideoComesBackFromAProtectedScreenWithAKeyframe(t *testing.T) {
+	m := newMultiHost(t, dualLayout)
+	m.encoder.CodecID = protocol.CodecH264 // only forced frames are keyframes
+	p := connect(t, m.srv)
+	p.authenticate(m.pin)
+	config := p.nextStreamConfig().ConfigID
+	m.nextFrame(p, config) // the keyframe that starts the stream
+	if m.nextFrame(p, config).Keyframe {
+		t.Fatal("the second frame is a keyframe, so this test proves nothing")
+	}
+
+	defer pumpClock(m.clock, frameInterval)()
+	wait := func(want protocol.VideoStateCode) {
+		t.Helper()
+		p.readUntil(func(msg protocol.Message) bool {
+			state, ok := msg.(protocol.VideoState)
+			return ok && state.State == want
+		})
+	}
+	m.capturer.SetCaptureErr(video.ErrProtectedScreen)
+	wait(protocol.VideoStateProtectedScreen)
+	m.capturer.SetCaptureErr(nil)
+	wait(protocol.VideoStateStreaming)
+	p.readUntil(func(msg protocol.Message) bool {
+		frame, ok := msg.(protocol.VideoFrame)
+		return ok && frame.Keyframe
+	})
+}
+
+// SPEC-001 AC-17, SPEC-003 AC-19 and AC-25: same source is inert; an unknown index resends the list only.
 func TestMonitorSelectSameOrUnknownKeepsSource(t *testing.T) {
 	m := newMultiHost(t, dualLayout)
 	p := connect(t, m.srv)
@@ -243,10 +286,8 @@ func TestDisconnectedMonitorFallsBackToComposite(t *testing.T) {
 	if config.ConfigID == selected.ConfigID || config.DesktopW != 1920 || config.DesktopH != 1080 {
 		t.Fatalf("config after disconnect = %+v", config)
 	}
-	m.encoder.mu.Lock()
-	defer m.encoder.mu.Unlock()
-	if len(m.encoder.forced) == 0 {
-		t.Fatal("no frame encoded after the fallback")
+	if frame := m.nextFrame(p, config.ConfigID); !frame.Keyframe {
+		t.Fatal("first frame after the fallback is not a keyframe")
 	}
 }
 
@@ -312,7 +353,7 @@ func TestAbsoluteMoveWithNegativeVirtualOrigin(t *testing.T) {
 	}
 }
 
-// SPEC-004: a relative move starts at the real cursor and is clamped to the virtual desktop.
+// SPEC-004 AC-7: a relative move starts at the real cursor and is clamped to the virtual desktop.
 func TestRelativeMoveCrossesMonitorsAndClamps(t *testing.T) {
 	m := newMultiHost(t, leftLayout)
 	m.capturer.SetCursor(video.CursorState{X: -1900, Y: 500, Visible: true})
@@ -462,8 +503,9 @@ func TestPrimaryChangeKeepsShownMonitor(t *testing.T) {
 // pumpClock advances the fake clock repeatedly until stop is called, so a capture
 // loop that registers its timer late still observes a tick on a slow machine.
 func pumpClock(c *fakes.FakeClock, step time.Duration) (stop func()) {
-	done := make(chan struct{})
+	done, stopped := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(stopped)
 		ticker := time.NewTicker(5 * time.Millisecond)
 		defer ticker.Stop()
 		for {
@@ -475,7 +517,10 @@ func pumpClock(c *fakes.FakeClock, step time.Duration) (stop func()) {
 			}
 		}
 	}()
-	return func() { close(done) }
+	return func() {
+		close(done)
+		<-stopped
+	}
 }
 
 func TestVideoStartsOnceTheLayoutBecomesAvailable(t *testing.T) {
@@ -506,11 +551,7 @@ func TestCompositeCaptureCoversNegativeVirtualOrigin(t *testing.T) {
 	}
 
 	m.tick()
-	frame := p.readUntil(func(msg protocol.Message) bool {
-		f, ok := msg.(protocol.VideoFrame)
-		return ok && f.ConfigID == config.ConfigID
-	}).(protocol.VideoFrame)
-	if len(frame.Data) == 0 {
+	if frame := m.nextFrame(p, config.ConfigID); len(frame.Data) == 0 {
 		t.Fatalf("first composite frame = %+v, want data", frame)
 	}
 

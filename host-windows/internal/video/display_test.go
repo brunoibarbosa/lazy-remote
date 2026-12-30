@@ -151,7 +151,7 @@ func TestCompositeFrameSize(t *testing.T) {
 	}
 }
 
-// SPEC-003 AC-20: cursor conversion is exact for the composite and for each monitor,
+// SPEC-003 AC-20 and SPEC-004 AC-17: cursor conversion is exact for the composite and for each monitor,
 // including a negative origin.
 func TestCursorInFrame(t *testing.T) {
 	layout := referenceLayouts()["negative origin"]

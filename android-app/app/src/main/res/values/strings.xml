@@ -2,16 +2,16 @@
     <string name="app_name">Lazy Remote</string>
 
     <!-- Conectar -->
-    <string name="connect_title">Conectar ao computador</string>
     <string name="connect_address_hint">Endereço do computador</string>
     <string name="connect_address_placeholder">192.168.0.10:47321</string>
     <string name="connect_action">Continuar</string>
-    <string name="connect_invalid_address">Informe o endereço como IP:porta (ex.: 192.168.0.10:47321).</string>
-    <string name="connect_failed">Não foi possível conectar a %1$s. Confira se o Lazy Remote está aberto no computador e se o celular está na mesma rede Wi-Fi.</string>
-    <string name="connect_scan_qr">Ler QR Code</string>
-    <string name="connect_known_title">Computadores conhecidos</string>
-    <string name="connect_known_empty">Nenhum computador conectado ainda.</string>
-    <string name="connect_forget">Esquecer</string>
+    <string name="connect_invalid_address">Use o formato IP:porta, por exemplo 192.168.0.10:47321</string>
+    <string name="connect_failed">Não foi possível conectar. Confira se o Lazy Remote está aberto no computador e se o celular está na mesma rede Wi-Fi.</string>
+    <string name="connect_scan_qr">Ler QR Code do computador</string>
+    <string name="connect_scan_qr_other">Ler QR Code de outro computador</string>
+    <string name="connect_known_title">Seus computadores</string>
+    <string name="connect_known_empty">Nenhum computador ainda</string>
+    <string name="connect_forget">Esquecer computador</string>
     <string name="connect_forget_title">Esquecer %1$s?</string>
     <string name="connect_forget_body">Na próxima conexão será preciso conferir o computador de novo.</string>
     <string name="connect_forget_confirm">Esquecer</string>
@@ -20,15 +20,16 @@
     <string name="qr_hint">Aponte para o QR Code mostrado no computador</string>
     <string name="qr_type_address">Digitar endereço</string>
     <string name="qr_invalid">Este QR Code não é de um computador com Lazy Remote.</string>
-    <string name="qr_camera_denied">Sem acesso à câmera. Permita o acesso ou digite o endereço.</string>
+    <string name="qr_camera_denied">Sem acesso à câmera</string>
+    <string name="qr_camera_denied_body">Permita o acesso para ler o QR Code ou digite o endereço do computador.</string>
+    <string name="qr_allow_camera">Permitir acesso</string>
 
     <!-- PIN -->
     <string name="pin_title">Digite o PIN</string>
     <string name="pin_instruction">Use o PIN de 6 dígitos mostrado no computador %1$s.</string>
     <string name="pin_first_connection">Primeira conexão com este endereço.</string>
-    <string name="pin_incomplete">Digite os 6 dígitos do PIN.</string>
+    <string name="pin_first_connection_computer">Primeira conexão com este computador.</string>
     <string name="pin_action">Conectar</string>
-    <string name="pin_back">Voltar</string>
     <string name="pin_invalid">PIN incorreto. Confira o PIN mostrado no computador.</string>
     <string name="pin_expired">Não há PIN válido agora. Use o PIN novo mostrado no computador.</string>
     <string name="pin_locked_out">Muitas tentativas erradas. Tente de novo em %1$s.</string>
@@ -42,45 +43,94 @@
     <!-- Computador diferente -->
     <string name="host_changed_title">Computador diferente do esperado</string>
     <string name="host_changed_body">O computador em %1$s não é o mesmo do último pareamento. Pode ser outro computador nesse endereço ou alguém tentando interceptar a conexão. Nada foi enviado.</string>
+    <string name="host_changed_body_named">Quem respondeu em %1$s não é %2$s. Pode ser outro computador nesse endereço ou alguém tentando interceptar a conexão. Nada foi enviado.</string>
     <string name="host_changed_cancel">Cancelar</string>
     <string name="host_changed_forget">Esquecer e parear de novo</string>
+    <string name="host_changed_pair">Parear mesmo assim</string>
 
-    <!-- Sessão -->
-    <string name="reconnecting">Conexão perdida. Reconectando… (tentativa %1$d de %2$d)</string>
-    <string name="session_mode_trackpad">Trackpad</string>
-    <string name="session_mode_direct">Toque direto</string>
-    <string name="session_mode_description">Modo de controle: %1$s. Toque para mudar para %2$s.</string>
-    <string name="mode_notice_trackpad">Modo Trackpad</string>
-    <string name="mode_notice_direct">Modo Toque direto</string>
-    <string name="session_show_keyboard">Mostrar teclado</string>
-    <string name="session_hide_keyboard">Ocultar teclado</string>
+    <!-- Tela da sessão -->
+    <string name="session_screens_all">Todas as telas</string>
+    <string name="session_screen">Tela %1$d</string>
+    <string name="session_screens_description">%1$s. Toque para escolher a tela</string>
+    <!-- O que o leitor de tela diz quando a lista abre. -->
+    <string name="session_screens_title">Telas do computador</string>
+    <string name="session_screen_primary">Principal</string>
     <string name="session_pause">Pausar vídeo</string>
     <string name="session_resume">Retomar vídeo</string>
-    <string name="session_end">Encerrar sessão</string>
+    <string name="session_end">Encerrar</string>
+    <string name="session_end_description">Encerrar sessão</string>
+    <string name="session_keyboard">Teclado</string>
+    <string name="session_show_keyboard">Mostrar teclado</string>
+    <string name="session_hide_keyboard">Ocultar teclado</string>
+    <string name="session_shortcuts">Atalhos</string>
+    <string name="session_close_shortcuts">Fechar atalhos</string>
+    <string name="session_mode_trackpad">Trackpad</string>
+    <string name="session_mode_direct">Toque direto</string>
+    <string name="session_mode_description">Modo de controle: %1$s. Toque para mudar para %2$s</string>
+    <string name="session_landscape">Modo paisagem</string>
+    <string name="session_portrait">Modo retrato</string>
+    <string name="session_immersive">Modo imersivo</string>
+    <string name="session_immersive_description">Modo imersivo, só a tela do computador</string>
+    <string name="session_pad_move">Deslize para mover o cursor</string>
+    <string name="session_pad_click">Toque para clicar</string>
+    <string name="session_scroll">Rolar</string>
+    <string name="session_scroll_up">Rolar para cima</string>
+    <string name="session_scroll_down">Rolar para baixo</string>
+    <string name="session_click_left">Clique esquerdo</string>
+    <string name="session_click_right">Clique direito</string>
+    <string name="session_quality_good">Conexão boa</string>
+    <string name="session_quality_slow">Conexão lenta</string>
+    <string name="session_quality_none">Sem conexão</string>
     <string name="session_cancel">Cancelar</string>
     <string name="session_end_confirm_title">Encerrar sessão?</string>
     <string name="session_end_confirm_body">A visualização da tela e o controle do computador serão interrompidos. Para voltar, será preciso usar um novo PIN.</string>
+    <string name="session_end_confirm_body_authorized">A visualização da tela e o controle do computador serão interrompidos. Você pode voltar sem PIN.</string>
     <string name="session_end_confirm_action">Encerrar sessão</string>
+    <string name="mode_notice_trackpad">Modo Trackpad</string>
+    <string name="mode_notice_direct">Modo Toque direto</string>
     <string name="zoom_reset">100%</string>
     <string name="zoom_reset_description">Redefinir zoom para 100%</string>
 
-    <!-- Telas do computador (SPEC-003) -->
-    <string name="screens_all">Todas as telas</string>
-    <string name="screens_n">Tela %1$d</string>
-    <string name="screens_primary_suffix"> (principal)</string>
-    <string name="screens_description_all">Mostrar todas as telas. Toque para escolher a tela.</string>
-    <string name="screens_description_n">Mostrar tela %1$d de %2$d. Toque para escolher a tela.</string>
-    <string name="screens_switching">Trocando de tela…</string>
-    <string name="screens_composite_warning">O modo todas as telas é uma visão geral. Para ler com nitidez, escolha uma tela.</string>
-    <string name="screen_disconnected">A tela selecionada foi desconectada. Mostrando todas as telas.</string>
+    <!-- Atalhos -->
+    <string name="shortcuts_edit">Edição</string>
+    <string name="shortcut_copy">Copiar</string>
+    <string name="shortcut_paste">Colar</string>
+    <string name="shortcut_undo">Desfazer</string>
+    <string name="shortcut_select_all">Selecionar tudo</string>
+    <string name="shortcuts_windows">Janelas</string>
+    <string name="shortcut_switch_window">Trocar de janela</string>
+    <string name="shortcut_task_view">Visão de tarefas</string>
+    <string name="shortcut_desktop">Área de trabalho</string>
+    <string name="shortcut_start_menu">Menu Iniciar</string>
+    <!-- O que o leitor de tela diz: o nome do atalho e as teclas, com o separador entre elas. -->
+    <string name="shortcut_description">%1$s, %2$s</string>
+    <string name="shortcut_plus">" mais "</string>
 
-    <!-- Vídeo -->
+    <!-- Avisos sobre o vídeo -->
     <string name="video_loading">Recebendo a tela do computador…</string>
-    <string name="video_paused">Vídeo pausado. O controle continua ativo.</string>
-    <string name="video_paused_hint">Vídeo pausado: a imagem pode estar desatualizada.</string>
-    <string name="video_protected">O Windows está mostrando uma tela protegida (bloqueio ou permissão de administrador). Ela não pode ser vista nem controlada pelo celular.</string>
+    <string name="video_switching">Trocando de tela…</string>
+    <string name="video_paused">Vídeo pausado</string>
+    <string name="video_paused_control">O controle continua ativo.</string>
+    <string name="video_protected_title">Tela protegida do Windows</string>
+    <string name="video_protected">O Windows está bloqueado ou pediu permissão de administrador. Essa tela não pode ser vista nem controlada pelo celular.</string>
     <string name="video_recovering">Recuperando vídeo…</string>
-    <string name="video_resume">Retomar vídeo</string>
+    <string name="video_capture_failed">Não foi possível capturar a tela do computador.</string>
+    <string name="video_reconnecting_title">Conexão perdida</string>
+    <string name="video_reconnecting">Reconectando… (tentativa %1$d de %2$d)</string>
+    <string name="video_waiting_network">Esperando a rede voltar…</string>
+
+    <!-- Avisos passageiros -->
+    <string name="notice_overview">O modo todas as telas é uma visão geral. Para ler com nitidez, escolha uma tela.</string>
+    <string name="notice_small_screen">A tela do computador está abaixo de 1280×720; a imagem pode ficar pouco nítida.</string>
+    <string name="notice_screen_gone">A tela selecionada foi desconectada. Mostrando todas as telas.</string>
+    <string name="notice_ctrl_alt_del">O Windows não permite enviar Ctrl+Alt+Del remotamente.</string>
+    <string name="notice_paused_image">Vídeo pausado: a imagem pode estar desatualizada.</string>
+    <string name="notice_slow_connection">Conexão lenta. A imagem pode atrasar.</string>
+    <string name="notice_keyboard">Teclado conectado</string>
+    <string name="notice_mouse">Mouse conectado</string>
+    <string name="notice_keyboard_and_mouse">Teclado e mouse conectados</string>
+    <string name="immersive_exit">Para sair: Voltar do celular</string>
+    <string name="immersive_exit_keyboard">Para sair: Voltar do celular ou Ctrl + Alt + Shift + Enter</string>
 
     <!-- Teclas especiais -->
     <string name="keys_escape">Escape</string>
@@ -95,7 +145,6 @@
     <string name="keys_back">Voltar</string>
     <string name="modifier_one_shot">%1$s ativado para a próxima tecla</string>
     <string name="modifier_locked">%1$s travado. Toque para soltar</string>
-    <string name="ctrl_alt_del_blocked">O Windows não permite enviar Ctrl+Alt+Del remotamente.</string>
 
     <!-- Sessão encerrada -->
     <string name="ended_client_title">Sessão encerrada</string>
@@ -106,7 +155,6 @@
     <string name="ended_shutdown_body">O Lazy Remote foi fechado no computador %1$s.</string>
     <string name="ended_lost_title">Conexão perdida</string>
     <string name="ended_lost_body">A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo.</string>
-    <string name="connection_lost_body">A conexão com o computador caiu. Peça um novo PIN no computador para conectar de novo.</string>
     <string name="ended_protocol_title">Erro de comunicação</string>
     <string name="ended_protocol_body">A sessão foi encerrada por uma falha de comunicação. Tente conectar de novo.</string>
     <string name="ended_version_title">Versões incompatíveis</string>
@@ -117,4 +165,49 @@
     <string name="ended_back_home">Voltar ao início</string>
     <string name="ended_warning">Aviso</string>
     <string name="ended_neutral">Informação</string>
+
+    <!-- Início, PIN, sessão encerrada e entrada sem PIN -->
+    <string name="screen_back">Voltar</string>
+    <string name="open_settings">Abrir configurações</string>
+    <string name="home_empty_body">Abra o Lazy Remote no computador.</string>
+    <string name="home_connect">Conectar</string>
+    <string name="home_available">Disponível</string>
+    <string name="home_searching">Procurando…</string>
+    <string name="home_out_of_reach">Fora da rede</string>
+    <string name="home_seen_today">Fora da rede, visto hoje às %1$02d:%2$02d</string>
+    <string name="home_seen_yesterday">Fora da rede, visto ontem</string>
+    <string name="home_seen_date">Fora da rede, visto em %1$02d/%2$02d</string>
+    <string name="home_seen_full_date">Fora da rede, visto em %1$02d/%2$02d/%3$d</string>
+    <string name="home_no_answer">Não respondeu</string>
+    <string name="home_options">Opções de %1$s</string>
+    <string name="address_help">Está na tela do Lazy Remote, no computador.</string>
+    <string name="pin_label">PIN</string>
+    <string name="pin_required">O computador pediu um novo PIN para este celular.</string>
+    <string name="ended_lost_body_authorized">A conexão com o computador caiu. Você pode voltar sem PIN.</string>
+    <string name="ended_lost_body_over">A conexão com o computador caiu, e a sessão terminou.</string>
+
+    <!-- Configurações e licenças -->
+    <string name="settings_title">Configurações</string>
+    <string name="settings_keyboard_group">Teclado e mouse ligados ao celular</string>
+    <string name="settings_auto_immersive">Modo imersivo automático</string>
+    <string name="settings_auto_immersive_body">Entra sozinho ao ligar um teclado ou um mouse. O Voltar sai do modo.</string>
+    <string name="settings_touch_group">Toque</string>
+    <string name="settings_cursor_speed">Velocidade do cursor</string>
+    <string name="settings_speed_slowest">Muito lenta</string>
+    <string name="settings_speed_slow">Lenta</string>
+    <string name="settings_speed_normal">Normal</string>
+    <string name="settings_speed_fast">Rápida</string>
+    <string name="settings_speed_fastest">Muito rápida</string>
+    <string name="settings_appearance_group">Aparência</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Igual ao do celular</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Escuro</string>
+    <string name="settings_theme_note">A tela da sessão é sempre escura.</string>
+    <string name="settings_about_group">Sobre</string>
+    <string name="settings_licenses">Licenças de terceiros</string>
+    <string name="settings_version">Versão</string>
+    <string name="licenses_intro">O Lazy Remote usa os componentes abaixo, que mantêm as próprias licenças.</string>
+    <!-- Entre os nomes das licenças de um componente. -->
+    <string name="licenses_separator">" e "</string>
 </resources>

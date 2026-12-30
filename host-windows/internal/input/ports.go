@@ -1,6 +1,6 @@
-// Package input defines the Injector port and closed protocol key table used
-// to validate and map remote mouse and keyboard events (docs/specs/SPEC-004-touch-cursor-control.md,
-// docs/specs/SPEC-005-virtual-keyboard.md).
+// Package input defines the Injector port and the closed key tables used to validate and map remote mouse and keyboard
+// events (docs/specs/SPEC-004-touch-cursor-control.md, docs/specs/SPEC-005-virtual-keyboard.md,
+// docs/specs/SPEC-007-physical-keyboard-and-mouse.md).
 package input
 
 import "lazy-remote/host-windows/internal/protocol"
@@ -16,15 +16,21 @@ type Injector interface {
 	MoveAbsolute(x, y int) error
 	MouseButton(button protocol.MouseButtonCode, pressed bool) error
 	MouseWheel(axis protocol.WheelAxis, delta int16) error
-	Key(vk uint16, extended bool, pressed bool) error
+	Key(key KeySpec, pressed bool) error
 	Unicode(utf16Unit uint16) error
 }
 
-// KeySpec maps a closed protocol key code to its documented Windows virtual-key code
-// and whether KEYEVENTF_EXTENDEDKEY is required.
+// KeySpec says how Windows is told about a key: by its virtual-key code or, with KEYEVENTF_SCANCODE, by its scan code.
 type KeySpec struct {
-	VK       uint16
+	// VK is the virtual-key code, or 0 for a key injected by its scan code.
+	VK uint16
+	// Scan is the scan code without its prefix, or 0 for a key injected by its virtual-key code.
+	Scan uint16
+	// Extended adds KEYEVENTF_EXTENDEDKEY.
 	Extended bool
+	// Position is where the key is on the keyboard, in the format of KeyPosition. Two keys with the same position are
+	// one key for Windows. It is 0 when the place depends on the keyboard layout.
+	Position uint16
 }
 
 // Closed protocol key codes shared with the Android client.
@@ -46,20 +52,20 @@ const (
 )
 
 var fixedKeyTable = map[uint16]KeySpec{
-	KeyCtrl:      {VK: 0xA2, Extended: false}, // VK_LCONTROL
-	KeyAlt:       {VK: 0xA4, Extended: false}, // VK_LMENU
-	KeyShift:     {VK: 0xA0, Extended: false}, // VK_LSHIFT
-	KeyWin:       {VK: 0x5B, Extended: true},  // VK_LWIN
-	KeyEsc:       {VK: 0x1B, Extended: false}, // VK_ESCAPE
-	KeyTab:       {VK: 0x09, Extended: false}, // VK_TAB
-	KeyBackspace: {VK: 0x08, Extended: false}, // VK_BACK
-	KeyEnter:     {VK: 0x0D, Extended: false}, // VK_RETURN
-	KeyDel:       {VK: 0x2E, Extended: true},  // VK_DELETE
-	KeyUp:        {VK: 0x26, Extended: true},  // VK_UP
-	KeyDown:      {VK: 0x28, Extended: true},  // VK_DOWN
-	KeyLeft:      {VK: 0x25, Extended: true},  // VK_LEFT
-	KeyRight:     {VK: 0x27, Extended: true},  // VK_RIGHT
-	KeySpace:     {VK: 0x20, Extended: false}, // VK_SPACE
+	KeyCtrl:      {VK: 0xA2, Position: PositionLeftCtrl},                // VK_LCONTROL
+	KeyAlt:       {VK: 0xA4, Position: PositionLeftAlt},                 // VK_LMENU
+	KeyShift:     {VK: 0xA0, Position: PositionLeftShift},               // VK_LSHIFT
+	KeyWin:       {VK: 0x5B, Extended: true, Position: PositionLeftWin}, // VK_LWIN
+	KeyEsc:       {VK: 0x1B, Position: 0x0001},                          // VK_ESCAPE
+	KeyTab:       {VK: 0x09, Position: 0x000F},                          // VK_TAB
+	KeyBackspace: {VK: 0x08, Position: 0x000E},                          // VK_BACK
+	KeyEnter:     {VK: 0x0D, Position: 0x001C},                          // VK_RETURN
+	KeyDel:       {VK: 0x2E, Extended: true, Position: 0xE053},          // VK_DELETE
+	KeyUp:        {VK: 0x26, Extended: true, Position: 0xE048},          // VK_UP
+	KeyDown:      {VK: 0x28, Extended: true, Position: 0xE050},          // VK_DOWN
+	KeyLeft:      {VK: 0x25, Extended: true, Position: 0xE04B},          // VK_LEFT
+	KeyRight:     {VK: 0x27, Extended: true, Position: 0xE04D},          // VK_RIGHT
+	KeySpace:     {VK: 0x20, Position: 0x0039},                          // VK_SPACE
 }
 
 // LookupKey resolves a protocol key code into its Windows virtual-key mapping.
@@ -68,14 +74,13 @@ func LookupKey(code uint16) (KeySpec, bool) {
 	if spec, ok := fixedKeyTable[code]; ok {
 		return spec, true
 	}
-	if code >= 0x0030 && code <= 0x0039 {
-		return KeySpec{VK: code, Extended: false}, true // 0-9
-	}
-	if code >= 0x0041 && code <= 0x005A {
-		return KeySpec{VK: code, Extended: false}, true // A-Z
-	}
-	if code >= 0x0070 && code <= 0x007B {
-		return KeySpec{VK: code, Extended: false}, true // F1-F12
+	switch {
+	case code >= 0x0030 && code <= 0x0039, code >= 0x0041 && code <= 0x005A: // 0-9, A-Z
+		return KeySpec{VK: code}, true
+	case code >= 0x0070 && code <= 0x0079: // F1-F10
+		return KeySpec{VK: code, Position: code - 0x0070 + 0x003B}, true
+	case code == 0x007A || code == 0x007B: // F11, F12
+		return KeySpec{VK: code, Position: code - 0x007A + 0x0057}, true
 	}
 	return KeySpec{}, false
 }

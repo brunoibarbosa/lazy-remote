@@ -12,15 +12,22 @@ desktop.ini
 .env
 .env.*
 !.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
 
 # Saída de build (descomente o que se aplica)
 # /target/
 # /node_modules/
-/dist/
 # /build/
+/dist/
+host-windows/dist/
+host-windows/*.exe
 
 # Android
 android-app/.gradle/
+android-app/.kotlin/
 android-app/build/
 android-app/*/build/
 android-app/local.properties

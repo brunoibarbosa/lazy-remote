@@ -1,6 +1,7 @@
-// Package pairing implements the host's PIN lifecycle, per-IP lockout, and
-// in-memory session token rules defined in docs/specs/SPEC-002-connection-pairing-and-session.md
-// and docs/architecture/adr/ADR-0004-pairing-and-session-security.md.
+// Package pairing implements the host's PIN lifecycle, per-IP lockout, limit of
+// wrong PINs over the whole network, and in-memory session token rules defined in
+// docs/specs/SPEC-002-connection-pairing-and-session.md and
+// docs/architecture/adr/ADR-0004-pairing-and-session-security.md.
 package pairing
 
 import (
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -26,6 +28,11 @@ const (
 
 	// LockoutDuration is how long an IP stays locked out after the threshold is reached.
 	LockoutDuration = 5 * time.Minute
+
+	// NetworkLimitFailures wrong PINs within NetworkLimitWindow, from any IP, stop every PIN for LockoutDuration. It
+	// only applies while LimitAllPINs is in force.
+	NetworkLimitFailures = 20
+	NetworkLimitWindow   = 5 * time.Minute
 
 	pinModulus = 1_000_000
 	// pinRandomLimit is the largest multiple of pinModulus that fits in u32,
@@ -79,6 +86,13 @@ type Manager struct {
 	ipStates      map[netip.Addr]*ipState
 	token         [protocol.TokenLength]byte
 	tokenValid    bool
+
+	limitAll bool
+	// recentWrong is when each wrong PIN of the last NetworkLimitWindow was checked, from any IP.
+	recentWrong []uint64
+	// refusedUntilUS ends the refusal of every PIN; refusedUntil is that instant on the wall clock, to be shown.
+	refusedUntilUS uint64
+	refusedUntil   time.Time
 }
 
 // New creates a Manager and generates the first PIN.
@@ -138,13 +152,53 @@ func (m *Manager) DiscardPIN() {
 	m.generatedAtUS = 0
 }
 
-// Verify checks a PIN for the given source IP. It applies lockout before looking
-// at the PIN, counts only wrong-PIN attempts, and zeros the IP counter on success.
+// LimitAllPINs also adds up the wrong PINs of every IP and, after too many, refuses every PIN for a while. It is for a
+// host where typing the PIN once gives access until the phone is removed. The count starts from zero: neither an older
+// wrong PIN nor a refusal going on is kept.
+func (m *Manager) LimitAllPINs() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.limitAll = true
+	m.forgetWrongPINsLocked()
+}
+
+// StopLimitingAllPINs ends that limit, also in the middle of a refusal. The lockout of each IP is not touched.
+func (m *Manager) StopLimitingAllPINs() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.limitAll = false
+	m.forgetWrongPINsLocked()
+}
+
+// forgetWrongPINsLocked empties the count of the whole network and ends the refusal it caused.
+func (m *Manager) forgetWrongPINsLocked() {
+	m.recentWrong = nil
+	m.refusedUntilUS, m.refusedUntil = 0, time.Time{}
+}
+
+// PINsRefusedUntil returns the wall-clock time until which every PIN is refused, or the zero time when PINs are taken.
+func (m *Manager) PINsRefusedUntil() time.Time {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.clock.MonotonicMicros() >= m.refusedUntilUS {
+		return time.Time{}
+	}
+	return m.refusedUntil
+}
+
+// Verify checks a PIN for the given source IP. It applies the refusal of every PIN and the lockout of the IP before
+// looking at the PIN, counts only wrong-PIN attempts, and zeros the IP counter on success.
 func (m *Manager) Verify(pin [protocol.PINLength]byte, remote netip.Addr) (VerifyResult, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	nowUS := m.clock.MonotonicMicros()
+	if nowUS < m.refusedUntilUS {
+		return VerifyResult{
+			Reason:       protocol.AuthRejectLockedOut,
+			RetryAfterMS: uint32((m.refusedUntilUS - nowUS) / 1000),
+		}, nil
+	}
 	if st := m.ipStates[remote]; st != nil && st.lockedUntilUS > 0 && nowUS >= st.lockedUntilUS {
 		// The lockout ended: the counter is zeroed.
 		delete(m.ipStates, remote)
@@ -184,9 +238,26 @@ func (m *Manager) Verify(pin [protocol.PINLength]byte, remote netip.Addr) (Verif
 	if st.failures >= LockoutThreshold {
 		st.lockedUntilUS = nowUS + uint64(LockoutDuration/time.Microsecond)
 	}
-	// The fifth failure itself is still reported as pin_invalid; the next attempt
-	// from this IP receives locked_out (SPEC-002, Cenário 3).
+	if m.limitAll {
+		m.countWrongPINLocked(nowUS)
+	}
+	// The failure that reaches a limit is itself still reported as pin_invalid; the next
+	// attempt receives locked_out (SPEC-002, Cenário 3).
 	return VerifyResult{Reason: protocol.AuthRejectPINInvalid}, nil
+}
+
+// countWrongPINLocked adds a wrong PIN to those of the whole network. Reaching the limit refuses every PIN and starts
+// the count again.
+func (m *Manager) countWrongPINLocked(nowUS uint64) {
+	window := uint64(NetworkLimitWindow / time.Microsecond)
+	m.recentWrong = slices.DeleteFunc(m.recentWrong, func(at uint64) bool { return nowUS-at >= window })
+	m.recentWrong = append(m.recentWrong, nowUS)
+	if len(m.recentWrong) < NetworkLimitFailures {
+		return
+	}
+	m.recentWrong = nil
+	m.refusedUntilUS = nowUS + uint64(LockoutDuration/time.Microsecond)
+	m.refusedUntil = m.clock.Now().Add(LockoutDuration)
 }
 
 // IssueToken creates a new random 256-bit session token and makes it the only

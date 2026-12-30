@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="222" height="24" viewBox="0 0 222 24" role="img" aria-label="Computador: Windows 10 ou mais novo, 64 bits">
+  <title>Computador: Windows 10 ou mais novo, 64 bits</title>
+  <clipPath id="r"><rect width="222" height="24" rx="6"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="86" height="24" fill="#242A2E"/>
+    <rect x="86" width="136" height="24" fill="#0D7359"/>
+  </g>
+  <g fill="#FFFFFF" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle">
+    <text x="43.0" y="16" textLength="68" lengthAdjust="spacingAndGlyphs">computador</text>
+    <text x="154.0" y="16" font-weight="600" textLength="118" lengthAdjust="spacingAndGlyphs">Windows 10+ 64 bits</text>
+  </g>
+</svg>

@@ -1,7 +1,10 @@
 package security
 
 import (
+	"crypto/sha256"
+	"encoding/pem"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,6 +38,22 @@ func TestCertificateIsCreatedOnceAndReused(t *testing.T) {
 	}
 	if !regexp.MustCompile(`^([0-9A-F]{4} ){15}[0-9A-F]{4}$`).MatchString(Fingerprint(first)) {
 		t.Fatalf("fingerprint = %q", Fingerprint(first))
+	}
+}
+
+// SPEC-012 AC-26: the identity the search answers with is that of the certificate the phone sees in TLS.
+func TestIdentityIsTheHashOfTheCertificate(t *testing.T) {
+	dir := t.TempDir()
+	cert, err := LoadOrCreateCertificate(dir)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	block, _ := pem.Decode([]byte(read(t, filepath.Join(dir, certFileName))))
+	if block == nil || Identity(cert) != sha256.Sum256(block.Bytes) {
+		t.Fatalf("identity = %X, not the SHA-256 of the DER in %s", Identity(cert), certFileName)
+	}
+	if strings.ReplaceAll(Fingerprint(cert), " ", "") != fmt.Sprintf("%X", Identity(cert)) {
+		t.Fatalf("the fingerprint %q does not show the identity %X", Fingerprint(cert), Identity(cert))
 	}
 }
 

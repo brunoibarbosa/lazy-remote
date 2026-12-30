@@ -9,7 +9,9 @@ Controlar rapidamente um computador Windows à distância dentro de casa (para u
 
 ## Visão
 
-O **Lazy Remote** permite visualizar e controlar um computador Windows pelo celular Android na rede local com baixa latência, oferecendo interação natural por toque (trackpad virtual e toque direto) e teclado virtual completo.
+O **Lazy Remote** permite visualizar e controlar um computador Windows pelo celular Android na rede local com baixa latência, oferecendo interação natural por toque (trackpad virtual e toque direto) e teclado virtual completo. Com um teclado e um mouse ligados ao celular, ele serve de tela, sem os botões do aplicativo à vista.
+
+Mais adiante, os papéis deixam de ser fixos: o programa do Windows também vai controlar outros computadores e celulares, e o celular também vai poder ser controlado.
 
 ## Objetivos
 
@@ -19,8 +21,8 @@ requisitos. -->
 | ID | Objetivo |
 |---|---|
 | O1 | Visualizar a tela do computador Windows em tempo real no aplicativo Android na rede local (LAN) |
-| O2 | Controlar o cursor e os cliques do mouse via gestos de toque (modo trackpad e modo toque direto) |
-| O3 | Enviar texto pelo teclado virtual do Android e acionar teclas/atalhos de PC (`Ctrl`, `Alt`, `Win`, `Esc`, `Tab`, setas) |
+| O2 | Controlar o cursor e os cliques do mouse via gestos de toque (modo trackpad e modo toque direto) ou com um mouse ligado ao celular |
+| O3 | Enviar texto pelo teclado virtual do Android e acionar teclas/atalhos de PC (`Ctrl`, `Alt`, `Win`, `Esc`, `Tab`, setas), ou usar um teclado ligado ao celular |
 | O4 | Conectar de forma simples e segura na rede local usando pareamento por PIN sem servidor externo |
 
 ## Usuários
@@ -29,18 +31,20 @@ requisitos. -->
 
 ## Escopo
 
-- Agente/servidor no Windows (Go) para captura de tela, autenticação local e injeção de eventos de mouse e teclado.
-- Aplicativo Android (Kotlin + Jetpack Compose) para conexão na LAN, exibição do stream da tela, gestos de mouse e teclado virtual com barra de teclas especiais.
+- Agente/servidor no Windows (Go) para captura de tela, autenticação local e injeção de eventos de mouse e teclado, com
+  janela, ícone ao lado do relógio e avisos.
+- Aplicativo Android (Kotlin + Jetpack Compose) para conexão na LAN, exibição do stream da tela, gestos de mouse, teclado virtual com barra de teclas especiais e uso de um teclado e um mouse ligados ao celular.
 
 ## Fora do escopo
 
 - Acesso pela internet aberta / servidor de relay na nuvem (na etapa inicial; foco exclusivo em LAN).
 - Suporte a Linux ou macOS como host (na etapa inicial; foco exclusivo em Windows).
+- Controlar outros computadores e celulares a partir do Windows (na etapa inicial; planejado no [roadmap](roadmap.md#depois)).
 - Recursos avançados ainda não decididos (áudio remoto, transferência de arquivos, sessão como Serviço do Windows para UAC) — pendentes de especificação futura.
 
 ## Restrições
 
-- Host escrito em Go (`windows/amd64`) sem dependência obrigatória de CGO; codificação H.264 via `ffmpeg` opcional com fallback JPEG em Go puro ([ADR-0002](../architecture/adr/ADR-0002-video-pipeline.md)).
+- Host escrito em Go (`windows/amd64`) sem dependência obrigatória de CGO; JPEG em Go puro como codec padrão e H.264 via `ffmpeg` só por opção explícita ([ADR-0002](../architecture/adr/ADR-0002-video-pipeline.md), [ADR-0009](../architecture/adr/ADR-0009-video-codec-selection.md), [ADR-0010](../architecture/adr/ADR-0010-h264-explicit-option.md)).
 - Cliente escrito em Kotlin nativo com Jetpack Compose; textos visíveis em Português (pt-BR).
 - Nenhuma operação automática destrutiva ou de injeção real de input (`SendInput`) em testes sem isolamento.
 

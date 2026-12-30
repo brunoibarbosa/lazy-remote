@@ -28,9 +28,10 @@ type Hello struct {
 // Type returns MsgHello.
 func (Hello) Type() MessageType { return MsgHello }
 
-// PairRequest carries the 6-digit ASCII PIN for initial pairing.
+// PairRequest carries the 6-digit ASCII PIN for initial pairing and the name the phone wants to be known by.
 type PairRequest struct {
-	PIN [PINLength]byte
+	PIN       [PINLength]byte
+	PhoneName string
 }
 
 // Type returns MsgPairRequest.
@@ -44,12 +45,23 @@ type ResumeRequest struct {
 // Type returns MsgResumeRequest.
 func (ResumeRequest) Type() MessageType { return MsgResumeRequest }
 
+// AuthorizedRequest asks to start a session with the key presented in the TLS handshake, without a PIN.
+type AuthorizedRequest struct{}
+
+// Type returns MsgAuthorizedRequest.
+func (AuthorizedRequest) Type() MessageType { return MsgAuthorizedRequest }
+
 // SessionAccepted confirms authentication and communicates session timing parameters.
 type SessionAccepted struct {
 	Token             [TokenLength]byte
 	HeartbeatMS       uint16
 	TimeoutMS         uint16
 	ReconnectWindowMS uint32
+	// Authorized tells the phone it may start the next session without a PIN.
+	Authorized bool
+	// ComputerName is what the computer is called, of at most MaxComputerNameBytes and maybe empty. It is only for
+	// showing: the certificate says who the computer is (SPEC-012).
+	ComputerName string
 }
 
 // Type returns MsgSessionAccepted.
@@ -131,7 +143,7 @@ type CursorPosition struct {
 // Type returns MsgCursorPosition.
 func (CursorPosition) Type() MessageType { return MsgCursorPosition }
 
-// VideoState reports changes in stream availability (streaming, paused, protected screen).
+// VideoState reports changes in stream availability (streaming, paused, protected screen, capture failure).
 type VideoState struct {
 	State VideoStateCode
 }
@@ -274,6 +286,20 @@ func (ReleaseAll) Type() MessageType { return MsgReleaseAll }
 // Sequence returns the event sequence number.
 func (m ReleaseAll) Sequence() uint32 { return m.Seq }
 
+// KeyPosition conveys a press or release of a physical key by where it is on the keyboard, in the position format of
+// Windows, so that the layout in use there decides what the key means.
+type KeyPosition struct {
+	Seq      uint32
+	Position uint16
+	Pressed  PressState
+}
+
+// Type returns MsgKeyPosition.
+func (KeyPosition) Type() MessageType { return MsgKeyPosition }
+
+// Sequence returns the event sequence number.
+func (m KeyPosition) Sequence() uint32 { return m.Seq }
+
 // InputAck cumulatively confirms all input events processed up to LastSeq.
 type InputAck struct {
 	LastSeq   uint32
@@ -343,9 +369,13 @@ func EncodePayload(msg Message) ([]byte, error) {
 		if !isASCIIPIN(m.PIN) {
 			return nil, wrapError(ErrInvalidFieldValue, "pair request pin must be 6 ASCII digits")
 		}
-		buf := make([]byte, PINLength)
-		copy(buf, m.PIN[:])
-		return buf, nil
+		if err := validateName("phone name", m.PhoneName, MaxPhoneNameBytes); err != nil {
+			return nil, err
+		}
+		buf := make([]byte, 0, pairRequestMinSize+len(m.PhoneName))
+		buf = append(buf, m.PIN[:]...)
+		buf = binary.BigEndian.AppendUint16(buf, uint16(len(m.PhoneName)))
+		return append(buf, m.PhoneName...), nil
 
 	case ResumeRequest:
 		buf := make([]byte, TokenLength)
@@ -353,11 +383,19 @@ func EncodePayload(msg Message) ([]byte, error) {
 		return buf, nil
 
 	case SessionAccepted:
-		buf := make([]byte, 40)
+		if err := validateName("computer name", m.ComputerName, MaxComputerNameBytes); err != nil {
+			return nil, err
+		}
+		buf := make([]byte, sessionAcceptedMinSize+len(m.ComputerName))
 		copy(buf[0:32], m.Token[:])
 		binary.BigEndian.PutUint16(buf[32:34], m.HeartbeatMS)
 		binary.BigEndian.PutUint16(buf[34:36], m.TimeoutMS)
 		binary.BigEndian.PutUint32(buf[36:40], m.ReconnectWindowMS)
+		if m.Authorized {
+			buf[40] = 1
+		}
+		binary.BigEndian.PutUint16(buf[41:43], uint16(len(m.ComputerName)))
+		copy(buf[sessionAcceptedMinSize:], m.ComputerName)
 		return buf, nil
 
 	case AuthRejected:
@@ -413,7 +451,7 @@ func EncodePayload(msg Message) ([]byte, error) {
 		copy(buf[13:], m.Data)
 		return buf, nil
 
-	case KeyframeRequest, VideoPause, VideoResume:
+	case AuthorizedRequest, KeyframeRequest, VideoPause, VideoResume:
 		return nil, nil
 
 	case CursorPosition:
@@ -514,6 +552,13 @@ func EncodePayload(msg Message) ([]byte, error) {
 		binary.BigEndian.PutUint32(buf[0:4], m.Seq)
 		return buf, nil
 
+	case KeyPosition:
+		buf := make([]byte, 7)
+		binary.BigEndian.PutUint32(buf[0:4], m.Seq)
+		binary.BigEndian.PutUint16(buf[4:6], m.Position)
+		buf[6] = uint8(m.Pressed)
+		return buf, nil
+
 	case InputAck:
 		buf := make([]byte, 12)
 		binary.BigEndian.PutUint32(buf[0:4], m.LastSeq)
@@ -571,15 +616,29 @@ func DecodeFrame(f Frame) (Message, error) {
 		}, nil
 
 	case MsgPairRequest:
-		if len(p) != PINLength {
-			return nil, wrapError(ErrMalformedFrame, "pair request len=%d want %d", len(p), PINLength)
+		if len(p) < pairRequestMinSize {
+			return nil, wrapError(ErrMalformedFrame, "pair request len=%d < %d", len(p), pairRequestMinSize)
+		}
+		nameLen := int(binary.BigEndian.Uint16(p[PINLength:pairRequestMinSize]))
+		if len(p) != pairRequestMinSize+nameLen {
+			return nil, wrapError(ErrMalformedFrame, "pair request str16 len=%d payload len=%d", nameLen, len(p))
 		}
 		var pin [PINLength]byte
 		copy(pin[:], p)
 		if !isASCIIPIN(pin) {
 			return nil, wrapError(ErrInvalidFieldValue, "pair request pin contains non-digit byte")
 		}
-		return PairRequest{PIN: pin}, nil
+		name := string(p[pairRequestMinSize:])
+		if err := validateName("phone name", name, MaxPhoneNameBytes); err != nil {
+			return nil, err
+		}
+		return PairRequest{PIN: pin, PhoneName: name}, nil
+
+	case MsgAuthorizedRequest:
+		if len(p) != 0 {
+			return nil, wrapError(ErrMalformedFrame, "authorized request len=%d want 0", len(p))
+		}
+		return AuthorizedRequest{}, nil
 
 	case MsgResumeRequest:
 		if len(p) != TokenLength {
@@ -590,8 +649,20 @@ func DecodeFrame(f Frame) (Message, error) {
 		return ResumeRequest{Token: tok}, nil
 
 	case MsgSessionAccepted:
-		if len(p) != 40 {
-			return nil, wrapError(ErrMalformedFrame, "session accepted len=%d want 40", len(p))
+		if len(p) < sessionAcceptedMinSize {
+			return nil, wrapError(ErrMalformedFrame, "session accepted len=%d < %d", len(p), sessionAcceptedMinSize)
+		}
+		nameLen := int(binary.BigEndian.Uint16(p[41:sessionAcceptedMinSize]))
+		if len(p) != sessionAcceptedMinSize+nameLen {
+			return nil, wrapError(ErrMalformedFrame, "session accepted str16 len=%d payload len=%d", nameLen, len(p))
+		}
+		authorized, ok := decodeBoolByte(p[40])
+		if !ok {
+			return nil, wrapError(ErrInvalidFieldValue, "session accepted authorized=%d", p[40])
+		}
+		name := string(p[sessionAcceptedMinSize:])
+		if err := validateName("computer name", name, MaxComputerNameBytes); err != nil {
+			return nil, err
 		}
 		var tok [TokenLength]byte
 		copy(tok[:], p[0:32])
@@ -600,6 +671,8 @@ func DecodeFrame(f Frame) (Message, error) {
 			HeartbeatMS:       binary.BigEndian.Uint16(p[32:34]),
 			TimeoutMS:         binary.BigEndian.Uint16(p[34:36]),
 			ReconnectWindowMS: binary.BigEndian.Uint32(p[36:40]),
+			Authorized:        authorized,
+			ComputerName:      name,
 		}, nil
 
 	case MsgAuthRejected:
@@ -835,6 +908,16 @@ func DecodeFrame(f Frame) (Message, error) {
 		}
 		return ReleaseAll{Seq: binary.BigEndian.Uint32(p[0:4])}, nil
 
+	case MsgKeyPosition:
+		if len(p) != 7 {
+			return nil, wrapError(ErrMalformedFrame, "key position len=%d want 7", len(p))
+		}
+		return KeyPosition{
+			Seq:      binary.BigEndian.Uint32(p[0:4]),
+			Position: binary.BigEndian.Uint16(p[4:6]),
+			Pressed:  PressState(p[6]),
+		}, nil
+
 	case MsgInputAck:
 		if len(p) != 12 {
 			return nil, wrapError(ErrMalformedFrame, "input ack len=%d want 12", len(p))
@@ -874,6 +957,25 @@ func ValidateTextContent(s string) (InputRejectReason, bool) {
 		}
 	}
 	return 0, true
+}
+
+const (
+	// pairRequestMinSize is a PairRequest with an empty phone name: the PIN and the length of the name.
+	pairRequestMinSize = PINLength + 2
+	// sessionAcceptedMinSize is a SessionAccepted with an empty computer name: the token, the periods, the authorized
+	// byte and the length of the name.
+	sessionAcceptedMinSize = TokenLength + 2 + 2 + 4 + 1 + 2
+)
+
+// validateName checks a str16 that names a device: valid UTF-8 of at most maxBytes.
+func validateName(field, name string, maxBytes int) error {
+	if !utf8.ValidString(name) {
+		return wrapError(ErrInvalidUTF8, "%s contains invalid UTF-8", field)
+	}
+	if len(name) > maxBytes {
+		return wrapError(ErrInvalidFieldValue, "%s has %d bytes, max %d", field, len(name), maxBytes)
+	}
+	return nil
 }
 
 // validateMonitorList checks the MonitorList domain rules of SPEC-001: at least one and at most

@@ -1,5 +1,5 @@
 // Package server implements the host side of the Lazy Remote session protocol:
-// TLS handshake, version/codec negotiation, PIN or token authentication, the
+// TLS handshake, version/codec negotiation, authentication by PIN, token or the key of an authorized phone, the
 // authenticated session loop, heartbeat, input injection through the Injector
 // port, and termination (docs/specs/SPEC-001, SPEC-002 and SPEC-006).
 package server
@@ -10,9 +10,11 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"lazy-remote/host-windows/internal/clock"
 	"lazy-remote/host-windows/internal/input"
@@ -39,8 +41,16 @@ type Config struct {
 	// Injector receives validated input events. Tests use the fake injector.
 	Injector input.Injector
 
+	// ProtectedScreen reports whether Windows shows a protected screen (lock screen, administrator prompt), which refuses
+	// input. It only reads. When nil, there is never one.
+	ProtectedScreen func() bool
+
 	// Clock is the monotonic clock used for timestamps.
 	Clock clock.Clock
+
+	// ComputerName is what Windows calls the computer, told to the phone in every SessionAccepted
+	// (docs/specs/SPEC-012-known-computers.md, "Nome do computador"). New cuts it to what fits there. It may be empty.
+	ComputerName string
 
 	// Codecs lists the video codecs the host can use right now.
 	Codecs []protocol.Codec
@@ -56,6 +66,12 @@ type Config struct {
 	// Capturer and Encoder enable the video pipeline when both are set.
 	Capturer video.Capturer
 	Encoder  video.Encoder
+
+	// OnViewing, when set, is told what the phone of the session with that number sees: as the video of each connection
+	// starts, and at every change (docs/specs/SPEC-014-windows-window.md, "Sessão ativa"). The calls come one at a time
+	// and never repeat what was last told of the same connection, and after the first call of a new connection the older
+	// ones are silent. It is called from the capture loop, so it must return at once.
+	OnViewing func(session uint64, now video.Viewing)
 
 	// TargetFPS is the video cadence; defaults to 30.
 	TargetFPS int
@@ -92,6 +108,10 @@ type Server struct {
 	configID atomic.Uint32
 
 	handlers sync.WaitGroup
+
+	held heldInput
+
+	viewing viewingTold
 
 	mu sync.Mutex
 	// released closes when the newest connection has released its input.
@@ -142,7 +162,10 @@ func New(cfg Config) (*Server, error) {
 	if cfg.TargetFPS <= 0 {
 		cfg.TargetFPS = 30
 	}
-	return &Server{cfg: cfg}, nil
+	cfg.ComputerName = cutName(cfg.ComputerName)
+	s := &Server{cfg: cfg}
+	s.held.cfg = &s.cfg
+	return s, nil
 }
 
 // Serve accepts connections until the listener is closed or ctx is cancelled.
@@ -216,17 +239,19 @@ func (s *Server) handleConn(ctx context.Context, raw net.Conn) {
 	_ = raw.SetDeadline(time.Now().Add(s.cfg.HandshakeTimeout))
 
 	conn := raw
+	var client session.Client
 	if s.cfg.TLSConfig != nil {
 		tlsConn := tls.Server(raw, s.cfg.TLSConfig)
 		if err := tlsConn.HandshakeContext(ctx); err != nil {
 			return
 		}
 		conn = tlsConn
+		client = presentedClient(tlsConn.ConnectionState())
 	}
 	out := newOutbound(raw, conn, s.cfg.SessionTimeout)
 	defer out.close(nil)
 
-	auth, control, ok := s.handshake(conn, out, ip)
+	auth, control, ok := s.handshake(conn, out, ip, client)
 	if !ok {
 		return
 	}
@@ -236,13 +261,17 @@ func (s *Server) handleConn(ctx context.Context, raw net.Conn) {
 		HeartbeatMS:       uint16(s.cfg.HeartbeatInterval / time.Millisecond),
 		TimeoutMS:         uint16(s.cfg.SessionTimeout / time.Millisecond),
 		ReconnectWindowMS: uint32(s.cfg.ReconnectWindow / time.Millisecond),
+		Authorized:        auth.Authorized,
+		ComputerName:      s.cfg.ComputerName,
 	})
-	s.runSession(conn, out, auth.Conn, control)
+	s.runSession(conn, out, viewer{conn: auth.Conn, session: auth.Session}, control)
 }
 
 // handshake runs the pre-authentication exchange of SPEC-001: Hello first, then
-// PairRequest or ResumeRequest, with Ping, Pong and Close allowed in between.
-func (s *Server) handshake(conn net.Conn, out *outbound, ip netip.Addr) (session.AuthResult, <-chan protocol.CloseReason, bool) {
+// PairRequest, AuthorizedRequest or ResumeRequest, with Ping, Pong and Close allowed
+// in between. client holds the key the phone presented in TLS.
+func (s *Server) handshake(conn net.Conn, out *outbound, ip netip.Addr,
+	client session.Client) (session.AuthResult, <-chan protocol.CloseReason, bool) {
 	none := session.AuthResult{}
 	fail := func(reason protocol.CloseReason) (session.AuthResult, <-chan protocol.CloseReason, bool) {
 		out.close(protocol.Close{Reason: reason})
@@ -292,7 +321,10 @@ func (s *Server) handshake(conn net.Conn, out *outbound, ip netip.Addr) (session
 		case protocol.Close:
 			return none, nil, false
 		case protocol.PairRequest:
-			auth, control = s.cfg.Session.Pair(m.PIN, ip)
+			client.Name = m.PhoneName
+			auth, control = s.cfg.Session.Pair(m.PIN, ip, client)
+		case protocol.AuthorizedRequest:
+			auth, control = s.cfg.Session.StartAuthorized(ip, client)
 		case protocol.ResumeRequest:
 			auth, control = s.cfg.Session.Resume(m.Token, ip)
 		default:
@@ -304,6 +336,17 @@ func (s *Server) handshake(conn net.Conn, out *outbound, ip netip.Addr) (session
 		}
 		return auth, control, true
 	}
+}
+
+// cutName cuts the name of the computer to what SessionAccepted carries, without splitting a character: with a longer
+// one, or one that is not UTF-8, the message could not be encoded, and the phone would never get it.
+func cutName(name string) string {
+	name = strings.ToValidUTF8(name, "")
+	cut := min(len(name), protocol.MaxComputerNameBytes)
+	for cut < len(name) && !utf8.RuneStart(name[cut]) {
+		cut--
+	}
+	return name[:cut]
 }
 
 // isProtocolError tells a malformed frame apart from a lost link.
@@ -336,7 +379,8 @@ func (s *Server) claimInput() func() {
 	return sync.OnceFunc(func() { close(released) })
 }
 
-func (s *Server) runSession(conn net.Conn, out *outbound, id uint64, control <-chan protocol.CloseReason) {
+func (s *Server) runSession(conn net.Conn, out *outbound, who viewer, control <-chan protocol.CloseReason) {
+	id := who.conn
 	release := s.claimInput()
 	defer release()
 
@@ -353,7 +397,7 @@ func (s *Server) runSession(conn net.Conn, out *outbound, id uint64, control <-c
 	}
 	var st *inputState
 	if err == nil {
-		st, err = newInputState(s.cfg.Injector, stream, layout.Virtual, cursor)
+		st, err = newInputState(s.cfg.Injector, &s.held, id, stream, layout.Virtual, cursor)
 	}
 	if err != nil {
 		s.cfg.Session.EndProtocolError(id)
@@ -379,28 +423,35 @@ func (s *Server) runSession(conn net.Conn, out *outbound, id uint64, control <-c
 	start(func() { readLoop(conn, s.cfg.SessionTimeout, msgs, done) })
 	start(func() { heartbeat(s.cfg.Clock, s.cfg.HeartbeatInterval, out, done) })
 	if s.cfg.Capturer != nil {
-		start(func() { s.runVideo(out, vc, stream, done) })
+		start(func() { s.runVideo(who, out, vc, stream, done) })
 	}
 
+	letGo := func() {
+		st.releaseAll()
+		release()
+	}
+	hangUp := func(last protocol.Message) {
+		close(done)
+		out.close(last)
+	}
 	// finish releases input and invalidates the session before touching the
 	// socket, which may be stuck (SPEC-006).
 	finish := func(last protocol.Message, end func(uint64)) {
-		st.releaseAll()
-		release()
-		if end != nil {
-			end(id)
-		}
-		close(done)
-		out.close(last)
+		letGo()
+		end(id)
+		hangUp(last)
 		workers.Wait()
 	}
+	// signalled ends a connection whose token is no longer valid. The phone hears it first: after a removal, the
+	// session manager only answers when the list is on the disk.
 	signalled := func(reason protocol.CloseReason) {
-		var end func(uint64)
+		letGo()
+		hangUp(protocol.Close{Reason: reason})
 		// Shutdown and replacement leave nothing for this connection to end.
 		if reason == protocol.CloseEndedByHost {
-			end = s.cfg.Session.EndByHost
+			s.cfg.Session.EndByHost(id)
 		}
-		finish(protocol.Close{Reason: reason}, end)
+		workers.Wait()
 	}
 
 	for {
@@ -466,8 +517,8 @@ func (s *Server) handleMessage(st *inputState, vc *videoController, out *outboun
 		vc.Select(m.Source)
 		return true
 	case protocol.MouseMoveRelative, protocol.MouseMoveAbsolute, protocol.MouseButton,
-		protocol.MouseWheel, protocol.Key, protocol.Text, protocol.ReleaseAll:
-		return st.handle(msg, out, s.cfg.Clock.MonotonicMicros()) == nil
+		protocol.MouseWheel, protocol.Key, protocol.KeyPosition, protocol.Text, protocol.ReleaseAll:
+		return st.handle(msg, out, s.cfg.Clock.MonotonicMicros) == nil
 	default:
 		return false
 	}

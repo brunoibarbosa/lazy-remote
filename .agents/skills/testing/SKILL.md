@@ -24,19 +24,24 @@ ambientes de produção.
 
 ## Passos
 
-1. Escolher o nível adequado para cada critério: unidade, contrato, integração, adaptador, interface ou validação em ambiente real.
+1. Escolher o nível adequado para cada critério: unidade, contrato, integração, adaptador, interface, verificação registrada (`VAL`) ou validação em ambiente real.
 2. Para formatos e contratos, usar fixtures gravadas como referência conforme a estratégia de testes; separar casos
    sintéticos derivados da especificação. Para sistemas externos, usar dublês, gravações ou estado em memória.
 3. Para interface, testar estados relevantes e textos esperados; em desktop, evitar testes que sequestram foco ou periféricos do usuário.
 4. Para arquivos ou dados do usuário, usar diretórios temporários isolados e limpar ao final; os dados reais nunca são tocados.
 5. Nomear ou comentar os testes de aceite com `SPEC-xxx AC-n`.
 6. Executar a suíte inteira (`sh scripts/verify.sh`), não só os testes novos.
-7. Quando a verificação exigir ambiente real, preparar um relatório de validação (`VAL`) e passar pelo gate.
+7. Quando um critério não for automatizável, conferi-lo e registrar um relatório de verificação (`VAL`) em
+   `docs/quality/validations/`, com `type: manual`; se a conferência exigir ambiente real, `type: real-environment` e
+   passagem pelo gate antes.
+8. Ao concluir a especificação, montar a tabela critério -> evidência (nome do teste ou `VAL-xxx`) para a proposta de
+   `Implemented`.
 
 ## Saídas
 
 - Testes automatizados.
-- Relatório de validação (`VAL`), quando houve conferência em ambiente real.
+- Relatório de verificação (`VAL`), quando algum critério foi conferido sem teste automatizado.
+- Tabela critério -> evidência, ao concluir a especificação.
 
 ## Critérios de qualidade
 

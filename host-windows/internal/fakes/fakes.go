@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"lazy-remote/host-windows/internal/clock"
+	"lazy-remote/host-windows/internal/input"
 	"lazy-remote/host-windows/internal/protocol"
 	"lazy-remote/host-windows/internal/video"
 )
@@ -63,6 +64,20 @@ func (c *FakeClock) Advance(d time.Duration) {
 	}
 }
 
+// Due reports whether some timer fires if the clock advances by d. A timer armed only after the advance would miss it,
+// so a test waits for this before moving the clock of code that runs in another goroutine.
+func (c *FakeClock) Due(d time.Duration) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	limit := c.now.Add(c.elapsed).Add(d)
+	for _, t := range c.timers {
+		if t.active && !t.deadline.After(limit) {
+			return true
+		}
+	}
+	return false
+}
+
 // After returns a channel that fires when the simulated clock advances by d.
 func (c *FakeClock) After(d time.Duration) <-chan time.Time {
 	return c.NewTimer(d).C()
@@ -117,6 +132,7 @@ type RecordedInputEvent struct {
 	Axis     protocol.WheelAxis
 	Delta    int16
 	VK       uint16
+	Scan     uint16
 	Extended bool
 	Pressed  bool
 	Unicode  uint16
@@ -152,11 +168,13 @@ func (f *FakeInjector) MouseWheel(axis protocol.WheelAxis, delta int16) error {
 	return nil
 }
 
-// Key records a virtual-key press or release.
-func (f *FakeInjector) Key(vk uint16, extended bool, pressed bool) error {
+// Key records a key press or release.
+func (f *FakeInjector) Key(key input.KeySpec, pressed bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Events = append(f.Events, RecordedInputEvent{Kind: "key", VK: vk, Extended: extended, Pressed: pressed})
+	f.Events = append(f.Events, RecordedInputEvent{
+		Kind: "key", VK: key.VK, Scan: key.Scan, Extended: key.Extended, Pressed: pressed,
+	})
 	return nil
 }
 
@@ -183,8 +201,11 @@ type FakeCapturer struct {
 	Frame       video.RawFrame
 	CursorState video.CursorState
 	CaptureErr  error
-	Closed      bool
-	regions     []video.Rect
+	// Stale marks the captured frame as unchanged since the last capture, as a
+	// DXGI duplication does when nothing on screen changed.
+	Stale   bool
+	Closed  bool
+	regions []video.Rect
 }
 
 // Capture records the requested region and returns the configured frame, or a black
@@ -197,12 +218,21 @@ func (c *FakeCapturer) Capture(region video.Rect) (video.RawFrame, error) {
 		return video.RawFrame{}, c.CaptureErr
 	}
 	if c.Frame.Width > 0 {
-		return c.Frame, nil
+		frame := c.Frame
+		frame.Changed = !c.Stale
+		return frame, nil
 	}
 	return video.RawFrame{
 		Width: region.W, Height: region.H, Stride: region.W * 4,
-		Pixels: make([]byte, region.W*region.H*4), Changed: true,
+		Pixels: make([]byte, region.W*region.H*4), Changed: !c.Stale,
 	}, nil
+}
+
+// SetStale marks the following captures as unchanged or changed again.
+func (c *FakeCapturer) SetStale(stale bool) {
+	c.mu.Lock()
+	c.Stale = stale
+	c.mu.Unlock()
 }
 
 // Regions returns every region passed to Capture, oldest first.
@@ -230,6 +260,13 @@ func (c *FakeCapturer) SetCursor(state video.CursorState) {
 func (c *FakeCapturer) SetCaptureErr(err error) {
 	c.mu.Lock()
 	c.CaptureErr = err
+	c.mu.Unlock()
+}
+
+// SetFrame changes the synthetic captured frame while a pipeline is running.
+func (c *FakeCapturer) SetFrame(frame video.RawFrame) {
+	c.mu.Lock()
+	c.Frame = frame
 	c.mu.Unlock()
 }
 

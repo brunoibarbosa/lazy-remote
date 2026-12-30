@@ -1,8 +1,5 @@
 name: CI
 
-# Esqueleto de CI. Adapte `branches`, a instalação da stack e os passos de build/teste
-# ao perfil do projeto (docs/governance/project-profile.md).
-
 on:
   push:
     branches: ["develop"]
@@ -38,7 +35,37 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.24"
+          go-version-file: host-windows/go.mod
+          cache-dependency-path: host-windows/go.sum
       - name: Format, lint and tests
         shell: bash
         run: bash scripts/verify.sh
+      # Only to see that the program still builds as it is distributed: nothing is published.
+      - name: Build the program as distributed
+        shell: bash
+        working-directory: host-windows
+        env:
+          CGO_ENABLED: "0"
+        run: go build -tags production -trimpath -ldflags "-s -w -H windowsgui" ./cmd/lazyremote-host
+
+  android:
+    name: Build, lint and tests (Android app)
+    # The tests run on the JVM: no phone and no emulator.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      # The test that opens the app downloads the Android that it runs on, and Gradle's cache doesn't keep it.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android-app/app/build.gradle.kts') }}
+          restore-keys: robolectric-
+      - name: Build, lint and tests
+        working-directory: android-app
+        run: sh ./gradlew --console=plain :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :protocol:test :client-core:test

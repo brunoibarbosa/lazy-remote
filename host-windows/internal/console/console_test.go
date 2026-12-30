@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	qrcode "github.com/skip2/go-qrcode"
 
@@ -62,6 +63,8 @@ func waitFor(t *testing.T, o *output, want string) {
 
 // SPEC-002 AC-4: the terminal counts down and shows the PIN that replaces an
 // expired one without any session event.
+// SPEC-002 AC-1: with a simulated source the PIN shown is the expected one, leading
+// zeros included.
 func TestRunRefreshesCountdownAndExpiredPIN(t *testing.T) {
 	c := fakes.NewFakeClock(time.Date(2026, 12, 9, 14, 32, 0, 0, time.UTC))
 	pm, err := pairing.New(c, &countingReader{})
@@ -69,7 +72,7 @@ func TestRunRefreshesCountdownAndExpiredPIN(t *testing.T) {
 		t.Fatalf("pairing.New: %v", err)
 	}
 	out := &output{}
-	term := New(out, Info{Addresses: []string{"192.168.0.10:47321", "10.0.0.5:47321"}, Fingerprint: "3F2A 91C0"})
+	term := New(out, Info{Addresses: ips("192.168.0.10", "10.0.0.5"), Port: 47321, Fingerprint: "3F2A 91C0"})
 	sm, err := session.New(c, pm, 30*time.Second, term)
 	if err != nil {
 		t.Fatalf("session.New: %v", err)
@@ -104,7 +107,7 @@ func TestRenderSessionStatesAndNotices(t *testing.T) {
 		want []string
 	}{
 		{session.Snapshot{State: session.Active, Peer: peer, Since: since}, []string{
-			"Lazy Remote — sessão ativa com 192.168.0.23", "Desde 14:32. Vídeo: JPEG 1920×1080.",
+			"Lazy Remote — sessão ativa com Celular sem nome (192.168.0.23)", "Desde 14:32. Vídeo: JPEG 1920×1080.",
 			"R  encerrar a sessão agora", "Ctrl+C  sair (encerra a sessão)"}},
 		{session.Snapshot{State: session.AwaitingReconnect, Peer: peer, ReconnectRemaining: 27 * time.Second}, []string{
 			"Conexão com 192.168.0.23 perdida. Aguardando reconexão por 0:27. R encerra agora."}},
@@ -135,76 +138,182 @@ func TestRenderSessionStatesAndNotices(t *testing.T) {
 }
 
 func TestReadCommandsRevokesWithoutEnter(t *testing.T) {
-	var calls int
-	New(&output{}, Info{}).ReadCommands(strings.NewReader("xrq R\r\n"), func() { calls++ })
-	if calls != 2 {
-		t.Fatalf("revoke calls = %d, want 2", calls)
+	keys := &keyLog{}
+	New(&output{}, Info{}).ReadCommands(strings.NewReader("xrq R\r\n"), keys)
+	if want := []string{"remove session", "revoke", "revoke"}; !slices.Equal(keys.calls, want) {
+		t.Fatalf("calls = %v, want %v", keys.calls, want)
 	}
+}
+
+// qrCell is one character of the QR Code: a block drawn with ink over the background of its cell.
+type qrCell struct {
+	block    rune
+	inverted bool
+}
+
+// top and bottom say whether each half of the cell is black.
+func (c qrCell) top() bool    { return (c.block == '▀') != c.inverted }
+func (c qrCell) bottom() bool { return (c.block == '▄') != c.inverted }
+
+// qrCells reads the characters of the QR Code drawn on screen, each with its colors.
+func qrCells(t *testing.T, lines []string) [][]qrCell {
+	t.Helper()
+	var cells [][]qrCell
+	for _, line := range lines {
+		line, indented := strings.CutPrefix(line, qrIndent)
+		line, closed := strings.CutSuffix(line, qrReset)
+		if !indented || !closed {
+			t.Fatalf("QR line without its margin or with its colors left on: %q", line)
+		}
+		var row []qrCell
+		inverted := false
+		for line != "" {
+			if rest, ok := strings.CutPrefix(line, qrColors); ok {
+				line, inverted = rest, false
+				continue
+			}
+			if rest, ok := strings.CutPrefix(line, qrInverted); ok {
+				line, inverted = rest, true
+				continue
+			}
+			block, size := utf8.DecodeRuneInString(line)
+			if !strings.ContainsRune("▀▄ ", block) {
+				t.Fatalf("unexpected rune %q in QR line", block)
+			}
+			row, line = append(row, qrCell{block, inverted}), line[size:]
+		}
+		cells = append(cells, row)
+	}
+	return cells
 }
 
 // decodeQR rebuilds the module matrix from the half blocks drawn on screen.
 func decodeQR(t *testing.T, lines []string) [][]bool {
 	t.Helper()
 	var matrix [][]bool
-	for _, line := range lines {
-		line = strings.TrimPrefix(line, qrIndent+qrColors)
-		line = strings.TrimSuffix(line, qrReset)
+	for _, row := range qrCells(t, lines) {
 		var top, bottom []bool
-		for _, r := range line {
-			switch r {
-			case '█':
-				top, bottom = append(top, true), append(bottom, true)
-			case '▀':
-				top, bottom = append(top, true), append(bottom, false)
-			case '▄':
-				top, bottom = append(top, false), append(bottom, true)
-			case ' ':
-				top, bottom = append(top, false), append(bottom, false)
-			default:
-				t.Fatalf("unexpected rune %q in QR line", r)
-			}
+		for _, cell := range row {
+			top, bottom = append(top, cell.top()), append(bottom, cell.bottom())
 		}
 		matrix = append(matrix, top, bottom)
 	}
 	return matrix
 }
 
-// SPEC-002 AC-2: the QR Code of the Waiting screen encodes exactly the main
-// "IP:port", without the PIN, and nothing is drawn without a LAN address.
-func TestWaitingScreenQRCodeEncodesOnlyMainAddress(t *testing.T) {
-	const address = "192.168.0.10:47321"
-	term := New(&output{}, Info{Addresses: []string{address, "10.0.0.5:47321"}})
-	screen := term.render(session.Snapshot{State: session.Waiting, HasPIN: true,
-		PIN: pairing.PINInfo{Digits: "482913", Remaining: time.Minute}})
+// ips are addresses as the computer would have them.
+func ips(addresses ...string) []netip.Addr {
+	list := make([]netip.Addr, len(addresses))
+	for i, a := range addresses {
+		list[i] = netip.MustParseAddr(a)
+	}
+	return list
+}
 
-	var qrLines []string
+// holdsQR reports whether screen draws a QR Code with exactly content.
+func holdsQR(t *testing.T, screen, content string) bool {
+	t.Helper()
+	var lines []string
 	for _, line := range strings.Split(screen, "\n") {
 		if strings.HasPrefix(line, qrIndent+qrColors) {
-			qrLines = append(qrLines, line)
+			lines = append(lines, line)
 		}
 	}
-	if len(qrLines) == 0 {
-		t.Fatalf("screen has no QR Code:\n%s", screen)
+	code, err := qrcode.New(content, qrcode.Medium)
+	if err != nil {
+		t.Fatalf("qrcode.New: %v", err)
 	}
-	got := decodeQR(t, qrLines)
+	return lines != nil && matrixEqual(decodeQR(t, lines), code.Bitmap())
+}
 
-	want := func(content string) [][]bool {
-		code, err := qrcode.New(content, qrcode.Medium)
-		if err != nil {
-			t.Fatalf("qrcode.New: %v", err)
+// SPEC-002 AC-2 and AC-22: a camera has to read the code in the fonts whose blocks don't fill the character cell. Black
+// that goes on from one line of text to the next is the background of both cells, with nothing to show between them.
+func TestQRCodeHasNoWhiteLineInsideTheBlack(t *testing.T) {
+	for _, content := range []string{"192.168.0.10:47321", "192.168.100.100/172.16.100.100/10.100.100.100:47321"} {
+		lines := strings.Split(strings.TrimSuffix(qrLines(content), "\n"), "\n")
+		cells, crossed := qrCells(t, lines), 0
+		for y := range cells[:len(cells)-1] {
+			for x, above := range cells[y] {
+				below := cells[y+1][x]
+				if !above.bottom() || !below.top() {
+					continue
+				}
+				crossed++
+				if !above.inverted || !below.inverted {
+					t.Errorf("%s: line %d, column %d: black drawn as a block at the edge of the cell", content, y, x)
+				}
+			}
 		}
-		return code.Bitmap()
+		if crossed == 0 {
+			t.Errorf("%s: no black crosses two lines, so this test saw nothing", content)
+		}
 	}
-	if !matrixEqual(got, want(address)) {
-		t.Error("QR Code does not encode the main address")
-	}
-	if matrixEqual(got, want(address+" 482913")) || matrixEqual(got, want("10.0.0.5:47321")) {
-		t.Error("QR Code matches the wrong content")
+}
+
+// SPEC-002 AC-2 and AC-22: the QR Code holds only the addresses, without the PIN: "IP:port" with one, and with more the
+// first three IPs separated by "/" and the port once at the end. All of them are written out, in their order.
+func TestWaitingScreenQRCodeHoldsUpToThreeAddresses(t *testing.T) {
+	snapshot := session.Snapshot{State: session.Waiting, HasPIN: true,
+		PIN: pairing.PINInfo{Digits: "482913", Remaining: time.Minute}}
+	for _, tc := range []struct {
+		addresses     []netip.Addr
+		port          uint16
+		content, text string
+	}{
+		{ips("192.168.0.10"), 47321, "192.168.0.10:47321",
+			"  Endereço:  192.168.0.10:47321\n\n"},
+		{ips("192.168.0.10", "10.0.0.5"), 5000, "192.168.0.10/10.0.0.5:5000",
+			"  Endereço:  192.168.0.10:5000\n             (também: 10.0.0.5:5000)\n\n"},
+		{ips("192.168.0.10", "10.0.0.5", "172.16.0.2"), 47321, "192.168.0.10/10.0.0.5/172.16.0.2:47321",
+			"             (também: 10.0.0.5:47321)\n             (também: 172.16.0.2:47321)\n\n"},
+		{ips("192.168.0.10", "10.0.0.5", "172.16.0.2", "192.168.56.1"), 47321, "192.168.0.10/10.0.0.5/172.16.0.2:47321",
+			"             (também: 172.16.0.2:47321)\n             (também: 192.168.56.1:47321)\n\n"},
+	} {
+		screen := New(&output{}, Info{Addresses: tc.addresses, Port: tc.port}).render(snapshot)
+		if !holdsQR(t, screen, tc.content) {
+			t.Errorf("the QR Code does not hold %q:\n%s", tc.content, screen)
+		}
+		if !strings.Contains(screen, tc.text) {
+			t.Errorf("lacks %q:\n%s", tc.text, screen)
+		}
 	}
 
-	none := New(&output{}, Info{}).render(session.Snapshot{State: session.Waiting})
-	if strings.Contains(none, qrColors) {
-		t.Errorf("QR Code drawn without address:\n%s", none)
+	none := New(&output{}, Info{Port: 47321}).render(snapshot)
+	if strings.Contains(none, qrColors) || !strings.Contains(none, "  Nenhuma rede local encontrada.\n") {
+		t.Errorf("without an address:\n%s", none)
+	}
+}
+
+// SPEC-002 "Host (terminal)" and SPEC-012 AC-29: with the UDP port in use, Waiting warns below the addresses, in two
+// lines of at most 80 columns.
+func TestWaitingScreenWarnsThatTheSearchIsUnavailable(t *testing.T) {
+	const warning = "  Aviso: a porta UDP 47321 está em uso por outro programa. Se o endereço mudar,\n" +
+		"  o celular não vai achar este computador sozinho.\n"
+	for _, line := range strings.Split(warning, "\n") {
+		if got := width(line); got > 80 {
+			t.Errorf("%d columns: %q", got, line)
+		}
+	}
+	info := Info{Addresses: ips("192.168.0.10", "10.0.0.5"), Port: 47321, SearchUnavailable: true}
+	waiting := session.Snapshot{State: session.Waiting}
+
+	screen := New(&output{}, info).render(waiting)
+	if !strings.Contains(screen, "(também: 10.0.0.5:47321)\n\n"+warning+"\n"+qrIndent+qrColors) {
+		t.Errorf("no warning between the addresses and the QR Code:\n%s", screen)
+	}
+	for _, state := range []session.State{session.Active, session.AwaitingReconnect} {
+		if screen := New(&output{}, info).render(session.Snapshot{State: state}); strings.Contains(screen, "UDP") {
+			t.Errorf("warns in %s:\n%s", state, screen)
+		}
+	}
+	info.Addresses = nil
+	if screen := New(&output{}, info).render(waiting); !strings.Contains(screen,
+		"  Nenhuma rede local encontrada.\n\n"+warning) {
+		t.Errorf("no warning without a network:\n%s", screen)
+	}
+	info.SearchUnavailable = false
+	if screen := New(&output{}, info).render(waiting); strings.Contains(screen, "UDP") {
+		t.Errorf("warns with the search working:\n%s", screen)
 	}
 }
 

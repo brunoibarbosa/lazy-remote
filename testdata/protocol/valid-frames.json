@@ -1,12 +1,12 @@
 {
-  "version": 2,
+  "version": 4,
   "vectors": [
     {
       "name": "hello_client",
       "type": "Hello",
-      "hex": "010000000006000202020201",
+      "hex": "010000000006000402020201",
       "fields": {
-        "version": 2,
+        "version": 4,
         "role": 2,
         "codecs": [2, 1]
       }
@@ -14,9 +14,9 @@
     {
       "name": "hello_host",
       "type": "Hello",
-      "hex": "0100000000050002010102",
+      "hex": "0100000000050004010102",
       "fields": {
-        "version": 2,
+        "version": 4,
         "role": 1,
         "codecs": [2]
       }
@@ -24,9 +24,19 @@
     {
       "name": "pair_request",
       "type": "PairRequest",
-      "hex": "020000000006343832393133",
+      "hex": "020000000015343832393133000d43656c756c6172206ec2ba2032",
       "fields": {
-        "pin": "482913"
+        "pin": "482913",
+        "phone_name": "Celular nº 2"
+      }
+    },
+    {
+      "name": "pair_request_without_name",
+      "type": "PairRequest",
+      "hex": "0200000000083438323931330000",
+      "fields": {
+        "pin": "482913",
+        "phone_name": ""
       }
     },
     {
@@ -40,12 +50,40 @@
     {
       "name": "session_accepted",
       "type": "SessionAccepted",
-      "hex": "040000000028000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb800007530",
+      "hex": "040000000039000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb80000753000000e4445534b544f502d53414cc3834f",
       "fields": {
         "token": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
         "heartbeat_ms": 1000,
         "timeout_ms": 3000,
-        "reconnect_window_ms": 30000
+        "reconnect_window_ms": 30000,
+        "authorized": false,
+        "computer_name": "DESKTOP-SALÃO"
+      }
+    },
+    {
+      "name": "session_accepted_authorized",
+      "type": "SessionAccepted",
+      "hex": "04000000002b1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a0908070605040302010003e80bb800007530010000",
+      "fields": {
+        "token": "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100",
+        "heartbeat_ms": 1000,
+        "timeout_ms": 3000,
+        "reconnect_window_ms": 30000,
+        "authorized": true,
+        "computer_name": ""
+      }
+    },
+    {
+      "name": "session_accepted_name_of_64_bytes",
+      "type": "SessionAccepted",
+      "hex": "04000000006b000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f03e80bb800007530010040c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9",
+      "fields": {
+        "token": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "heartbeat_ms": 1000,
+        "timeout_ms": 3000,
+        "reconnect_window_ms": 30000,
+        "authorized": true,
+        "computer_name": "éééééééééééééééééééééééééééééééé"
       }
     },
     {
@@ -58,12 +96,27 @@
       }
     },
     {
+      "name": "auth_rejected_pin_required",
+      "type": "AuthRejected",
+      "hex": "0500000000050600000000",
+      "fields": {
+        "reason": 6,
+        "retry_after_ms": 0
+      }
+    },
+    {
       "name": "close_ended_by_host",
       "type": "Close",
       "hex": "06000000000102",
       "fields": {
         "reason": 2
       }
+    },
+    {
+      "name": "authorized_request",
+      "type": "AuthorizedRequest",
+      "hex": "070000000000",
+      "fields": {}
     },
     {
       "name": "ping",
@@ -130,6 +183,14 @@
       "hex": "34000000000103",
       "fields": {
         "state": 3
+      }
+    },
+    {
+      "name": "video_state_capture_failed",
+      "type": "VideoState",
+      "hex": "34000000000104",
+      "fields": {
+        "state": 4
       }
     },
     {
@@ -247,6 +308,16 @@
       }
     },
     {
+      "name": "mouse_button_forward_up",
+      "type": "MouseButton",
+      "hex": "420000000006000000080500",
+      "fields": {
+        "seq": 8,
+        "button": 5,
+        "pressed": 0
+      }
+    },
+    {
       "name": "mouse_wheel",
       "type": "MouseWheel",
       "hex": "4300000000070000000400ff88",
@@ -299,6 +370,26 @@
       "fields": {
         "seq": 7,
         "reason": 1
+      }
+    },
+    {
+      "name": "key_position_arrow_up_down",
+      "type": "KeyPosition",
+      "hex": "49000000000700000009e04801",
+      "fields": {
+        "seq": 9,
+        "position": 57416,
+        "pressed": 1
+      }
+    },
+    {
+      "name": "key_position_letter_a_up",
+      "type": "KeyPosition",
+      "hex": "4900000000070000000a001e00",
+      "fields": {
+        "seq": 10,
+        "position": 30,
+        "pressed": 0
       }
     }
   ]

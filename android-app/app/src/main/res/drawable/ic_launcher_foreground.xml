@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A mouse pointer lying back in an armchair, inside the circle of 66 in the middle, which no launcher cuts. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:name="armchair"
+        android:fillColor="@color/launcher_armchair"
+        android:pathData="M29.22 37.97A5.88 5.88 0 0 1 32.4 30.28L32.42 30.27A5.88 5.88 0 0 1 40.11 33.46L49.18 55.35A5.67 5.67 0 0 0 54.41 58.85L73.75 58.85A5.88 5.88 0 0 1 79.63 64.73L79.63 64.75A5.88 5.88 0 0 1 73.75 70.63L54.41 70.63A17.45 17.45 0 0 1 38.29 59.86ZM49.84 66.52L47.64 76.02A2.3 2.3 0 0 1 43.16 74.98L45.36 65.48ZM73.24 65.48L75.44 74.98A2.3 2.3 0 0 1 70.96 76.02L68.76 66.52Z" />
+    <path
+        android:name="pointer"
+        android:fillColor="@color/launcher_pointer"
+        android:pathData="M42.95 30.31A1.06 1.06 0 0 1 44.33 28.93L65.76 37.81A1.68 1.68 0 0 1 65.69 40.95L63.14 41.87A1.06 1.06 0 0 0 62.74 43.61L68.59 49.46A2.71 2.71 0 0 1 68.59 53.29L67.32 54.57A2.71 2.71 0 0 1 63.49 54.57L57.63 48.72A1.06 1.06 0 0 0 55.89 49.11L54.98 51.66A1.68 1.68 0 0 1 51.84 51.74Z" />
+</vector>

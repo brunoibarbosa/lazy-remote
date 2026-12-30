@@ -1,8 +1,8 @@
-// Versões a conferir quando o Android SDK estiver instalado.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.jaredsburrows.license")
 }
 
 android {
@@ -13,8 +13,8 @@ android {
         applicationId = "dev.lazyremote.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildFeatures {
@@ -29,6 +29,33 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    testOptions {
+        unitTests {
+            // The test that opens the app shows its real screens.
+            isIncludeAndroidResources = true
+        }
+    }
+
+    lint {
+        warningsAsErrors = true
+        // New library versions appear on their own, without any change here, so they are not warnings.
+        informational += "GradleDependency"
+        // The same goes for new Android versions: lint compares the target with the newest one on the machine.
+        informational += "OldTargetApi"
+    }
+}
+
+// Input of scripts/generate-notices.sh. Nothing is copied into the APK.
+licenseReport {
+    generateCsvReport = true
+    generateHtmlReport = false
+    generateJsonReport = false
+    generateTextReport = false
+    copyCsvReportToAssets = false
+    copyHtmlReportToAssets = false
+    copyJsonReportToAssets = false
+    copyTextReportToAssets = false
 }
 
 dependencies {
@@ -45,5 +72,10 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.zxing:core:3.6.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }

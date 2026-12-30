@@ -12,12 +12,14 @@ import java.nio.charset.StandardCharsets
 
 // Contrato binário de docs/specs/SPEC-001-session-protocol.md.
 
-const val PROTOCOL_VERSION: Int = 2
+const val PROTOCOL_VERSION: Int = 4
 const val PIN_LENGTH: Int = 6
 const val TOKEN_LENGTH: Int = 32
 const val HEADER_SIZE: Int = 6
 const val MAX_PAYLOAD_SIZE: Int = 4 * 1024 * 1024
 const val MAX_TEXT_BYTES: Int = 1024
+const val MAX_PHONE_NAME_BYTES: Int = 64
+const val MAX_COMPUTER_NAME_BYTES: Int = 64
 const val MONITOR_LIST_HEADER_SIZE: Int = 14
 const val MONITOR_ENTRY_SIZE: Int = 16
 
@@ -45,8 +47,10 @@ enum class Codec(val code: Int) {
     JPEG(2);
 
     companion object {
-        fun fromCode(code: Int): Codec = entries.firstOrNull { it.code == code }
-            ?: throw ProtocolException("codec inválido: $code")
+        /** The codec with this code, or null when this version does not know it. */
+        fun find(code: Int): Codec? = entries.firstOrNull { it.code == code }
+
+        fun fromCode(code: Int): Codec = find(code) ?: throw ProtocolException("codec inválido: $code")
     }
 }
 
@@ -55,7 +59,8 @@ enum class AuthRejectReason(val code: Int) {
     PIN_EXPIRED(2),
     LOCKED_OUT(3),
     SESSION_BUSY(4),
-    TOKEN_INVALID(5);
+    TOKEN_INVALID(5),
+    PIN_REQUIRED(6);
 
     companion object {
         fun fromCode(code: Int): AuthRejectReason = entries.firstOrNull { it.code == code }
@@ -81,7 +86,9 @@ enum class CloseReason(val code: Int) {
 enum class MouseButton(val code: Int) {
     LEFT(1),
     RIGHT(2),
-    MIDDLE(3);
+    MIDDLE(3),
+    BACK(4),
+    FORWARD(5);
 
     companion object {
         fun fromCode(code: Int): MouseButton = entries.firstOrNull { it.code == code }
@@ -119,6 +126,7 @@ object MsgType {
     const val SESSION_ACCEPTED = 0x04
     const val AUTH_REJECTED = 0x05
     const val CLOSE = 0x06
+    const val AUTHORIZED_REQUEST = 0x07
 
     const val PING = 0x20
     const val PONG = 0x21
@@ -142,6 +150,7 @@ object MsgType {
     const val RELEASE_ALL = 0x46
     const val INPUT_ACK = 0x47
     const val INPUT_REJECTED = 0x48
+    const val KEY_POSITION = 0x49
 }
 
 sealed interface Message {
@@ -152,11 +161,13 @@ data class Hello(val version: Int, val role: Role, val codecs: List<Codec>) : Me
     override val type: Int get() = MsgType.HELLO
 }
 
-data class PairRequest(val pin: String) : Message {
+/** [phoneName] is how the computer shows this phone; it may be empty. */
+data class PairRequest(val pin: String, val phoneName: String) : Message {
     override val type: Int get() = MsgType.PAIR_REQUEST
 
     init {
         require(pin.length == PIN_LENGTH && pin.all { it in '0'..'9' }) { "PIN deve ter 6 dígitos" }
+        require(phoneName.toByteArray(StandardCharsets.UTF_8).size <= MAX_PHONE_NAME_BYTES) { "nome do celular longo demais" }
     }
 }
 
@@ -171,11 +182,22 @@ class ResumeRequest(val token: ByteArray) : Message {
     override fun hashCode(): Int = token.contentHashCode()
 }
 
+/** Asks to enter with the key shown in the TLS connection, without a PIN. */
+data object AuthorizedRequest : Message {
+    override val type: Int get() = MsgType.AUTHORIZED_REQUEST
+}
+
+/**
+ * [authorized] tells whether this phone may enter without a PIN next time. [computerName] is what the computer is
+ * called, of at most [MAX_COMPUTER_NAME_BYTES] and maybe empty; it is only for showing (SPEC-012).
+ */
 class SessionAccepted(
     val token: ByteArray,
     val heartbeatMs: Int,
     val timeoutMs: Int,
     val reconnectWindowMs: Long,
+    val authorized: Boolean,
+    val computerName: String,
 ) : Message {
     override val type: Int get() = MsgType.SESSION_ACCEPTED
 
@@ -184,13 +206,17 @@ class SessionAccepted(
             token.contentEquals(other.token) &&
             heartbeatMs == other.heartbeatMs &&
             timeoutMs == other.timeoutMs &&
-            reconnectWindowMs == other.reconnectWindowMs
+            reconnectWindowMs == other.reconnectWindowMs &&
+            authorized == other.authorized &&
+            computerName == other.computerName
 
     override fun hashCode(): Int {
         var result = token.contentHashCode()
         result = 31 * result + heartbeatMs
         result = 31 * result + timeoutMs
         result = 31 * result + reconnectWindowMs.toInt()
+        result = 31 * result + authorized.hashCode()
+        result = 31 * result + computerName.hashCode()
         return result
     }
 }
@@ -262,6 +288,7 @@ data class VideoState(val state: Int) : Message {
         const val STREAMING = 1
         const val PAUSED = 2
         const val PROTECTED_SCREEN = 3
+        const val CAPTURE_FAILED = 4
     }
 }
 
@@ -356,6 +383,11 @@ data class ReleaseAll(override val seq: Long) : InputMessage {
     override val type: Int get() = MsgType.RELEASE_ALL
 }
 
+/** A key of a physical keyboard, by its position in the format of Windows. */
+data class KeyPosition(override val seq: Long, val position: Int, val pressed: Boolean) : InputMessage {
+    override val type: Int get() = MsgType.KEY_POSITION
+}
+
 data class InputAck(val lastSeq: Long, val appliedUs: Long) : Message {
     override val type: Int get() = MsgType.INPUT_ACK
 }
@@ -388,13 +420,19 @@ fun encodePayload(msg: Message): ByteArray {
             w.u8(msg.codecs.size)
             msg.codecs.forEach { w.u8(it.code) }
         }
-        is PairRequest -> w.bytes(msg.pin.toByteArray(StandardCharsets.US_ASCII))
+        is PairRequest -> {
+            w.bytes(msg.pin.toByteArray(StandardCharsets.US_ASCII))
+            w.str16(msg.phoneName)
+        }
         is ResumeRequest -> w.bytes(msg.token)
+        AuthorizedRequest -> Unit
         is SessionAccepted -> {
             w.bytes(msg.token)
             w.u16(msg.heartbeatMs)
             w.u16(msg.timeoutMs)
             w.u32(msg.reconnectWindowMs)
+            w.u8(if (msg.authorized) 1 else 0)
+            w.str16(msg.computerName)
         }
         is AuthRejected -> {
             w.u8(msg.reason.code)
@@ -479,6 +517,11 @@ fun encodePayload(msg: Message): ByteArray {
             w.str16(msg.text)
         }
         is ReleaseAll -> w.u32(msg.seq)
+        is KeyPosition -> {
+            w.u32(msg.seq)
+            w.u16(msg.position)
+            w.u8(if (msg.pressed) 1 else 0)
+        }
         is InputAck -> {
             w.u32(msg.lastSeq)
             w.u64(msg.appliedUs)
@@ -499,14 +542,16 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
             val version = r.u16()
             val role = Role.fromCode(r.u8())
             val count = r.u8()
-            val codecs = List(count) { Codec.fromCode(r.u8()) }
+            // The host may offer a codec newer than this version: only the ones both know matter.
+            val codecs = List(count) { r.u8() }.mapNotNull(Codec::find)
             Hello(version, role, codecs)
         }
         MsgType.PAIR_REQUEST -> {
             val pin = String(r.bytes(PIN_LENGTH), StandardCharsets.US_ASCII)
             if (!pin.all { it in '0'..'9' }) throw ProtocolException("PIN contém byte não decimal")
-            PairRequest(pin)
+            PairRequest(pin, r.str16(MAX_PHONE_NAME_BYTES))
         }
+        MsgType.AUTHORIZED_REQUEST -> AuthorizedRequest
         MsgType.RESUME_REQUEST -> {
             val token = r.bytes(TOKEN_LENGTH)
             ResumeRequest(token)
@@ -516,7 +561,7 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
             val heartbeat = r.u16()
             val timeout = r.u16()
             val window = r.u32()
-            SessionAccepted(token, heartbeat, timeout, window)
+            SessionAccepted(token, heartbeat, timeout, window, r.bool(), r.str16(MAX_COMPUTER_NAME_BYTES))
         }
         MsgType.AUTH_REJECTED -> {
             val reason = AuthRejectReason.fromCode(r.u8())
@@ -555,7 +600,7 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
         }
         MsgType.VIDEO_STATE -> {
             val state = r.u8()
-            if (state !in VideoState.STREAMING..VideoState.PROTECTED_SCREEN) {
+            if (state !in VideoState.STREAMING..VideoState.CAPTURE_FAILED) {
                 throw ProtocolException("estado de vídeo inválido: $state")
             }
             VideoState(state)
@@ -612,6 +657,10 @@ fun decodePayload(type: Int, payload: ByteArray): Message {
             Text(seq, r.str16())
         }
         MsgType.RELEASE_ALL -> ReleaseAll(r.u32())
+        MsgType.KEY_POSITION -> {
+            val seq = r.u32()
+            KeyPosition(seq, r.u16(), r.bool())
+        }
         MsgType.INPUT_ACK -> {
             val lastSeq = r.u32()
             val applied = r.u64()
@@ -648,7 +697,10 @@ class FrameReader(private val input: InputStream) {
             ((header[3].toInt() and 0xff) shl 16) or
             ((header[4].toInt() and 0xff) shl 8) or
             (header[5].toInt() and 0xff)
-        if (length > MAX_PAYLOAD_SIZE) throw ProtocolException("payload grande demais: $length")
+        // A length of 2 GiB or more shows up as a negative number.
+        if (length < 0 || length > MAX_PAYLOAD_SIZE) {
+            throw ProtocolException("payload grande demais: ${length.toUInt()}")
+        }
         val payload = ByteArray(length)
         var offset = 0
         while (offset < length) {
@@ -761,9 +813,10 @@ private class Reader(private val payload: ByteArray) {
         return v
     }
 
-    fun str16(): String {
+    fun str16(maxBytes: Int = 0xffff): String {
         val n = u16()
         val raw = bytes(n)
+        if (n > maxBytes) throw ProtocolException("texto de $n bytes; o limite é $maxBytes")
         val decoder = StandardCharsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)

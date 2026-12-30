@@ -46,14 +46,19 @@ func (e *InvalidCertificateError) Error() string {
 // Unwrap returns the underlying cause.
 func (e *InvalidCertificateError) Unwrap() error { return e.Err }
 
+// Identity is what the phones know the computer by, in TLS and in the search: the SHA-256 of its certificate in DER
+// (ADR-0015). cert is one that LoadOrCreateCertificate returned.
+func Identity(cert tls.Certificate) [sha256.Size]byte {
+	return sha256.Sum256(cert.Certificate[0])
+}
+
 // Fingerprint is the SHA-256 of the DER certificate in groups of four
 // hexadecimal characters.
 func Fingerprint(cert tls.Certificate) string {
 	if len(cert.Certificate) == 0 {
 		return ""
 	}
-	sum := sha256.Sum256(cert.Certificate[0])
-	hex := fmt.Sprintf("%X", sum)
+	hex := fmt.Sprintf("%X", Identity(cert))
 	groups := make([]string, 0, len(hex)/4)
 	for i := 0; i < len(hex); i += 4 {
 		groups = append(groups, hex[i:i+4])

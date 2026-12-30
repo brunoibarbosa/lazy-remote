@@ -34,6 +34,11 @@ class VideoStreamReducer {
     private var configId: Long? = null
     private var awaitingKeyframe = true
     private var shown = false
+    private var failed = false
+
+    /** The keyframe asked for after an error is late, and the screen says so over the last image. */
+    var recovering = false
+        private set
 
     /** Configuração atual anunciada pelo host, ou null antes do primeiro `StreamConfig`. */
     val currentConfigId: Long? get() = configId
@@ -46,6 +51,7 @@ class VideoStreamReducer {
         configId = newConfigId
         awaitingKeyframe = true
         shown = false
+        recovered()
     }
 
     /** Classifica um quadro recebido do host. */
@@ -55,23 +61,32 @@ class VideoStreamReducer {
         if (awaitingKeyframe) {
             if (!keyframe) return VideoFrameDecision.WAIT_KEYFRAME
             awaitingKeyframe = false
+            recovered()
         }
         return VideoFrameDecision.DELIVER
     }
 
     /**
-     * O decodificador desenhou um quadro. Devolve true somente na primeira vez depois de
-     * uma configuração ou de uma recuperação, para a interface atualizar o estado uma vez.
+     * O decodificador desenhou um quadro de [frameConfigId]. Devolve true somente na primeira
+     * vez de cada configuração, para a interface atualizar o estado uma vez. Um quadro da
+     * configuração anterior ainda pode terminar de ser desenhado depois da troca: não conta.
      */
-    fun onRendered(): Boolean {
-        if (configId == null || shown) return false
+    fun onRendered(frameConfigId: Long): Boolean {
+        if (configId != frameConfigId || shown) return false
         shown = true
         return true
     }
 
     /** Erro de decodificação: mantém o quadro atual e volta a exigir quadro-chave. */
     fun onDecodeError() {
-        if (configId != null) awaitingKeyframe = true
+        if (configId == null) return
+        awaitingKeyframe = true
+        failed = true
+    }
+
+    /** The time to wait in silence for the keyframe asked for after an error ran out. */
+    fun onKeyframeLate() {
+        recovering = failed
     }
 
     /** Sessão encerrada, substituída ou reconectada: esquece configuração e quadro. */
@@ -79,5 +94,11 @@ class VideoStreamReducer {
         configId = null
         awaitingKeyframe = true
         shown = false
+        recovered()
+    }
+
+    private fun recovered() {
+        failed = false
+        recovering = false
     }
 }

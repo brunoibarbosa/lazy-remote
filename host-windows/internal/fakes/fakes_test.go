@@ -48,10 +48,10 @@ func TestFakesOperateInMemory(t *testing.T) {
 	}
 
 	inj := &fakes.FakeInjector{}
-	if err := inj.Key(0xA2, false, true); err != nil {
+	if err := inj.Key(input.KeySpec{VK: 0xA2}, true); err != nil {
 		t.Fatalf("Key: %v", err)
 	}
-	if err := inj.Key(0xA2, false, false); err != nil {
+	if err := inj.Key(input.KeySpec{VK: 0xA2}, false); err != nil {
 		t.Fatalf("Key: %v", err)
 	}
 	if got := len(inj.Snapshot()); got != 2 {

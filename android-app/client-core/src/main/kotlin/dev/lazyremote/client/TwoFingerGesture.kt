@@ -53,8 +53,8 @@ class TwoFingerGesture(
     private var lastCy = 0f
     private var begun = false
 
-    /** Se um arrastar está em andamento a pinça é ignorada até o botão ser solto (SPEC-004). */
-    var pinchAllowed: Boolean = true
+    /** Whether the fingers never went beyond the limits of a tap, whatever was decided about them. */
+    private var withinTap = false
 
     /** Começa um gesto com os dois dedos na tela. */
     fun begin(x1: Float, y1: Float, x2: Float, y2: Float) {
@@ -66,10 +66,14 @@ class TwoFingerGesture(
         lastCx = startCx
         lastCy = startCy
         begun = true
+        withinTap = true
     }
 
-    /** Novas posições dos dois dedos. */
-    fun move(x1: Float, y1: Float, x2: Float, y2: Float): Step {
+    /**
+     * Novas posições dos dois dedos. While it is not clear that both are in the same gesture ([together] false),
+     * nothing is decided; what they moved counts later, if it turns out to be one.
+     */
+    fun move(x1: Float, y1: Float, x2: Float, y2: Float, together: Boolean = true): Step {
         if (!begun) begin(x1, y1, x2, y2)
         val distance = hypot(x2 - x1, y2 - y1)
         val cx = (x1 + x2) / 2f
@@ -78,12 +82,14 @@ class TwoFingerGesture(
         if (kind == Kind.UNDECIDED) {
             val spread = abs(distance - startDistance)
             val translation = hypot(cx - startCx, cy - startCy)
-            kind = when {
-                pinchAllowed && spread >= pinchThresholdPx && spread > translation -> Kind.PINCH
+            val reached = when {
+                spread >= pinchThresholdPx && spread > translation -> Kind.PINCH
                 translation >= moveSlopPx -> Kind.PAN
                 else -> Kind.UNDECIDED
             }
-            if (kind == Kind.UNDECIDED) return Step(Kind.UNDECIDED)
+            if (reached != Kind.UNDECIDED) withinTap = false
+            if (reached == Kind.UNDECIDED || !together) return Step(Kind.UNDECIDED)
+            kind = reached
             // O que se acumulou antes da decisão é aplicado agora, sem perder movimento.
             lastDistance = startDistance
             lastCx = startCx
@@ -111,7 +117,7 @@ class TwoFingerGesture(
      * e o tempo e o deslocamento ficaram dentro dos limites de [maxTapMs].
      */
     fun end(heldMs: Long, maxTapMs: Long = 300L): Boolean {
-        val tap = begun && kind == Kind.UNDECIDED && heldMs <= maxTapMs
+        val tap = begun && withinTap && heldMs <= maxTapMs
         begun = false
         kind = Kind.UNDECIDED
         return tap

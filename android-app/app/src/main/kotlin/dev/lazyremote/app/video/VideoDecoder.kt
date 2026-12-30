@@ -1,204 +1,231 @@
 package dev.lazyremote.app.video
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.media.MediaCodec
+import android.media.MediaCodecList
 import android.media.MediaFormat
-import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.view.SurfaceView
-import dev.lazyremote.client.FrameWindow
+import dev.lazyremote.client.Drawing
+import dev.lazyremote.client.H264
+import dev.lazyremote.client.H264ParameterSets
+import dev.lazyremote.client.Shown
+import dev.lazyremote.client.VideoSink
 import dev.lazyremote.protocol.Codec
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.ceil
+import dev.lazyremote.protocol.StreamConfig
+import dev.lazyremote.protocol.VideoFrame
+import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Decodifica o vídeo do host e desenha no `SurfaceView` (ADR-0006): H.264 pelo
- * `MediaCodec` direto na superfície; JPEG decodificado e desenhado no canvas.
+ * Decodes the host's video and draws it on the [SurfaceView]: H.264 with `MediaCodec`, straight to the surface; JPEG
+ * decoded and drawn on the canvas.
  *
- * A superfície fica sempre limitada à área útil do vídeo, abaixo da barra: ela é uma
- * camada separada e não respeita o recorte dos pais. Por isso o zoom e o deslocamento
- * não crescem a superfície. No JPEG o bitmap é desenhado com a escala e a origem da
- * câmera, recortado pelo canvas; no H.264 o `MediaCodec` desenha o quadro inteiro em 1×
- * (limitação registrada na SPEC-003).
+ * The surface is a separate layer that ignores the clipping of its parents, so it never leaves the area of the video.
+ * In JPEG it covers the area, and the zoom and the position go to what is drawn on it; in H.264 it has the size of the
+ * image, and `MediaCodec` always draws the whole frame.
  *
- * Toda a decodificação acontece em uma thread própria, nunca na thread da interface.
- * Somente o quadro mais recente é exibido: quadros que chegam durante uma decodificação
- * substituem o pendente (SPEC-003). Um quadro que chega antes de `configure` fica retido
- * e é desenhado assim que o codec existir, em vez de ser perdido.
+ * `VideoOutput` decides when each function runs, always on the video thread.
  */
 class VideoDecoder(
     private val surfaceView: SurfaceView,
-    private val onError: () -> Unit = {},
-    private val onRendered: () -> Unit = {},
-) {
-    private val executor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "lazy-remote-video")
-    }
-    private val latest = AtomicReference<Frame?>(null)
-    private val draining = AtomicBoolean(false)
+    private val onTiming: (captureUs: Long, decodedUs: Long, displayedUs: Long) -> Unit = { _, _, _ -> },
+) : VideoSink {
+    /** Smooths the resized image: without it, small text loses strokes. */
+    private val smoothing = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    @Volatile
-    private var released = false
+    // Instante em que o quadro de um PTS foi liberado ao renderizador (H.264), para o
+    // callback de exibição separar decodificação de exibição na medição.
+    private val releasedAt = ConcurrentHashMap<Long, Long>()
 
-    /** Mesma câmera usada pelo cursor e pelo toque; o desenho JPEG usa o recorte visível. */
-    @Volatile
-    private var frameWindow = FrameWindow(left = 0f, top = 0f, width = 0f, height = 0f)
-
-    /** Falso enquanto a superfície não existe: quadros são descartados e erros ignorados. */
-    @Volatile
-    private var active = true
-    private var kind: Codec? = null
+    private var codec = Codec.JPEG
     private var frameW = 0
     private var frameH = 0
     private var mediaCodec: MediaCodec? = null
 
-    /** Atualiza o recorte visível do quadro; chamado na thread da interface. */
-    fun setFrameWindow(window: FrameWindow) {
-        frameWindow = window
+    // SPS/PPS do fluxo H.264: o MediaCodec exige-os no formato (csd-0/csd-1).
+    private var csd: H264ParameterSets? = null
+
+    // Alguns decodificadores de hardware recusam fluxos válidos; depois de uma
+    // falha o de software é tentado no próximo quadro-chave.
+    private var softwareDecoder = false
+    private var emptyInputTries = 0
+
+    override fun open(config: StreamConfig) {
+        codec = config.codec
+        frameW = config.frameW
+        frameH = config.frameH
+        // H.264 só inicia no primeiro quadro-chave: o MediaCodec exige SPS/PPS
+        // na configuração, e eles vêm dentro do próprio fluxo (decodeH264).
     }
 
-    /** Configura o codec e o tamanho do quadro; reaplica quando a superfície ainda não existe. */
-    fun configure(codec: Codec, frameWidth: Int, frameHeight: Int) {
-        if (released) return
-        active = true
-        executor.execute {
-            if (released) return@execute
-            kind = codec
-            frameW = frameWidth
-            frameH = frameHeight
-            releaseCodec()
-            if (codec == Codec.H264) {
-                runCatching { startH264() }.onFailure { onError() }
-            }
-            // Desenha um quadro que tenha chegado antes do codec ficar pronto.
-            scheduleDrain()
+    override fun show(frame: VideoFrame, drawing: Drawing?): Shown = when (codec) {
+        Codec.JPEG -> showJpeg(frame, drawing) { decodedUs ->
+            onTiming(frame.captureUs, decodedUs, System.nanoTime() / 1_000)
+        }
+        Codec.H264 -> try {
+            decodeH264(frame)
+        } catch (e: MediaCodec.CodecException) {
+            Log.e(
+                TAG,
+                "CodecException code=${e.errorCode} recoverable=${e.isRecoverable} transient=${e.isTransient} " +
+                    "info=${e.diagnosticInfo}",
+                e,
+            )
+            startOverInSoftware()
+        } catch (e: Exception) {
+            Log.e(TAG, "decode failed", e)
+            startOverInSoftware()
         }
     }
 
-    /** Enfileira um quadro; só o mais recente sobrevive. */
-    fun decode(data: ByteArray, keyframe: Boolean) {
-        if (released || !active) return
-        latest.set(Frame(data, keyframe))
-        scheduleDrain()
-    }
+    override fun showAgain(frame: VideoFrame, drawing: Drawing?): Shown = showJpeg(frame, drawing) {}
 
-    private fun scheduleDrain() {
-        if (!draining.compareAndSet(false, true)) return
-        executor.execute {
+    override fun close() = releaseCodec()
+
+    // ---------------------------------------------------------------- JPEG
+
+    private fun showJpeg(frame: VideoFrame, drawing: Drawing?, onDrawn: (decodedUs: Long) -> Unit): Shown {
+        val bitmap = BitmapFactory.decodeByteArray(frame.data, 0, frame.data.size)
+        if (bitmap == null) {
+            Log.w(TAG, "invalid JPEG frame")
+            return Shown.FAILED
+        }
+        val decodedUs = System.nanoTime() / 1_000
+        try {
+            val holder = surfaceView.holder
+            // `lockCanvas` returns null while the surface is not ready for drawing.
+            val canvas = holder.lockCanvas() ?: return Shown.REFUSED
             try {
-                // Sem codec configurado, o quadro mais recente fica retido para o
-                // `configure` seguinte; descartá-lo perderia o primeiro quadro-chave.
-                while (kind != null && active && !released) {
-                    val frame = latest.getAndSet(null) ?: break
-                    val rendered = try {
-                        render(frame)
-                    } catch (e: Exception) {
-                        if (active) onError()
-                        false
-                    }
-                    if (rendered) onRendered()
-                }
+                draw(bitmap, canvas, drawing)
             } finally {
-                draining.set(false)
-                if (latest.get() != null && kind != null && active && !released) scheduleDrain()
+                holder.unlockCanvasAndPost(canvas)
             }
+            onDrawn(decodedUs)
+            return Shown.YES
+        } catch (e: Exception) {
+            Log.w(TAG, "the image was not drawn", e)
+            return if (surfaceView.holder.surface.isValid) Shown.FAILED else Shown.REFUSED
+        } finally {
+            bitmap.recycle()
         }
     }
 
-    /** Devolve true somente quando um quadro foi realmente desenhado. */
-    private fun render(frame: Frame): Boolean {
-        if (released || !active) return false
-        return when (kind) {
-            Codec.H264 -> decodeH264(frame)
-            Codec.JPEG -> drawJpeg(frame.data)
-            null -> false
-        }
+    /** Draws the visible part of the image in its place, and black around it: the canvas brings an older image. */
+    private fun draw(bitmap: Bitmap, canvas: Canvas, drawing: Drawing?) {
+        val whole = RectF(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat())
+        val part = drawing?.run { Rect(left, top, right, bottom) } ?: Rect(0, 0, bitmap.width, bitmap.height)
+        val target = drawing?.target?.run { RectF(x, y, right, bottom) } ?: whole
+        if (!target.contains(whole)) canvas.drawColor(Color.BLACK)
+        canvas.drawBitmap(bitmap, part, target, smoothing)
+    }
+
+    // ---------------------------------------------------------------- H.264
+
+    /** Waits for the next keyframe with a clean decoder, this time in software. */
+    private fun startOverInSoftware(): Shown {
+        softwareDecoder = true
+        releaseCodec()
+        return Shown.FAILED
     }
 
     private fun startH264() {
+        val params = csd ?: return
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, frameW, frameH)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-        }
-        val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        decoder.configure(format, surfaceView.holder.surface, null, 0)
-        decoder.start()
+        // O decodificador espera os conjuntos de parâmetros em Annex B, com start code.
+        format.setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.sps))
+        format.setByteBuffer("csd-1", ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1) + params.pps))
+        format.setInteger(MediaFormat.KEY_PRIORITY, 0) // tempo real
+        // Um IDR de tela inteira é grande: pede buffers de entrada do tamanho do quadro.
+        format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(frameW * frameH, 1 shl 20))
+        val decoder = createAvcDecoder()
+        // Known from here on, so that a failure below releases it too.
         mediaCodec = decoder
+        // configure() runs only after surfaceCreated; log it so a bad surface is visible.
+        Log.d(TAG, "surface valid=${surfaceView.holder.surface.isValid}")
+        decoder.configure(format, surfaceView.holder.surface, null, 0)
+        // O PTS enfileirado é o capture_us do host, então o callback de exibição
+        // devolve o mesmo identificador do quadro para a medição de latência.
+        decoder.setOnFrameRenderedListener({ _, presentationTimeUs, nanoTime ->
+            val displayedUs = nanoTime / 1_000
+            val decodedUs = releasedAt.remove(presentationTimeUs) ?: displayedUs
+            onTiming(presentationTimeUs, decodedUs, displayedUs)
+        }, Handler(Looper.getMainLooper()))
+        decoder.start()
+        Log.i(TAG, "H.264 ${decoder.name} ${frameW}x${frameH} sps=${params.sps.size} pps=${params.pps.size}")
     }
 
-    private fun decodeH264(frame: Frame): Boolean {
-        val decoder = mediaCodec ?: run {
-            runCatching { startH264() }.onFailure { onError() }
-            return false
+    private fun decodeH264(frame: VideoFrame): Shown {
+        var decoder = mediaCodec
+        if (decoder == null) {
+            // Primeiro quadro-chave: guarda SPS/PPS e inicia o codec com eles.
+            csd = H264.parameterSets(frame.data) ?: csd
+            startH264()
+            decoder = mediaCodec ?: return Shown.NOT_YET
         }
+        // SPS/PPS já foram para csd-0/csd-1: reenviá-los em banda faz alguns
+        // decodificadores (Qualcomm) recusarem o fluxo.
+        val payload = if (csd != null) H264.withoutParameterSets(frame.data) else frame.data
+        // Um quadro só com parâmetros fica vazio depois da remoção, e o MediaCodec não
+        // aceita um buffer de tamanho zero como se fosse um quadro.
+        if (payload.isEmpty()) return Shown.NOT_YET
         val inputIndex = decoder.dequeueInputBuffer(10_000)
-        if (inputIndex >= 0) {
-            val buffer = decoder.getInputBuffer(inputIndex)
-            if (buffer == null) {
-                decoder.queueInputBuffer(inputIndex, 0, 0, frame.captureUs(), 0)
-            } else {
-                buffer.clear()
-                buffer.put(frame.data)
-                decoder.queueInputBuffer(inputIndex, 0, frame.data.size, frame.captureUs(), 0)
-            }
+        if (inputIndex < 0) {
+            emptyInputTries++
+            if (emptyInputTries < 100) return Shown.NOT_YET
+            // O decodificador não devolve buffers: troca para o de software no
+            // próximo quadro-chave em vez de ficar preso em um codec quebrado.
+            emptyInputTries = 0
+            return startOverInSoftware()
         }
-        var rendered = false
+        emptyInputTries = 0
+        val buffer = decoder.getInputBuffer(inputIndex)
+        if (buffer == null || payload.size > buffer.capacity()) {
+            // O quadro não cabe no buffer de entrada: descarta em vez de estourar o codec.
+            Log.w(TAG, "frame ${payload.size} > buffer ${buffer?.capacity()}")
+            decoder.queueInputBuffer(inputIndex, 0, 0, frame.captureUs, 0)
+            return Shown.NOT_YET
+        }
+        buffer.clear()
+        buffer.put(payload)
+        decoder.queueInputBuffer(inputIndex, 0, payload.size, frame.captureUs, 0)
+
+        var shown = Shown.NOT_YET
         val info = MediaCodec.BufferInfo()
         while (true) {
             when (val outputIndex = decoder.dequeueOutputBuffer(info, 0)) {
                 MediaCodec.INFO_TRY_AGAIN_LATER -> break
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
                 else -> if (outputIndex >= 0) {
+                    // Stored before releasing: the render callback may run immediately.
+                    releasedAt[info.presentationTimeUs] = System.nanoTime() / 1_000
                     decoder.releaseOutputBuffer(outputIndex, true)
-                    rendered = true
+                    shown = Shown.YES
                 }
             }
         }
-        return rendered
+        return shown
     }
 
-    private fun drawJpeg(data: ByteArray): Boolean {
-        val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size)
-            ?: throw IllegalStateException("invalid JPEG frame")
-        try {
-            val holder = surfaceView.holder
-            // `lockCanvas` devolve null quando a superfície não está pronta: é erro, não
-            // um quadro exibido; o chamador pede um quadro-chave e mantém o carregamento.
-            val canvas = holder.lockCanvas() ?: throw IllegalStateException("video surface unavailable")
-            try {
-                // O canvas é a área útil do vídeo. O recorte visível do quadro é desenhado
-                // no canvas inteiro: o zoom amplia o conteúdo sem crescer a superfície, e
-                // o pan limitado nunca expõe área vazia. Sem câmera definida (primeiro
-                // quadro), desenha o quadro inteiro.
-                val window = frameWindow
-                val fullFrame = window.width <= 0f || window.height <= 0f
-                val left = if (fullFrame) 0f else window.left.coerceIn(0f, (bitmap.width - 1).toFloat())
-                val top = if (fullFrame) 0f else window.top.coerceIn(0f, (bitmap.height - 1).toFloat())
-                val right = if (fullFrame) {
-                    bitmap.width
-                } else {
-                    ceil(window.right).toInt().coerceIn(left.toInt() + 1, bitmap.width)
-                }
-                val bottom = if (fullFrame) {
-                    bitmap.height
-                } else {
-                    ceil(window.bottom).toInt().coerceIn(top.toInt() + 1, bitmap.height)
-                }
-                canvas.drawBitmap(
-                    bitmap,
-                    Rect(left.toInt(), top.toInt(), right, bottom),
-                    Rect(0, 0, canvas.width, canvas.height),
-                    null,
-                )
-            } finally {
-                holder.unlockCanvasAndPost(canvas)
+    /** Decodificador AVC: de hardware por padrão, de software após uma falha dele. */
+    private fun createAvcDecoder(): MediaCodec {
+        if (softwareDecoder) {
+            val info = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { candidate ->
+                !candidate.isEncoder &&
+                    candidate.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true) } &&
+                    candidate.isSoftwareOnly
             }
-            return true
-        } finally {
-            bitmap.recycle()
+            if (info != null) return MediaCodec.createByCodecName(info.name)
         }
+        return MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     }
 
     private fun releaseCodec() {
@@ -207,28 +234,11 @@ class VideoDecoder(
             runCatching { it.release() }
         }
         mediaCodec = null
+        csd = null
+        releasedAt.clear()
     }
 
-    /**
-     * A superfície foi destruída (app em segundo plano): libera o `MediaCodec` e descarta
-     * quadros até o próximo [configure], que recria o codec na nova superfície.
-     */
-    fun suspendOutput() {
-        if (released) return
-        active = false
-        latest.set(null)
-        executor.execute { releaseCodec() }
-    }
-
-    /** Libera codec e thread de decodificação. */
-    fun release() {
-        if (released) return
-        released = true
-        executor.execute { releaseCodec() }
-        executor.shutdown()
-    }
-
-    private class Frame(val data: ByteArray, val keyframe: Boolean) {
-        fun captureUs(): Long = System.nanoTime() / 1_000
+    private companion object {
+        const val TAG = "LazyRemoteVideo"
     }
 }

@@ -92,6 +92,8 @@ func currentPIN(t *testing.T, p *pairing.Manager) [protocol.PINLength]byte {
 	return pin
 }
 
+// SPEC-002 AC-3 and SPEC-001 AC-10: PairRequest with the current PIN results in SessionAccepted, which tells the
+// client the periods of the heartbeat and of the reconnection.
 func TestHandleConnPairsAndInjects(t *testing.T) {
 	srv, pm, inj, sm := newTestServer(t)
 	serverConn, clientConn := net.Pipe()
@@ -109,6 +111,9 @@ func TestHandleConnPairsAndInjects(t *testing.T) {
 	}
 	if accepted.Token == ([protocol.TokenLength]byte{}) {
 		t.Fatal("SessionAccepted must carry a token")
+	}
+	if accepted.HeartbeatMS != 1000 || accepted.TimeoutMS != 3000 || accepted.ReconnectWindowMS != 30000 {
+		t.Fatalf("SessionAccepted announces other periods: %+v", accepted)
 	}
 
 	writeMsg(t, clientConn, protocol.MouseMoveRelative{Seq: 1, DX: 10, DY: 5})

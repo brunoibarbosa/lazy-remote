@@ -33,18 +33,11 @@ const (
 	smYVirtualScreen  = 77
 	smCXVirtualScreen = 78
 	smCYVirtualScreen = 79
-	mouseLeftDown     = 0x0002
-	mouseLeftUp       = 0x0004
-	mouseRightDn      = 0x0008
-	mouseRightUp      = 0x0010
-	mouseMiddleDn     = 0x0020
-	mouseMiddleUp     = 0x0040
-	mouseWheel        = 0x0800
-	mouseHWheel       = 0x0100
 
 	keyExtended = 0x0001
 	keyUp       = 0x0002
 	keyUnicode  = 0x0004
+	keyScanCode = 0x0008
 )
 
 type mouseInput struct {
@@ -123,44 +116,32 @@ func (*Injector) MoveAbsolute(px, py int) error {
 
 // MouseButton injects a mouse button press or release.
 func (*Injector) MouseButton(button protocol.MouseButtonCode, pressed bool) error {
-	var down, up uint32
-	switch button {
-	case protocol.MouseButtonLeft:
-		down, up = mouseLeftDown, mouseLeftUp
-	case protocol.MouseButtonRight:
-		down, up = mouseRightDn, mouseRightUp
-	case protocol.MouseButtonMiddle:
-		down, up = mouseMiddleDn, mouseMiddleUp
-	default:
+	flag, data, ok := input.MouseButtonFlag(button, pressed)
+	if !ok {
 		return fmt.Errorf("sendinput: invalid button %d", button)
 	}
-	flag := up
-	if pressed {
-		flag = down
-	}
-	return send(mouseEvent(flag, 0, 0, 0))
+	return send(mouseEvent(flag, 0, 0, data))
 }
 
 // MouseWheel injects a vertical or horizontal wheel event. The protocol delta is
 // already in 1/120 notch units, the unit Windows expects.
 func (*Injector) MouseWheel(axis protocol.WheelAxis, delta int16) error {
-	flag := uint32(mouseWheel)
-	if axis == protocol.WheelAxisHorizontal {
-		flag = mouseHWheel
-	}
-	return send(mouseEvent(flag, 0, 0, uint32(int32(delta))))
+	return send(mouseEvent(input.MouseWheelFlag(axis), 0, 0, uint32(int32(delta))))
 }
 
-// Key injects a virtual-key press or release.
-func (*Injector) Key(vk uint16, extended bool, pressed bool) error {
+// Key injects a press or release, by scan code when the key has one and by virtual key otherwise.
+func (*Injector) Key(key input.KeySpec, pressed bool) error {
 	var flags uint32
-	if extended {
+	if key.Scan != 0 {
+		flags |= keyScanCode
+	}
+	if key.Extended {
 		flags |= keyExtended
 	}
 	if !pressed {
 		flags |= keyUp
 	}
-	return send(keyEvent(vk, 0, flags))
+	return send(keyEvent(key.VK, key.Scan, flags))
 }
 
 // Unicode injects a UTF-16 code unit via KEYEVENTF_UNICODE (down then up).

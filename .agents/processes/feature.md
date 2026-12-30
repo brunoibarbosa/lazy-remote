@@ -26,20 +26,22 @@ Pedido do mantenedor, problema observado ou resultado de validação que exige c
 | 5 | Revisar e aprovar a especificação | reviewer, mantenedor | `review` | `SPEC` em `Approved` |
 | 7 | Implementar | engineer | `implementation`, `testing` | Código, testes e documentação atualizada |
 | 8 | Revisar cada entrega | reviewer; designer na conferência visual | `review` | Relatório de revisão |
-| 9 | Validar e encerrar | engineer, reviewer e mantenedor | `testing` | Critérios verificados (`VAL` se ambiente real); `SPEC` em `Implemented` |
+| 9 | Validar e propor o encerramento; o mantenedor aprova | engineer (ou orchestrator), reviewer, mantenedor | `testing` | Tabela critério -> evidência (teste ou `VAL`); `SPEC` em `Implemented`, aplicado pelo mantenedor |
 
 Quando o trabalho é dividido entre vários agentes, as etapas 7 e 8 seguem o workflow
-[`orchestration`](orchestration.md).
+[`orchestration`](orchestration.md), e a etapa 9 corresponde à etapa 7 dele: o orquestrador propõe `Implemented`.
 
 ## Pontos de decisão
 
 - Depois da etapa 1: o trabalho exige decisão estrutural? Se sim, etapa 2; se não, pular.
 - Depois da etapa 3: há mudança visual? Se sim, etapa 4; se não, pular.
-- Etapa 9: a validação exige ambiente real? Se sim, passar pelo gate de operação irreversível antes e registrar `VAL`.
+- Etapa 9: a validação exige ambiente real? Se sim, passar pelo gate de operação irreversível antes e registrar `VAL`
+  com `type: real-environment`.
 
 ## Conclusão
 
-Todos os critérios de aceite verificados, revisão aprovada e `SPEC` em `Implemented`.
+Todos os critérios de aceite verificados, com evidência no repositório (teste ou `VAL`), revisão aprovada e `SPEC` em
+`Implemented`, aplicado pelo mantenedor.
 
 ## Retornos
 

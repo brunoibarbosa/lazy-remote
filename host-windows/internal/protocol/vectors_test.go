@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"testing/iotest"
 
 	"lazy-remote/host-windows/internal/protocol"
 )
@@ -44,7 +45,7 @@ func testdataPath(t *testing.T, name string) string {
 	return filepath.Join("..", "..", "..", "testdata", "protocol", name)
 }
 
-// TestValidVectorsContract verifies SPEC-001 AC-1: every message type encodes to
+// TestValidVectorsContract verifies SPEC-001 AC-1 and AC-20: every message type encodes to
 // the exact reference bytes and decodes from the exact reference bytes.
 func TestValidVectorsContract(t *testing.T) {
 	rawJSON, err := os.ReadFile(testdataPath(t, "valid-frames.json"))
@@ -95,6 +96,7 @@ func TestValidVectorsContract(t *testing.T) {
 		protocol.MsgSessionAccepted,
 		protocol.MsgAuthRejected,
 		protocol.MsgClose,
+		protocol.MsgAuthorizedRequest,
 		protocol.MsgPing,
 		protocol.MsgPong,
 		protocol.MsgStreamConfig,
@@ -115,6 +117,7 @@ func TestValidVectorsContract(t *testing.T) {
 		protocol.MsgReleaseAll,
 		protocol.MsgInputAck,
 		protocol.MsgInputRejected,
+		protocol.MsgKeyPosition,
 	}
 	for _, mt := range allTypes {
 		if !coveredTypes[mt] {
@@ -123,7 +126,7 @@ func TestValidVectorsContract(t *testing.T) {
 	}
 }
 
-// TestInvalidVectorsContract verifies SPEC-001 AC-2: malformed, oversized, non-zero-flag,
+// TestInvalidVectorsContract verifies SPEC-001 AC-2 and AC-20: malformed, oversized, non-zero-flag,
 // unknown-type, and invalid-UTF-8 frames are rejected with the expected protocol error.
 func TestInvalidVectorsContract(t *testing.T) {
 	rawJSON, err := os.ReadFile(testdataPath(t, "invalid-frames.json"))
@@ -142,6 +145,7 @@ func TestInvalidVectorsContract(t *testing.T) {
 		"malformed_frame":     protocol.ErrMalformedFrame,
 		"invalid_utf8":        protocol.ErrInvalidUTF8,
 		"invalid_field_value": protocol.ErrInvalidFieldValue,
+		"truncated_stream":    io.ErrUnexpectedEOF,
 	}
 
 	for _, vec := range ivf.Vectors {
@@ -174,6 +178,26 @@ func TestInvalidVectorsContract(t *testing.T) {
 				t.Errorf("ReadMessage(net.Pipe): got msg=%#v err=%v, want %v", msg, err, wantErr)
 			}
 		})
+	}
+}
+
+// TestLinkCutIsNotAProtocolError verifies SPEC-001 AC-18: a stream that ends early is a
+// lost link, never a violation by the peer. TLS reports a record cut in transit as
+// io.ErrUnexpectedEOF even between two frames.
+func TestLinkCutIsNotAProtocolError(t *testing.T) {
+	frame, err := protocol.EncodeMessage(protocol.Text{Seq: 1, Text: "abc"})
+	if err != nil {
+		t.Fatalf("EncodeMessage: %v", err)
+	}
+	for cut := 0; cut < len(frame); cut++ {
+		r := io.MultiReader(bytes.NewReader(frame[:cut]), iotest.ErrReader(io.ErrUnexpectedEOF))
+		for name, stream := range map[string]io.Reader{"eof": bytes.NewReader(frame[:cut]), "tls": r} {
+			_, err := protocol.ReadMessage(stream)
+			var violation *protocol.Error
+			if err == nil || errors.As(err, &violation) {
+				t.Errorf("%s after %d bytes: err = %v, want a link error", name, cut, err)
+			}
+		}
 	}
 }
 
@@ -234,7 +258,7 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 	case "PairRequest":
 		var pin [protocol.PINLength]byte
 		copy(pin[:], str("pin"))
-		return protocol.PairRequest{PIN: pin}
+		return protocol.PairRequest{PIN: pin, PhoneName: str("phone_name")}
 	case "ResumeRequest":
 		var tok [protocol.TokenLength]byte
 		copy(tok[:], hexBytes("token"))
@@ -247,6 +271,8 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 			HeartbeatMS:       uint16(u64("heartbeat_ms")),
 			TimeoutMS:         uint16(u64("timeout_ms")),
 			ReconnectWindowMS: uint32(u64("reconnect_window_ms")),
+			Authorized:        boolean("authorized"),
+			ComputerName:      str("computer_name"),
 		}
 	case "AuthRejected":
 		return protocol.AuthRejected{
@@ -255,6 +281,8 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 		}
 	case "Close":
 		return protocol.Close{Reason: protocol.CloseReason(u64("reason"))}
+	case "AuthorizedRequest":
+		return protocol.AuthorizedRequest{}
 	case "Ping":
 		return protocol.Ping{SentUS: u64("sent_us")}
 	case "Pong":
@@ -363,6 +391,12 @@ func buildExpectedMessage(t *testing.T, typ string, fields map[string]any) proto
 		return protocol.InputRejected{
 			Seq:    uint32(u64("seq")),
 			Reason: protocol.InputRejectReason(u64("reason")),
+		}
+	case "KeyPosition":
+		return protocol.KeyPosition{
+			Seq:      uint32(u64("seq")),
+			Position: uint16(u64("position")),
+			Pressed:  protocol.PressState(u64("pressed")),
 		}
 	default:
 		t.Fatalf("unsupported vector type %q", typ)
