@@ -24,6 +24,7 @@ qualidade. Pessoas e agentes de IA leem os mesmos documentos.
 | `docs/knowledge/` | Pesquisas técnicas (`RES`) |
 | [`quality/`](quality/) | Estratégia de testes e relatórios de verificação (`VAL`, em `docs/quality/validations/`) |
 | [`templates/`](templates/) | Modelos dos artefatos numerados |
+| `docs/assets/` | Imagens usadas pelo README do projeto |
 
 As pastas de artefatos (`docs/specs/`, `docs/architecture/adr/`, `docs/knowledge/research/`, `docs/quality/validations/`)
 são criadas quando recebem o primeiro arquivo.
