@@ -3,7 +3,7 @@ id: RES-010
 title: "Janela do programa do Windows: Wails 3 e WebView2"
 status: Done
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-30
 related: [FR-013, ADR-0005, ADR-0009, ADR-0016, SPEC-003, SPEC-014, RES-003]
 ---
 
@@ -290,6 +290,11 @@ texto da licença, e para se a versão de uma dessas três bibliotecas mudar sem
 
 **Documentado:** os projetos de origem desses 17 arquivos usam BSD de 3 cláusulas ([w32][w32] e
 [clipboard][clipboard]) e MIT ([winc][winc]).
+
+**Decisão do mantenedor (2026-12-30):** aceitos os 17 arquivos de `pkg/w32` sem o texto da licença, o estilo
+`button-42`, de origem não identificada, e a licença do IJG, do código do libjpeg dentro do `jpegn`. Os textos das
+licenças dos projetos de origem de `pkg/w32` e o do libjpeg estão reproduzidos no
+[aviso de terceiros](../../../THIRD_PARTY_NOTICES.md).
 
 ### Cuidados para o produto
 

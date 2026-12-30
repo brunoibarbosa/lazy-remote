@@ -130,9 +130,10 @@ ambiente do mantenedor passam pelo gate de operação irreversível ([safety](..
 | Pendência | Origem |
 |---|---|
 | Perda da duplicação DXGI por UAC e por troca de modo de vídeo (o bloqueio de tela está confirmado) | [RES-002](../knowledge/research/RES-002-dxgi-capture.md) |
-| Latência e fps com um desktop real e pela rede Wi-Fi (a medição existente usou uma animação e cabo USB) | [VAL-002](../quality/validations/VAL-002-dxgi-capture-validation.md) |
+| Primeira imagem de cada fonte na troca de tela, vista no aparelho, e depois de uma perda de verdade, como a de um monitor que muda de lugar (SPEC-003 AC-15) | [VAL-002](../quality/validations/VAL-002-dxgi-capture-validation.md#primeira-imagem-de-cada-fonte-2026-12-24) |
+| Latência e fps com um desktop real e pela rede Wi-Fi (a medição existente usou uma animação e cabo USB), com H.264, que não foi medido, e em um monitor que não seja de 1920×1080 (SPEC-003 AC-13 e AC-26) | [VAL-002](../quality/validations/VAL-002-dxgi-capture-validation.md) |
 | Comportamento de monitores desligados, desconectados e em suspensão, e de mudança de escala durante a sessão | [ADR-0008](adr/ADR-0008-multi-monitor-capture.md) |
-| Legibilidade de texto de 12 pt a 100% de zoom com H.264 e JPEG | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
+| Legibilidade de texto de 12 pt a 100% de zoom com H.264 e JPEG (SPEC-003 AC-14) | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
 | Mouse ou teclado sem fio que dorme: se o Android o informa como desligado | [RES-005](../knowledge/research/RES-005-android-physical-keyboard-and-mouse.md#experimentos), experimento E4 |
 | Tecla solta com uma janela elevada em foco continua apertada no Windows ([VAL-004](../quality/validations/VAL-004-real-input-on-windows.md), E19). Falta decidir se o host passa a soltar de novo quando outra janela receber o foco | [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md) |
 | Soltar `Ctrl`+`Alt`+`Shift` sem outra tecla, em um Windows com mais de um idioma de teclado: se trocar o idioma, o host envia antes uma tecla sem função. Entre dois teclados do mesmo idioma, não troca | [ADR-0012](adr/ADR-0012-physical-keyboard-and-mouse.md) |
@@ -150,7 +151,6 @@ ambiente do mantenedor passam pelo gate de operação irreversível ([safety](..
 | Efeito de `KEY_LOW_LATENCY` na decodificação H.264 do aparelho | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
 | Banda dos quadros H.264 repetidos com a tela parada | [ADR-0002](adr/ADR-0002-video-pipeline.md) |
 | Janela em outra escala de tela e no Windows 11 | [ADR-0016](adr/ADR-0016-windows-window.md), por `VAL` quando houver onde |
-| Código de `pkg/w32`, do Wails, sem o texto da licença: decisão do mantenedor antes da versão | [RES-010](../knowledge/research/RES-010-windows-window-toolkit.md#bibliotecas-e-licenças) |
 | Tecla Windows, `Alt`+`Tab`, mouse e teclado pela janela, vídeo pela rede e janela grande, antes do papel de controlador | [ADR-0016](adr/ADR-0016-windows-window.md) |
 
 ## Restrições

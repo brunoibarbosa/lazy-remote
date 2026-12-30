@@ -3,7 +3,7 @@ id: RES-009
 title: Leitor de QR Code de código aberto para o app
 status: Done
 created: 2026-12-26
-updated: 2026-12-26
+updated: 2026-12-30
 related: [FR-001, SPEC-002, ADR-0006, VAL-005]
 ---
 
@@ -193,7 +193,9 @@ O ML Kit só roda no Android e não foi medido; não há comparação com o leit
   não foi gerado (E6).
 - **NOTICE:** o repositório da ZXing tem um [`NOTICE`][notice], que cita o Barcode4J. O `core` tem codificadores
   derivados dele, e o JAR não leva o arquivo. Pelos
-  [padrões](../../governance/coding-standards.md#versionamento), Apache-2.0 com `NOTICE` vai para o mantenedor.
+  [padrões](../../governance/coding-standards.md#versionamento), Apache-2.0 com `NOTICE` vai para o mantenedor. Ele
+  aceitou em 2026-12-30, e o texto da licença e o `NOTICE` estão reproduzidos no
+  [aviso de terceiros](../../../THIRD_PARTY_NOTICES.md).
 - **16 KB:** o Google Play exige páginas de 16 KB, em aparelhos de 64 bits, de apps para Android 15 ou mais novo.
   [A partir de 2027-02-01][16kb], não aceita atualização sem isso. O `core` é só Java. As bibliotecas do CameraX no APK
   de hoje estão alinhadas.

@@ -1,9 +1,9 @@
 ---
 id: SPEC-001
 title: Protocolo de comunicação entre host e cliente
-status: Approved
+status: Implemented
 created: 2026-12-09
-updated: 2026-12-26
+updated: 2026-12-30
 related: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-010, NFR-001, RULE-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0010, ADR-0012, ADR-0014, ADR-0015, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-009, SPEC-011, SPEC-012]
 superseded_by:
 ---

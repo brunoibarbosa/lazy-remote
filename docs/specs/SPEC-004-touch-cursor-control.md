@@ -1,9 +1,9 @@
 ---
 id: SPEC-004
 title: Controle de cursor e cliques via toque
-status: Approved
+status: Implemented
 created: 2026-12-09
-updated: 2026-12-26
+updated: 2026-12-30
 related: [FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0008, ADR-0011, ADR-0012, RES-005, RES-007, SPEC-001, SPEC-002, SPEC-003, SPEC-005, SPEC-006, SPEC-007, SPEC-008, SPEC-009, SPEC-010]
 superseded_by:
 ---

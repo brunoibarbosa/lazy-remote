@@ -1,9 +1,9 @@
 ---
 id: SPEC-005
 title: Teclado virtual e teclas especiais
-status: Approved
+status: Implemented
 created: 2026-12-09
-updated: 2026-12-26
+updated: 2026-12-30
 related: [FR-004, NFR-001, RULE-002, ADR-0001, ADR-0003, ADR-0005, ADR-0006, ADR-0012, RES-007, SPEC-001, SPEC-003, SPEC-007, SPEC-009]
 superseded_by:
 ---

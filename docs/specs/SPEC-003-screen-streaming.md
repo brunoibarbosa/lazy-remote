@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Transmissão e visualização da tela
-status: Approved
+status: Implemented
 created: 2026-12-09
-updated: 2026-12-24
+updated: 2026-12-30
 related: [FR-002, FR-003, NFR-001, RULE-002, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0008, ADR-0009, ADR-0010, ADR-0011, RES-001, RES-002, RES-003, RES-004, SPEC-001, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-008, SPEC-009]
 superseded_by:
 ---

@@ -1,9 +1,9 @@
 ---
 id: SPEC-007
 title: Teclado e mouse ligados ao celular
-status: Approved
+status: Implemented
 created: 2026-12-23
-updated: 2026-12-26
+updated: 2026-12-30
 related: [FR-003, FR-004, FR-006, FR-007, NFR-001, RULE-002, ADR-0003, ADR-0005, ADR-0006, ADR-0012, RES-005, RES-007, SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-008, SPEC-009]
 superseded_by:
 ---
